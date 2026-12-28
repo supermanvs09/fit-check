@@ -1,0 +1,676 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/deepalgorithms/nhi/internal/audit"
+	"github.com/deepalgorithms/nhi/internal/authz"
+	"github.com/deepalgorithms/nhi/internal/catalog"
+	"github.com/deepalgorithms/nhi/internal/ids"
+	"github.com/deepalgorithms/nhi/internal/store"
+	"github.com/deepalgorithms/nhi/internal/web"
+)
+
+// ── alerts ──────────────────────────────────────────────────────────────
+
+func (a *API) alerts(c *web.Ctx) (any, error) {
+	p := c.Params()
+	s, err := a.scope(c, p)
+	if err != nil {
+		return nil, err
+	}
+	pg, q := p.Page(), p.Text("search")
+	status, kind, severity := p.CSVOf("status", "open", "acknowledged", "closed"), p.CSVOf("kind", "score_drop", "critical_finding", "exposed_secret", "anomaly", "expiring", "sync_failed"), p.CSVOf("severity", "critical", "high", "medium", "low")
+	assigned, subject := p.Text("assigned_to"), p.Text("subject_id")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	base := "a.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "a.platform", "a.connection_id")
+	counts, err := c.One(`SELECT count(*) FILTER (WHERE status = 'open') AS open, count(*) FILTER (WHERE status = 'acknowledged') AS acknowledged, count(*) FILTER (WHERE status = 'closed') AS closed,
+		count(*) FILTER (WHERE status <> 'closed' AND severity = 'critical') AS critical, count(*) FILTER (WHERE status <> 'closed' AND severity = 'high') AS high,
+		(SELECT coalesce(json_object_agg(kind, n), '{}') FROM (SELECT kind, count(*) AS n FROM {alert} a WHERE `+base+` AND status <> 'closed' GROUP BY 1) k) AS kinds,
+		count(*) FILTER (WHERE created_at > now() - interval '7 days') AS last_7d FROM {alert} a WHERE `+base, args.List...)
+	if err != nil {
+		return nil, err
+	}
+	w := base + search(args, q, "a.title", "a.detail", "a.subject_name") + anyOf(args, "a.status", status) + anyOf(args, "a.kind", kind) + anyOf(args, "a.severity", severity)
+	if assigned == "me" {
+		assigned = c.User.Email
+	}
+	if assigned != "" {
+		w += " AND a.assigned_to = " + args.Add(assigned)
+	}
+	if subject != "" {
+		w += " AND a.subject_id = " + args.Add(subject)
+	}
+	out, err := list(c, pg, `a.id, a.kind, a.severity, a.platform, a.connection_id, n.display_name AS connection_name, a.subject_type, nullif(a.subject_id, '') AS subject_id, a.subject_name, a.title, a.detail, a.ref_type, a.ref_id, a.status, a.assigned_to, a.created_at, a.closed_by, a.closed_at,
+		(SELECT o.type FROM {object_index} o WHERE o.id = a.subject_id LIMIT 1) AS type, sp.score, sp.band, sp.owner_team`,
+		"{alert} a LEFT JOIN {platform_connection} n ON n.id = a.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = a.tenant_id AND sp.subject_id = a.subject_id WHERE "+w,
+		"(a.status = 'closed'), a.created_at DESC, a.id", args)
+	if m, ok := out.(obj); ok {
+		m["counts"] = counts
+	}
+	return out, err
+}
+
+func (a *API) alertsSeen(c *web.Ctx) (any, error) {
+	_, err := c.DB.Pool.Exec(c, c.SQL("INSERT INTO {user_settings} (user_id, alerts_seen_at) VALUES ($1, now()) ON CONFLICT (user_id) DO UPDATE SET alerts_seen_at = now()"), c.User.ID)
+	return nil, err
+}
+
+type act struct {
+	IDs        []string `json:"ids"`
+	Action     string   `json:"action"`
+	Note       string   `json:"note"`
+	AssignedTo string   `json:"assigned_to"`
+}
+
+func readAct(c *web.Ctx) (act, error) {
+	var in act
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return in, err
+	}
+	in.Note = strings.TrimSpace(in.Note)
+	if len(in.IDs) == 0 || len(in.IDs) > 200 {
+		return in, web.Bad("Choose between 1 and 200 entries")
+	}
+	if len(in.Note) > 2000 {
+		return in, web.Bad("The note can be at most 2000 characters")
+	}
+	return in, nil
+}
+
+func (a *API) actOnAlerts(c *web.Ctx) (any, error) {
+	in, err := readAct(c)
+	if err != nil {
+		return nil, err
+	}
+	set := ""
+	switch in.Action {
+	case "acknowledge":
+		set = "status = 'acknowledged', closed_by = NULL, closed_at = NULL, assigned_to = coalesce(assigned_to, $3)"
+	case "close":
+		set = "status = 'closed', closed_by = $3, closed_at = now()"
+	case "reopen":
+		set = "status = CASE WHEN $3::text IS NULL THEN status ELSE 'open' END, closed_by = NULL, closed_at = NULL"
+	case "assign":
+		if in.AssignedTo != "" {
+			if err := a.isPerson(c, in.AssignedTo); err != nil {
+				return nil, err
+			}
+		}
+		set = "assigned_to = nullif($3, '')"
+	default:
+		return nil, web.Bad("action must be acknowledge, close, reopen or assign")
+	}
+	who := c.User.Email
+	if in.Action == "assign" {
+		who = in.AssignedTo
+	}
+	n := 0
+	err = c.DB.Tx(c, func(tx pgx.Tx) error {
+		rows, err := tx.Query(c, c.SQL("UPDATE {alert} SET "+set+", updated_at = now() WHERE tenant_id = $1 AND id = ANY($2) RETURNING id, title, subject_id"), c.Tenant.ID, in.IDs, who)
+		if err != nil {
+			return err
+		}
+		type row struct{ ID, Title, Subject string }
+		done, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+		if err != nil {
+			return err
+		}
+		n = len(done)
+		word := map[string]string{"acknowledge": "acknowledged", "close": "closed", "reopen": "reopened", "assign": "assigned"}[in.Action]
+		for _, r := range done {
+			d := obj{}
+			if in.Note != "" {
+				d["note"] = in.Note
+			}
+			if in.Action == "assign" {
+				d["assigned_to"] = in.AssignedTo
+			}
+			if err := audit.Write(c, tx, c.DB.Registry, audit.By(c, "alert."+word, "alert", r.ID, r.Title, d)); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(c, c.SQL("UPDATE {ispm_subject_posture} p SET open_alerts = (SELECT count(*) FROM {alert} x WHERE x.tenant_id = p.tenant_id AND x.subject_id = p.subject_id AND x.status = 'open') WHERE p.tenant_id = $1 AND p.subject_id = $2"), c.Tenant.ID, r.Subject); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return obj{"changed": n}, err
+}
+
+// ── plans ───────────────────────────────────────────────────────────────
+// This service never changes a platform itself. A plan holds the steps, a
+// second person reviews it, somebody carries it out, and the next complete
+// sync proves whether it worked.
+
+const planCols = `r.plan_id AS id, r.number, r.title, r.platform, r.connection_id, n.display_name AS connection_name, r.subject_type, r.subject_id, r.subject_name, r.rule_ids, r.finding_ids, r.risk_level, r.status, r.assigned_to, r.due_at, r.created_by, r.created_at, r.submitted_at, r.applied_by, r.applied_at, r.verified_at,
+	r.score_now, r.score_after, r.required_approvals, (SELECT count(*) FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id AND v.decision = 'approved') AS approvals, jsonb_array_length(r.steps) AS steps_total,
+	(SELECT count(*) FROM jsonb_array_elements(r.steps) x WHERE x->>'done_at' IS NOT NULL) AS steps_done, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1) AS type`
+
+func (a *API) plans(c *web.Ctx) (any, error) {
+	p := c.Params()
+	s, err := a.scope(c, p)
+	if err != nil {
+		return nil, err
+	}
+	pg, q, status, mine := p.Page(), p.Text("search"), p.CSVOf("status", "draft", "in_review", "approved", "rejected", "applied", "verified", "not_fixed", "cancelled"), p.Bool("mine")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	base := "r.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "r.platform", "r.connection_id")
+	counts, err := c.One("SELECT coalesce(json_object_agg(status, n), '{}') AS by_status FROM (SELECT status, count(*) AS n FROM {remediation_plans} r WHERE "+base+" GROUP BY 1) x", args.List...)
+	if err != nil {
+		return nil, err
+	}
+	w := base + search(args, q, "r.title", "r.subject_name", "r.number::text") + anyOf(args, "r.status", status)
+	if mine != nil && *mine {
+		me := args.Add(c.User.Email)
+		w += " AND (r.assigned_to = " + me + " OR r.created_by = " + me + ")"
+	}
+	out, err := list(c, pg, planCols, "{remediation_plans} r LEFT JOIN {platform_connection} n ON n.id = r.connection_id WHERE "+w,
+		"array_position(ARRAY['in_review','approved','not_fixed','draft','applied','verified','rejected','cancelled'], r.status::text), r.due_at NULLS LAST, r.created_at DESC, r.plan_id", args)
+	if m, ok := out.(obj); ok {
+		m["counts"] = counts
+	}
+	return out, err
+}
+
+func (a *API) plan(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	return a.readPlan(c, c.R.PathValue("id"))
+}
+
+func (a *API) readPlan(c *web.Ctx, id string) (any, error) {
+	raw, err := c.One(`SELECT `+planCols+`, r.reason, r.steps, r.affected, r.native_id,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT approver, decision, comment, decided_at FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id ORDER BY decided_at) x) AS reviews,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT event, actor, details, at FROM {remediation_events} v WHERE v.plan_id = r.plan_id ORDER BY id DESC) x) AS events,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT f.finding_id AS id, f.rule_id, f.rule_name, f.severity, f.status, f.evidence->>'detail' AS detail, f.resolved_at FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.finding_id = ANY(r.finding_ids) ORDER BY f.risk_score DESC) x) AS findings
+		FROM {remediation_plans} r LEFT JOIN {platform_connection} n ON n.id = r.connection_id WHERE r.tenant_id = $1 AND r.plan_id = $2`, c.Tenant.ID, id)
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, web.Missing("PLAN_NOT_FOUND", "This plan does not exist any more")
+	}
+	out := obj{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	reviewed := false
+	for _, v := range out["reviews"].([]any) {
+		reviewed = reviewed || v.(obj)["approver"] == c.User.Email
+	}
+	out["can_approve"] = out["status"] == "in_review" && c.Can(authz.Approve) && out["created_by"] != c.User.Email && !reviewed
+	out["own"] = out["created_by"] == c.User.Email
+	return out, nil
+}
+
+type planStep struct {
+	catalog.Step
+	DoneBy string     `json:"done_by,omitempty"`
+	DoneAt *time.Time `json:"done_at,omitempty"`
+}
+
+var riskOrder = map[string]int{"low": 0, "medium": 1, "high": 2}
+
+func (a *API) addPlans(c *web.Ctx) (any, error) {
+	var in struct {
+		Findings   []string   `json:"finding_ids"`
+		Title      string     `json:"title"`
+		Reason     string     `json:"reason"`
+		AssignedTo string     `json:"assigned_to"`
+		Due        *time.Time `json:"due_at"`
+		Submit     bool       `json:"submit"`
+	}
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	in.Title, in.Reason = strings.TrimSpace(in.Title), strings.TrimSpace(in.Reason)
+	if len(in.Findings) == 0 || len(in.Findings) > 100 {
+		return nil, web.Bad("Choose between 1 and 100 findings")
+	}
+	if len(in.Title) > 255 || len(in.Reason) > 2000 {
+		return nil, web.Bad("The title can be at most 255 and the reason 2000 characters")
+	}
+	if in.AssignedTo != "" {
+		if err := a.isPerson(c, in.AssignedTo); err != nil {
+			return nil, err
+		}
+	}
+	type finding struct {
+		ID, Rule, Name, Platform, Conn, Type, Subject, SubjectName, Native string
+		Affected                                                           json.RawMessage
+		Approvals                                                          map[string]int
+		Planned                                                            bool
+	}
+	rows, err := c.DB.Pool.Query(c, c.SQL(`SELECT f.finding_id, f.rule_id, f.rule_name, f.platform, f.connection_id, f.subject_type, f.subject_id, f.subject_name, f.native_id, f.affected_subjects, coalesce(s.required_approvals, '{}'),
+			EXISTS (SELECT 1 FROM {remediation_plans} r WHERE r.finding_ids @> ARRAY[f.finding_id::text] AND r.status NOT IN ('cancelled','rejected','verified','not_fixed'))
+		FROM {ispm_nhi_findings} f LEFT JOIN {ispm_connection_settings} s ON s.tenant_id = f.tenant_id AND s.connection_id = f.connection_id WHERE f.tenant_id = $1 AND f.finding_id = ANY($2) AND f.status = 'open' ORDER BY f.risk_score DESC, f.finding_id`), c.Tenant.ID, in.Findings)
+	if err != nil {
+		return nil, err
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[finding])
+	if err != nil {
+		return nil, err
+	}
+	groups, order := map[string][]finding{}, []string{}
+	skipped := 0
+	for _, f := range found {
+		if f.Planned {
+			skipped++
+			continue
+		}
+		if groups[f.Subject] == nil {
+			order = append(order, f.Subject)
+		}
+		groups[f.Subject] = append(groups[f.Subject], f)
+	}
+	if len(order) == 0 {
+		if skipped > 0 {
+			return nil, web.Refuse(409, "ALREADY_PLANNED", "There is a plan for this already")
+		}
+		return nil, web.Missing("FINDING_NOT_FOUND", "These findings are not open any more")
+	}
+	created := []obj{}
+	for _, subject := range order {
+		g := groups[subject]
+		var rules, findings, names []string
+		risk := "low"
+		affected := map[string]any{}
+		for _, f := range g {
+			rules, findings, names = append(rules, f.Rule), append(findings, f.ID), append(names, f.Name)
+			if r := catalog.RuleByID(f.Rule); r != nil && riskOrder[r.RiskLevel] > riskOrder[risk] {
+				risk = r.RiskLevel
+			}
+			var l []obj
+			if json.Unmarshal(f.Affected, &l) == nil {
+				for _, x := range l {
+					affected[fmt.Sprint(x["id"])] = x
+				}
+			}
+		}
+		guide, err := a.guide(c, rules, subject)
+		if err != nil {
+			return nil, err
+		}
+		steps := []planStep{}
+		for _, s := range guide {
+			steps = append(steps, planStep{Step: s})
+		}
+		hit := []any{}
+		for _, k := range sortedKeys(affected) {
+			hit = append(hit, affected[k])
+		}
+		after, err := a.scoreAfter(c, subject, rules)
+		if err != nil {
+			return nil, err
+		}
+		title := in.Title
+		if title == "" || len(order) > 1 {
+			title = g[0].SubjectName + ": "
+			if r := catalog.RuleByID(g[0].Rule); r != nil && len(g) == 1 {
+				title += strings.ToLower(r.Fix[:1]) + r.Fix[1:]
+			} else {
+				title += fmt.Sprintf("fix %d findings", len(g))
+			}
+			title = cutText(title, 255)
+		}
+		need := max(1, g[0].Approvals[risk])
+		status, submitted := "draft", any(nil)
+		if in.Submit {
+			status, submitted = "in_review", time.Now()
+		}
+		id := ids.New("pln")
+		var number int64
+		err = change(c, "plan.created", "plan", id, title, obj{"findings": len(g), "submitted": in.Submit}, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(c, c.SQL(`INSERT INTO {remediation_plans} (plan_id, tenant_id, platform, connection_id, subject_type, subject_id, subject_name, native_id, finding_ids, rule_ids, title, reason, steps, risk_level, required_approvals, affected, score_now, score_after, status, assigned_to, due_at, created_by, submitted_at)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,(SELECT p.score FROM {ispm_subject_posture} p WHERE p.tenant_id = $2::varchar AND p.subject_id = $6::varchar LIMIT 1),$17,$18,nullif($19,''),$20,$21,$22) RETURNING number`),
+				id, c.Tenant.ID, g[0].Platform, g[0].Conn, g[0].Type, subject, g[0].SubjectName, g[0].Native, findings, rules, title, in.Reason, steps, risk, need, hit, after, status, in.AssignedTo, in.Due, c.User.Email, submitted).Scan(&number); err != nil {
+				return err
+			}
+			return planEvent(c, tx, id, map[bool]string{true: "submitted", false: "created"}[in.Submit], obj{"checks": names})
+		})
+		if err != nil {
+			return nil, err
+		}
+		created = append(created, obj{"id": id, "number": number, "title": title, "status": status})
+	}
+	return obj{"plans": created, "skipped": skipped}, nil
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func cutText(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+func planEvent(c *web.Ctx, tx pgx.Tx, plan, event string, details obj) error {
+	_, err := tx.Exec(c, c.SQL("INSERT INTO {remediation_events} (tenant_id, plan_id, event, actor, details) VALUES ($1,$2,$3,$4,$5)"), c.Tenant.ID, plan, event, c.User.Email, details)
+	return err
+}
+
+func (a *API) actOnPlan(c *web.Ctx) (any, error) {
+	var in struct {
+		Action     string     `json:"action"`
+		Comment    string     `json:"comment"`
+		Step       *int       `json:"step"`
+		Done       bool       `json:"done"`
+		AssignedTo string     `json:"assigned_to"`
+		Due        *time.Time `json:"due_at"`
+	}
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	in.Comment = strings.TrimSpace(in.Comment)
+	if len(in.Comment) > 2000 {
+		return nil, web.Bad("The comment can be at most 2000 characters")
+	}
+	need := authz.Write
+	if oneOf(in.Action, "approve", "reject") {
+		need = authz.Approve
+	}
+	if !c.Can(need) {
+		return nil, web.Refuse(403, "FORBIDDEN", "Your role does not allow this. Ask an administrator.")
+	}
+	if in.Action == "assign" && in.AssignedTo != "" {
+		if err := a.isPerson(c, in.AssignedTo); err != nil {
+			return nil, err
+		}
+	}
+	id := c.R.PathValue("id")
+	err := c.DB.Tx(c, func(tx pgx.Tx) error {
+		var status, title, author string
+		var required int
+		var steps []planStep
+		err := tx.QueryRow(c, c.SQL("SELECT status, title, created_by, required_approvals, steps FROM {remediation_plans} WHERE tenant_id = $1 AND plan_id = $2 FOR UPDATE"), c.Tenant.ID, id).Scan(&status, &title, &author, &required, &steps)
+		if err == pgx.ErrNoRows {
+			return web.Missing("PLAN_NOT_FOUND", "This plan does not exist any more")
+		}
+		if err != nil {
+			return err
+		}
+		from := func(allowed ...string) error {
+			if !oneOf(status, allowed...) {
+				return web.Refuse(409, "WRONG_STATE", "The plan is %s now, so this is not possible. Load it again.", strings.ReplaceAll(status, "_", " "))
+			}
+			return nil
+		}
+		event, set, args := "", "", []any{id}
+		details := obj{}
+		if in.Comment != "" {
+			details["comment"] = in.Comment
+		}
+		switch in.Action {
+		case "submit":
+			if err := from("draft", "rejected", "not_fixed"); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(c, c.SQL("DELETE FROM {remediation_approvals} WHERE plan_id = $1"), id); err != nil {
+				return err // a new round needs new reviews; the old ones stay in the events
+			}
+			for i := range steps {
+				steps[i].DoneAt, steps[i].DoneBy = nil, ""
+			}
+			event, set, args = "submitted", "status = 'in_review', submitted_at = now(), applied_at = NULL, applied_by = NULL, verified_at = NULL, steps = $2", append(args, steps)
+		case "approve", "reject":
+			if err := from("in_review"); err != nil {
+				return err
+			}
+			if author == c.User.Email {
+				return web.Refuse(409, "OWN_PLAN", "Somebody else has to review a plan you wrote")
+			}
+			if in.Action == "reject" && in.Comment == "" {
+				return web.Bad("Say what has to change")
+			}
+			word := in.Action + "ed"
+			if in.Action == "approve" {
+				word = "approved"
+			}
+			if _, err := tx.Exec(c, c.SQL("INSERT INTO {remediation_approvals} (tenant_id, plan_id, approver, decision, comment) VALUES ($1,$2,$3,$4,$5)"), c.Tenant.ID, id, c.User.Email, word, in.Comment); err != nil {
+				if store.Unique(err) {
+					return web.Refuse(409, "ALREADY_REVIEWED", "You reviewed this plan already")
+				}
+				return err
+			}
+			var n int
+			if err := tx.QueryRow(c, c.SQL("SELECT count(*) FROM {remediation_approvals} WHERE plan_id = $1 AND decision = 'approved'"), id).Scan(&n); err != nil {
+				return err
+			}
+			event = word
+			if in.Action == "reject" {
+				set = "status = 'rejected'"
+			} else if n >= required {
+				set = "status = 'approved'"
+			} else {
+				set = "updated_at = now()"
+			}
+		case "step":
+			if err := from("approved"); err != nil {
+				return err
+			}
+			if in.Step == nil || *in.Step < 0 || *in.Step >= len(steps) {
+				return web.Bad("There is no such step")
+			}
+			s := &steps[*in.Step]
+			s.DoneAt, s.DoneBy = nil, ""
+			event = "step_reopened"
+			if in.Done {
+				s.DoneAt, s.DoneBy = ptr(time.Now().UTC()), c.User.Email
+				event = "step_done"
+			}
+			details["step"], set, args = s.Title, "steps = $2", append(args, steps)
+		case "applied":
+			if err := from("approved"); err != nil {
+				return err
+			}
+			for i := range steps {
+				if steps[i].DoneAt == nil {
+					steps[i].DoneAt, steps[i].DoneBy = ptr(time.Now().UTC()), c.User.Email
+				}
+			}
+			event, set, args = "applied", "status = 'applied', applied_at = now(), applied_by = $2, steps = $3", append(args, c.User.Email, steps)
+		case "cancel":
+			if err := from("draft", "in_review", "approved", "rejected", "not_fixed"); err != nil {
+				return err
+			}
+			event, set = "cancelled", "status = 'cancelled'"
+		case "assign":
+			event, set, args = "assigned", "assigned_to = nullif($2, ''), due_at = $3", append(args, in.AssignedTo, in.Due)
+			details["assigned_to"], details["due_at"] = in.AssignedTo, in.Due
+		case "comment":
+			if in.Comment == "" {
+				return web.Bad("The comment is empty")
+			}
+			event, set = "comment", "updated_at = now()"
+		default:
+			return web.Bad("action must be submit, approve, reject, step, applied, cancel, assign or comment")
+		}
+		if !strings.Contains(set, "updated_at") {
+			set += ", updated_at = now()"
+		}
+		if _, err := tx.Exec(c, c.SQL("UPDATE {remediation_plans} SET "+set+" WHERE plan_id = $1"), args...); err != nil {
+			return err
+		}
+		if err := planEvent(c, tx, id, event, details); err != nil {
+			return err
+		}
+		return audit.Write(c, tx, c.DB.Registry, audit.By(c, "plan."+event, "plan", id, title, details))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a.readPlan(c, id)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// ── secrets found in code ───────────────────────────────────────────────
+
+const leakCols = `f.id, f.scanner_name, f.code_host, f.repository_path, f.file_path, f.line_number, f.branch, f.commit_hash, f.committer_email, f.secret_type, f.severity, f.redacted, f.verification, f.in_history, f.confidence, f.detection_status, f.detected_at, f.remediated_at, f.decision, f.decision_note, f.decided_by, f.decided_at,
+	(SELECT count(*) FROM {secret_finding} o WHERE o.tenant_id = f.tenant_id AND o.fingerprint = f.fingerprint) AS places,
+	(SELECT row_to_json(x) FROM (SELECT k.id, coalesce(k.display_name, k.native_id) AS name, k.platform, k.credential_type AS type, k.deleted_at IS NOT NULL AS gone, p.id AS holder_id, p.display_name AS holder_name, p.is_privileged AS holder_privileged FROM {credential} k LEFT JOIN {principal} p ON p.id = k.principal_id
+		WHERE k.tenant_id = f.tenant_id AND k.fingerprint = f.fingerprint ORDER BY k.deleted_at NULLS FIRST LIMIT 1) x) AS credential`
+
+var leakViews = map[string]string{
+	"review":    "f.detection_status = 'active' AND f.decision IS NULL",
+	"confirmed": "f.detection_status = 'active' AND f.decision = 'real'",
+	"fixed":     "f.detection_status <> 'active'",
+	"dismissed": "f.detection_status = 'active' AND f.decision IN ('false_alarm','accepted')",
+}
+
+func (a *API) exposure(c *web.Ctx) (any, error) {
+	p := c.Params()
+	pg, q := p.Page(), p.Text("search")
+	view := p.Enum("view", "review", "confirmed", "fixed", "dismissed")
+	hosts, repos, kinds, state, history := p.CSV("code_host"), p.CSV("repository"), p.CSV("secret_type"), p.CSVOf("verification", "live", "dead", "unknown"), p.Bool("in_history")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	counts, err := c.One(`SELECT count(*) FILTER (WHERE `+leakViews["review"]+`) AS review, count(*) FILTER (WHERE `+leakViews["confirmed"]+`) AS confirmed, count(*) FILTER (WHERE `+leakViews["fixed"]+`) AS fixed, count(*) FILTER (WHERE `+leakViews["dismissed"]+`) AS dismissed,
+		count(*) FILTER (WHERE f.detection_status = 'active' AND f.verification = 'live' AND f.decision IS DISTINCT FROM 'false_alarm') AS live,
+		(SELECT count(*) FROM {credential} k WHERE k.tenant_id = $1 AND k.deleted_at IS NULL AND k.is_exposed) AS credentials FROM {secret_finding} f WHERE f.tenant_id = $1`, c.Tenant.ID)
+	if err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	w := "f.tenant_id = " + args.Add(c.Tenant.ID) + " AND " + leakViews[view] + search(args, q, "f.repository_path", "f.file_path", "f.secret_type", "f.committer_email") + anyOf(args, "f.code_host", hosts) + anyOf(args, "f.repository_path", repos) +
+		anyOf(args, "f.secret_type", kinds) + anyOf(args, "f.verification", state) + isBool(args, "f.in_history", history)
+	out, err := list(c, pg, leakCols, "{secret_finding} f WHERE "+w, "(f.verification = 'live') DESC, f.detected_at DESC, f.id", args)
+	if m, ok := out.(obj); ok {
+		m["counts"] = counts
+	}
+	return out, err
+}
+
+func (a *API) leak(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	raw, err := c.One(`SELECT `+leakCols+`, left(f.fingerprint, 16) AS fingerprint,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT o.id, o.code_host, o.repository_path, o.file_path, o.line_number, o.branch, o.detected_at, o.detection_status FROM {secret_finding} o WHERE o.tenant_id = f.tenant_id AND o.fingerprint = f.fingerprint AND o.id <> f.id ORDER BY o.detected_at DESC LIMIT 50) x) AS other_places,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT l.relation, l.to_type AS type, o.id, o.name, o.platform, o.type AS native_type, l.attributes FROM {credential} k JOIN {ispm_subject_links} l ON l.tenant_id = k.tenant_id AND l.from_id = k.principal_id AND l.relation IN ('can_reach','holds_role','reads_secret')
+				JOIN {object_index} o ON o.id = l.to_id WHERE k.tenant_id = f.tenant_id AND k.fingerprint = f.fingerprint AND k.deleted_at IS NULL ORDER BY l.relation, o.name LIMIT 60) x) AS reach
+		FROM {secret_finding} f WHERE f.tenant_id = $1 AND f.id = $2`, c.Tenant.ID, c.R.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, web.Missing("LEAK_NOT_FOUND", "This entry does not exist any more")
+	}
+	out := obj{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	out["steps"] = []catalog.Step{}
+	if k, ok := out["credential"].(obj); ok && k["gone"] == false {
+		var rule string
+		if err := c.DB.Pool.QueryRow(c, c.SQL("SELECT rule_id FROM {ispm_nhi_findings} WHERE tenant_id = $1 AND subject_id = $2 AND rule_category = 'storage' AND status <> 'resolved' ORDER BY risk_score DESC LIMIT 1"), c.Tenant.ID, k["id"]).Scan(&rule); err == nil {
+			if out["steps"], err = a.guide(c, []string{rule}, k["id"].(string)); err != nil {
+				return nil, err
+			}
+		} else if err != pgx.ErrNoRows {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (a *API) actOnLeaks(c *web.Ctx) (any, error) {
+	in, err := readAct(c)
+	if err != nil {
+		return nil, err
+	}
+	set := "decision = $3, decision_note = nullif($4, ''), decided_by = $5, decided_at = now()"
+	decision := any(in.Action)
+	switch in.Action {
+	case "real":
+	case "false_alarm", "accepted":
+		if in.Note == "" {
+			return nil, web.Bad("Write down why, so that nobody has to look at it again")
+		}
+	case "undecided":
+		decision, set = nil, set+", detection_status = 'active', remediated_at = NULL"
+	case "fixed":
+		decision, set = "real", set+", detection_status = 'remediated', remediated_at = now()"
+	default:
+		return nil, web.Bad("action must be real, false_alarm, accepted, fixed or undecided")
+	}
+	n := 0
+	err = c.DB.Tx(c, func(tx pgx.Tx) error {
+		rows, err := tx.Query(c, c.SQL("UPDATE {secret_finding} SET "+set+" WHERE tenant_id = $1 AND id = ANY($2) RETURNING id, repository_path || ' ' || file_path"), c.Tenant.ID, in.IDs, decision, in.Note, c.User.Email)
+		if err != nil {
+			return err
+		}
+		type row struct{ ID, Name string }
+		done, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+		if err != nil {
+			return err
+		}
+		n = len(done)
+		for _, r := range done {
+			if err := audit.Write(c, tx, c.DB.Registry, audit.By(c, "leak."+in.Action, "secret_finding", r.ID, r.Name, obj{"note": in.Note})); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil && n > 0 {
+		a.rescore(c)
+	}
+	return obj{"changed": n}, err
+}
+
+func (a *API) repositories(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	return c.List(`SELECT r.id, r.code_host, r.path, r.default_branch, r.is_private, r.last_scanned_at, left(r.last_commit, 10) AS last_commit, r.history_status, r.history_at, r.history_by,
+		(SELECT count(*) FROM {secret_finding} f WHERE f.tenant_id = r.tenant_id AND f.repository_path = r.path AND f.detection_status = 'active' AND f.decision IS DISTINCT FROM 'false_alarm') AS open,
+		(SELECT count(*) FROM {secret_finding} f WHERE f.tenant_id = r.tenant_id AND f.repository_path = r.path) AS total FROM {code_repository} r WHERE r.tenant_id = $1 ORDER BY open DESC, r.path`, c.Tenant.ID)
+}
+
+// scanHistory asks the scanner to read every old commit of a repository. The
+// scanner is a separate program; it takes queued repositories from the table.
+func (a *API) scanHistory(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	id := c.R.PathValue("id")
+	var path string
+	err := c.DB.Pool.QueryRow(c, c.SQL("SELECT path FROM {code_repository} WHERE tenant_id = $1 AND id = $2"), c.Tenant.ID, id).Scan(&path)
+	if err == pgx.ErrNoRows {
+		return nil, web.Missing("REPOSITORY_NOT_FOUND", "This repository is not connected any more")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return obj{"history_status": "queued"}, change(c, "repository.history_scan", "repository", id, path, nil, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(c, c.SQL("UPDATE {code_repository} SET history_status = 'queued', history_by = $2 WHERE id = $1 AND history_status NOT IN ('queued','running')"), id, c.User.Email)
+		if err == nil && tag.RowsAffected() == 0 {
+			return web.Refuse(409, "SCAN_RUNNING", "The history is waiting or being read already")
+		}
+		return err
+	})
+}

@@ -1,0 +1,453 @@
+package api
+
+import (
+	"encoding/json"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/deepalgorithms/nhi/internal/audit"
+	"github.com/deepalgorithms/nhi/internal/ids"
+	"github.com/deepalgorithms/nhi/internal/store"
+	"github.com/deepalgorithms/nhi/internal/web"
+)
+
+// ── activity ────────────────────────────────────────────────────────────
+
+const countUpTo = 10_000 // nobody pages further than this; the filters are the way to go
+
+func (a *API) activityWhere(c *web.Ctx, p *web.Params, args *store.Args) (string, int, error) {
+	s, err := a.scope(c, p)
+	if err != nil {
+		return "", 0, err
+	}
+	window := p.Enum("window", "7d", "24h", "3d", "30d", "60d", "90d")
+	from, to := p.Time("from"), p.Time("to")
+	q, principal, ip, action := p.Text("search"), p.Text("principal_id"), p.Text("ip"), p.CSV("action")
+	service, result, country, write := p.CSV("service"), p.CSVOf("result", "success", "denied", "error"), p.CSV("country"), p.Bool("is_write")
+	if err := p.Err(); err != nil {
+		return "", 0, err
+	}
+	days := windows[window].days
+	w := "e.tenant_id = " + args.Add(c.Tenant.ID)
+	if from != nil {
+		w += " AND e.at >= " + args.Add(*from)
+		if to == nil {
+			to = ptr(time.Now())
+		}
+		days = int(to.Sub(*from).Hours()/24) + 1
+	} else {
+		w += " AND e.at >= " + args.Add(time.Now().AddDate(0, 0, -days))
+	}
+	if to != nil {
+		w += " AND e.at < " + args.Add(*to)
+	}
+	w += s.where(args, "e.platform", "e.connection_id") + search(args, q, "e.actor", "e.action", "e.resource", "e.service") + anyOf(args, "e.service", service) + anyOf(args, "e.result", result) + anyOf(args, "e.country", country) + anyOf(args, "e.action", action) + isBool(args, "e.is_write", write)
+	if principal != "" {
+		w += " AND e.principal_id = " + args.Add(principal)
+	}
+	if ip != "" {
+		n, err := netip.ParsePrefix(ip)
+		if err != nil {
+			addr, err := netip.ParseAddr(ip)
+			if err != nil {
+				return "", 0, web.Bad("%q is not an IP address or a network such as 10.0.0.0/8", ip)
+			}
+			n = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		w += " AND e.source_ip <<= " + args.Add(n.Masked())
+	}
+	return w, days, nil
+}
+
+func (a *API) activity(c *web.Ctx) (any, error) {
+	p, args := c.Params(), &store.Args{}
+	pg := p.Page()
+	w, _, err := a.activityWhere(c, p, args)
+	if err != nil {
+		return nil, err
+	}
+	var total int
+	if err := c.DB.Pool.QueryRow(c, c.SQL("SELECT count(*) FROM (SELECT 1 FROM {activity_event} e WHERE "+w+" LIMIT "+args.Add(countUpTo+1)+") x"), args.List...).Scan(&total); err != nil {
+		return nil, err
+	}
+	args.List = args.List[:len(args.List)-1]
+	more := total > countUpTo
+	total = min(total, countUpTo)
+	rows, err := c.List(`SELECT e.id, e.at, e.platform, e.connection_id, n.display_name AS connection_name, e.principal_id, e.actor, p.principal_type AS type, e.service, e.action, e.resource, e.result, e.error_code, e.is_write, host(e.source_ip) AS ip, e.country, e.user_agent
+		FROM {activity_event} e LEFT JOIN {platform_connection} n ON n.id = e.connection_id LEFT JOIN {principal} p ON p.id = e.principal_id WHERE `+w+" ORDER BY e.at DESC, e.id LIMIT "+args.Add(pg.Size)+" OFFSET "+args.Add(min(pg.Offset(), countUpTo)), args.List...)
+	info := obj{"more": more}
+	for k, v := range pg.Info(total) {
+		info[k] = v
+	}
+	return obj{"pagination": info, "data": rows}, err
+}
+
+func (a *API) activitySummary(c *web.Ctx) (any, error) {
+	p, args := c.Params(), &store.Args{}
+	w, days, err := a.activityWhere(c, p, args)
+	if err != nil {
+		return nil, err
+	}
+	step := "day"
+	if days <= 3 {
+		step = "hour"
+	}
+	top := func(cols, by string, n string) string {
+		return "(SELECT coalesce(json_agg(x), '[]') FROM (SELECT " + cols + ", count(*) AS count, count(*) FILTER (WHERE result = 'denied') AS denied FROM e WHERE " + by + " IS NOT NULL GROUP BY " + by + " ORDER BY count(*) DESC, 1 LIMIT " + n + ") x)"
+	}
+	return c.One(`WITH e AS MATERIALIZED (SELECT at, platform, principal_id, actor, service, action, result, is_write, source_ip, country FROM {activity_event} e WHERE `+w+`)
+		SELECT count(*) AS total, count(*) FILTER (WHERE result = 'denied') AS denied, count(*) FILTER (WHERE result = 'error') AS errors, count(*) FILTER (WHERE is_write) AS writes, count(DISTINCT principal_id) AS identities, count(DISTINCT source_ip) AS addresses,
+		'`+step+`' AS step, (SELECT coalesce(json_agg(x ORDER BY x.at), '[]') FROM (SELECT date_trunc('`+step+`', at) AS at, count(*) AS total, count(*) FILTER (WHERE result = 'denied') AS denied, count(*) FILTER (WHERE result = 'error') AS errors, count(*) FILTER (WHERE is_write) AS writes FROM e GROUP BY 1) x) AS series,
+		`+top("service AS name, min(platform) AS platform", "service", "8")+` AS services, `+top("action AS name, min(service) AS service, bool_or(is_write) AS is_write", "action", "8")+` AS actions,
+		`+top("principal_id AS id, min(actor) AS name, min(platform) AS platform", "principal_id", "8")+` AS identities_top, `+top("country AS name", "country", "8")+` AS countries, `+top("platform AS name", "platform", "12")+` AS platforms FROM e`, args.List...)
+}
+
+// ── behaviour ───────────────────────────────────────────────────────────
+
+func (a *API) behaviours(c *web.Ctx) (any, error) {
+	p := c.Params()
+	s, err := a.scope(c, p)
+	if err != nil {
+		return nil, err
+	}
+	pg, q, status, odd := p.Page(), p.Text("search"), p.CSVOf("status", "learning", "ready", "stale"), p.Bool("has_anomalies")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	base := "b.tenant_id = " + args.Add(c.Tenant.ID) + " AND p.deleted_at IS NULL" + s.where(args, "p.platform", "p.connection_id")
+	from := "{behaviour_baseline} b JOIN {principal} p ON p.id = b.principal_id"
+	counts, err := c.One(`SELECT count(*) AS total, count(*) FILTER (WHERE b.status = 'ready') AS ready, count(*) FILTER (WHERE b.status = 'learning') AS learning, count(*) FILTER (WHERE b.status = 'stale') AS stale,
+		(SELECT count(*) FROM {behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = $1 AND x.status = 'new' AND p.deleted_at IS NULL`+s.where(&store.Args{List: args.List[:1]}, "p.platform", "p.connection_id")+`) AS to_review FROM `+from+" WHERE "+base, args.List...)
+	if err != nil {
+		return nil, err
+	}
+	const open = "(SELECT count(*) FROM {behaviour_anomaly} x WHERE x.principal_id = b.principal_id AND x.status <> 'expected' AND x.last_at > now() - interval '30 days')"
+	w := base + search(args, q, "p.display_name", "p.native_id") + anyOf(args, "b.status", status)
+	if odd != nil {
+		w += " AND (" + open + " > 0) = " + args.Add(*odd)
+	}
+	out, err := list(c, pg, `p.id, p.display_name AS name, p.platform, p.principal_type AS type, p.owner_team, n.display_name AS connection_name, b.status, b.days_seen, b.days_needed, b.events, b.daily_mean, b.daily_stddev, b.error_rate, b.updated_at, p.last_active_at,
+		`+open+` AS anomalies, (SELECT coalesce(json_agg(x->>'name'), '[]') FROM (SELECT x FROM jsonb_array_elements(b.actions) WITH ORDINALITY t(x, o) ORDER BY o LIMIT 3) y) AS top_actions, b.countries,
+		(SELECT json_agg(n ORDER BY h) FROM (SELECT (o - 1) % 24 AS h, sum(v::int) AS n FROM jsonb_array_elements_text(b.hours) WITH ORDINALITY t(v, o) GROUP BY 1) z) AS by_hour`,
+		from+" LEFT JOIN {platform_connection} n ON n.id = p.connection_id WHERE "+w, "anomalies DESC, b.events DESC, p.id", args)
+	if m, ok := out.(obj); ok {
+		m["counts"] = counts
+	}
+	return out, err
+}
+
+const anomalyCols = `x.id, x.principal_id, p.display_name AS principal_name, p.principal_type AS type, x.platform, x.kind, x.severity, x.title, x.observed, x.expected, x.score, x.first_at, x.last_at, x.event_count, x.status, x.decided_by, x.decided_at, x.note`
+
+func (a *API) behaviour(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	raw, err := c.One(`SELECT p.id, p.display_name AS name, p.platform, p.principal_type AS type, p.owner_team, b.status, b.version, b.learned_from, b.learned_to, b.days_seen, b.days_needed, b.events, b.daily_mean, b.daily_stddev, b.error_rate, b.actions, b.resources, b.networks, b.countries, b.hours, b.updated_at,
+			(SELECT json_agg(json_build_object('date', d::date, 'count', (SELECT count(*) FROM {activity_event} e WHERE e.tenant_id = p.tenant_id AND e.principal_id = p.id AND e.at >= d AND e.at < d + interval '1 day')) ORDER BY d) FROM generate_series(current_date - 29, current_date, interval '1 day') d) AS daily,
+			(SELECT coalesce(json_agg(y), '[]') FROM (SELECT `+strings.ReplaceAll(anomalyCols, "p.display_name AS principal_name, p.principal_type AS type, ", "")+` FROM {behaviour_anomaly} x WHERE x.principal_id = p.id ORDER BY x.last_at DESC LIMIT 50) y) AS anomalies
+		FROM {principal} p LEFT JOIN {behaviour_baseline} b ON b.principal_id = p.id AND b.tenant_id = p.tenant_id WHERE p.tenant_id = $1 AND p.id = $2`, c.Tenant.ID, c.R.PathValue("id"))
+	if err == nil && raw == nil {
+		return nil, web.Missing("IDENTITY_NOT_FOUND", "This identity does not exist any more")
+	}
+	return raw, err
+}
+
+func (a *API) anomalies(c *web.Ctx) (any, error) {
+	p := c.Params()
+	s, err := a.scope(c, p)
+	if err != nil {
+		return nil, err
+	}
+	pg, status, kind, severity, principal, q := p.Page(), p.CSVOf("status", "new", "expected", "suspicious"), p.CSV("kind"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.Text("principal_id"), p.Text("search")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	base := "x.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "x.platform", "p.connection_id")
+	counts, err := c.One("SELECT count(*) FILTER (WHERE x.status = 'new') AS new, count(*) FILTER (WHERE x.status = 'suspicious') AS suspicious, count(*) FILTER (WHERE x.status = 'expected') AS expected FROM {behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE "+base, args.List...)
+	if err != nil {
+		return nil, err
+	}
+	w := base + anyOf(args, "x.status", status) + anyOf(args, "x.kind", kind) + anyOf(args, "x.severity", severity) + search(args, q, "p.display_name", "x.observed", "x.title")
+	if principal != "" {
+		w += " AND x.principal_id = " + args.Add(principal)
+	}
+	out, err := list(c, pg, anomalyCols, "{behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE "+w, "(x.status = 'new') DESC, array_position(ARRAY['critical','high','medium','low'], x.severity::text), x.last_at DESC, x.id", args)
+	if m, ok := out.(obj); ok {
+		m["counts"] = counts
+	}
+	return out, err
+}
+
+func (a *API) actOnAnomalies(c *web.Ctx) (any, error) {
+	in, err := readAct(c)
+	if err != nil {
+		return nil, err
+	}
+	if !oneOf(in.Action, "expected", "suspicious", "new") {
+		return nil, web.Bad("action must be expected, suspicious or new")
+	}
+	n := 0
+	err = c.DB.Tx(c, func(tx pgx.Tx) error {
+		rows, err := tx.Query(c, c.SQL(`UPDATE {behaviour_anomaly} x SET status = $3::varchar, note = $4, decided_by = CASE WHEN $3::varchar = 'new' THEN NULL ELSE $5 END, decided_at = CASE WHEN $3::varchar = 'new' THEN NULL ELSE now() END WHERE tenant_id = $1 AND id = ANY($2) RETURNING id, title, principal_id`), c.Tenant.ID, in.IDs, in.Action, in.Note, c.User.Email)
+		if err != nil {
+			return err
+		}
+		type row struct{ ID, Title, Principal string }
+		done, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+		if err != nil {
+			return err
+		}
+		n = len(done)
+		for _, r := range done {
+			if err := audit.Write(c, tx, c.DB.Registry, audit.By(c, "anomaly."+in.Action, "anomaly", r.ID, r.Title, obj{"note": in.Note})); err != nil {
+				return err
+			}
+			// the alert of an identity goes once nothing about it is left to judge
+			if _, err := tx.Exec(c, c.SQL(`UPDATE {alert} SET status = 'closed', closed_by = $3, closed_at = now(), updated_at = now() WHERE tenant_id = $1 AND kind = 'anomaly' AND subject_id = $2 AND status <> 'closed'
+				AND NOT EXISTS (SELECT 1 FROM {behaviour_anomaly} x WHERE x.principal_id = $2 AND x.status <> 'expected')`), c.Tenant.ID, r.Principal, c.User.Email); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return obj{"changed": n}, err
+}
+
+// ── investigations ──────────────────────────────────────────────────────
+
+func (a *API) investigations(c *web.Ctx) (any, error) {
+	p := c.Params()
+	pg, status, q := p.Page(), p.CSVOf("status", "open", "contained", "closed"), p.Text("search")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	w := "i.tenant_id = " + args.Add(c.Tenant.ID) + anyOf(args, "i.status", status) + search(args, q, "i.title", "i.summary", "i.number::text")
+	return list(c, pg, `i.id, i.number, i.title, i.severity, i.status, i.verdict, i.lead, i.window_from, i.window_to, i.created_by, i.created_at, i.updated_at, i.closed_at, (SELECT count(*) FROM {investigation_note} n WHERE n.investigation_id = i.id) AS notes,
+		(SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.display_name, 'platform', p.platform, 'type', p.principal_type) ORDER BY s.added_at), '[]') FROM {investigation_subject} s JOIN {principal} p ON p.id = s.principal_id WHERE s.investigation_id = i.id) AS subjects`,
+		"{investigation} i WHERE "+w, "(i.status = 'closed'), i.updated_at DESC, i.id", args)
+}
+
+type investigationInput struct {
+	Title    *string    `json:"title"`
+	Summary  *string    `json:"summary"`
+	Severity *string    `json:"severity"`
+	Status   *string    `json:"status"`
+	Verdict  *string    `json:"verdict"`
+	Lead     *string    `json:"lead"`
+	From     *time.Time `json:"window_from"`
+	To       *time.Time `json:"window_to"`
+	Subjects []string   `json:"principal_ids"`
+}
+
+func (a *API) checkInvestigation(c *web.Ctx, in *investigationInput) error {
+	for _, v := range []*string{in.Title, in.Summary} {
+		if v != nil {
+			*v = strings.TrimSpace(*v)
+		}
+	}
+	switch {
+	case in.Title != nil && (*in.Title == "" || len(*in.Title) > 255):
+		return web.Bad("Give it a title of at most 255 characters")
+	case in.Summary != nil && len(*in.Summary) > 10_000:
+		return web.Bad("The summary is too long")
+	case in.Severity != nil && !oneOf(*in.Severity, "critical", "high", "medium", "low"):
+		return web.Bad("severity must be critical, high, medium or low")
+	case in.Status != nil && !oneOf(*in.Status, "open", "contained", "closed"):
+		return web.Bad("status must be open, contained or closed")
+	case in.Verdict != nil && !oneOf(*in.Verdict, "compromised", "misuse", "harmless"):
+		return web.Bad("verdict must be compromised, misuse or harmless")
+	case in.From != nil && in.To != nil && !in.From.Before(*in.To):
+		return web.Bad("The time span ends before it begins")
+	}
+	if in.Lead != nil && *in.Lead != "" {
+		return a.isPerson(c, *in.Lead)
+	}
+	return nil
+}
+
+func (a *API) addInvestigation(c *web.Ctx) (any, error) {
+	var in investigationInput
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	if err := a.checkInvestigation(c, &in); err != nil {
+		return nil, err
+	}
+	if in.Title == nil || len(in.Subjects) == 0 || len(in.Subjects) > 50 {
+		return nil, web.Bad("A title and between 1 and 50 identities are needed")
+	}
+	if in.To == nil {
+		in.To = ptr(time.Now())
+	}
+	if in.From == nil {
+		in.From = ptr(in.To.AddDate(0, 0, -7))
+	}
+	id := ids.New("inv")
+	err := change(c, "investigation.opened", "investigation", id, *in.Title, nil, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(c, c.SQL("INSERT INTO {investigation} (id, tenant_id, title, summary, severity, lead, window_from, window_to, created_by) VALUES ($1,$2,$3,coalesce($4,''),coalesce($5,'high'),coalesce(nullif($6,''),$9),$7,$8,$9)"),
+			id, c.Tenant.ID, *in.Title, in.Summary, in.Severity, in.Lead, in.From, in.To, c.User.Email); err != nil {
+			return err
+		}
+		return a.suspects(c, tx, id, in.Subjects)
+	})
+	return obj{"id": id}, err
+}
+
+func (a *API) suspects(c *web.Ctx, tx pgx.Tx, id string, principals []string) error {
+	tag, err := tx.Exec(c, c.SQL(`INSERT INTO {investigation_subject} (investigation_id, tenant_id, principal_id, added_by) SELECT $1, $2::varchar, p.id, $4 FROM {principal} p WHERE p.tenant_id = $2::varchar AND p.id = ANY($3) ON CONFLICT DO NOTHING`), id, c.Tenant.ID, principals, c.User.Email)
+	if err == nil && tag.RowsAffected() == 0 {
+		return web.Bad("These identities are part of it already, or do not exist any more")
+	}
+	return err
+}
+
+func (a *API) investigation(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	id := c.R.PathValue("id")
+	raw, err := c.One(`SELECT i.*, (SELECT coalesce(json_agg(x), '[]') FROM (SELECT n.id, n.kind, n.body, n.event_id, n.author, n.at FROM {investigation_note} n WHERE n.investigation_id = i.id ORDER BY n.id DESC) x) AS notes,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT p.id, p.display_name AS name, p.platform, p.principal_type AS type, p.owner_team, p.is_privileged, p.last_active_at, sp.score, sp.band, s.added_by, s.added_at,
+				(SELECT count(*) FROM {activity_event} e WHERE e.tenant_id = i.tenant_id AND e.principal_id = p.id AND e.at >= i.window_from AND e.at <= i.window_to) AS events,
+				(SELECT count(*) FROM {behaviour_anomaly} y WHERE y.principal_id = p.id AND y.last_at >= i.window_from AND y.first_at <= i.window_to) AS anomalies
+				FROM {investigation_subject} s JOIN {principal} p ON p.id = s.principal_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = i.tenant_id AND sp.subject_id = p.id WHERE s.investigation_id = i.id ORDER BY s.added_at, p.id) x) AS subjects,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT DISTINCT ON (o.id) o.id, o.name, o.kind, o.type, o.platform, l.relation, r.sensitivity, l.attributes->'writes' AS writes FROM {investigation_subject} s JOIN {ispm_subject_links} l ON l.tenant_id = i.tenant_id AND l.from_id = s.principal_id AND l.relation IN ('can_reach','reads_secret','holds_role')
+				JOIN {object_index} o ON o.id = l.to_id LEFT JOIN {resource} r ON r.id = o.id WHERE s.investigation_id = i.id ORDER BY o.id LIMIT 100) x) AS reach,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT host(e.source_ip) AS ip, e.country, count(*) AS events, count(*) FILTER (WHERE e.result = 'denied') AS denied, min(e.at) AS first_at, max(e.at) AS last_at,
+				NOT EXISTS (SELECT 1 FROM {activity_event} b WHERE b.tenant_id = i.tenant_id AND b.principal_id IN (SELECT principal_id FROM {investigation_subject} WHERE investigation_id = i.id) AND b.source_ip = e.source_ip AND b.at < i.window_from) AS is_new
+				FROM {activity_event} e WHERE e.tenant_id = i.tenant_id AND e.at >= i.window_from AND e.at <= i.window_to AND e.principal_id IN (SELECT principal_id FROM {investigation_subject} WHERE investigation_id = i.id) AND e.source_ip IS NOT NULL
+				GROUP BY e.source_ip, e.country ORDER BY 7 DESC, 3 DESC LIMIT 30) x) AS addresses
+		FROM {investigation} i WHERE i.tenant_id = $1 AND i.id = $2`, c.Tenant.ID, id)
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, web.Missing("INVESTIGATION_NOT_FOUND", "This investigation does not exist any more")
+	}
+	// one line of time: what looked odd, what was changed, and every refused or writing call
+	line, err := c.List(`WITH i AS (SELECT * FROM {investigation} WHERE id = $2), s AS (SELECT principal_id FROM {investigation_subject} WHERE investigation_id = $2)
+		SELECT * FROM (
+			SELECT 'anomaly' AS kind, x.id, x.first_at AS at, x.principal_id, p.display_name AS name, x.title, x.observed AS detail, x.severity FROM {behaviour_anomaly} x JOIN s USING (principal_id) JOIN {principal} p ON p.id = x.principal_id, i WHERE x.last_at >= i.window_from AND x.first_at <= i.window_to
+			UNION ALL SELECT 'change', o.id::text, o.detected_at, coalesce(o.principal_id, o.object_id), o.display_name, o.change_type || ' ' || replace(o.object_class, '_', ' '), coalesce(o.actor, ''), NULL FROM {object_change} o, i WHERE o.tenant_id = $1 AND (o.principal_id IN (SELECT principal_id FROM s) OR o.object_id IN (SELECT principal_id FROM s)) AND o.detected_at BETWEEN i.window_from AND i.window_to
+			UNION ALL SELECT 'alert', l.id, l.created_at, l.subject_id, l.subject_name, l.title, l.detail, l.severity FROM {alert} l, i WHERE l.tenant_id = $1 AND l.subject_id IN (SELECT principal_id FROM s) AND l.created_at BETWEEN i.window_from AND i.window_to
+			UNION ALL (SELECT 'event', e.id, e.at, e.principal_id, e.actor, e.action, concat_ws(' · ', nullif(e.resource, ''), host(e.source_ip), e.country, CASE WHEN e.result <> 'success' THEN e.result END), CASE WHEN e.result = 'denied' THEN 'medium' END FROM {activity_event} e, i
+				WHERE e.tenant_id = $1 AND e.principal_id IN (SELECT principal_id FROM s) AND e.at BETWEEN i.window_from AND i.window_to AND (e.result = 'denied' OR EXISTS (SELECT 1 FROM {behaviour_anomaly} x WHERE x.principal_id = e.principal_id AND e.at BETWEEN x.first_at AND x.last_at)) ORDER BY e.at DESC LIMIT 200)
+		) t ORDER BY at DESC, kind LIMIT 300`, c.Tenant.ID, id)
+	if err != nil {
+		return nil, err
+	}
+	out := obj{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	out["timeline"] = line
+	return out, nil
+}
+
+func (a *API) changeInvestigation(c *web.Ctx) (any, error) {
+	var in investigationInput
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	if err := a.checkInvestigation(c, &in); err != nil {
+		return nil, err
+	}
+	id := c.R.PathValue("id")
+	err := c.DB.Tx(c, func(tx pgx.Tx) error {
+		var title, status string
+		var verdict *string
+		err := tx.QueryRow(c, c.SQL("SELECT title, status, verdict FROM {investigation} WHERE tenant_id = $1 AND id = $2 FOR UPDATE"), c.Tenant.ID, id).Scan(&title, &status, &verdict)
+		if err == pgx.ErrNoRows {
+			return web.Missing("INVESTIGATION_NOT_FOUND", "This investigation does not exist any more")
+		}
+		if err != nil {
+			return err
+		}
+		if in.Status != nil && *in.Status == "closed" && in.Verdict == nil && verdict == nil {
+			return web.Bad("Choose what it turned out to be before you close it")
+		}
+		if _, err := tx.Exec(c, c.SQL(`UPDATE {investigation} SET title = coalesce($2, title), summary = coalesce($3, summary), severity = coalesce($4, severity), status = coalesce($5, status), verdict = coalesce($6, verdict), lead = CASE WHEN $7::text IS NULL THEN lead ELSE nullif($7, '') END,
+			window_from = coalesce($8, window_from), window_to = coalesce($9, window_to), closed_at = CASE WHEN coalesce($5, status) = 'closed' THEN coalesce(closed_at, now()) END, updated_at = now() WHERE id = $1`), id, in.Title, in.Summary, in.Severity, in.Status, in.Verdict, in.Lead, in.From, in.To); err != nil {
+			return err
+		}
+		if in.Status != nil && *in.Status != status {
+			body := "Status: " + status + " → " + *in.Status
+			if in.Verdict != nil {
+				body += ", " + *in.Verdict
+			}
+			if _, err := tx.Exec(c, c.SQL("INSERT INTO {investigation_note} (investigation_id, tenant_id, kind, body, author) VALUES ($1,$2,'status',$3,$4)"), id, c.Tenant.ID, body, c.User.Email); err != nil {
+				return err
+			}
+		}
+		raw, _ := json.Marshal(in)
+		d := obj{}
+		_ = json.Unmarshal(raw, &d)
+		for k, v := range d {
+			if v == nil {
+				delete(d, k)
+			}
+		}
+		return audit.Write(c, tx, c.DB.Registry, audit.By(c, "investigation.changed", "investigation", id, title, d))
+	})
+	return obj{"id": id}, err
+}
+
+func (a *API) addSuspects(c *web.Ctx) (any, error) {
+	var in struct {
+		Principals []string `json:"principal_ids"`
+	}
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	id, title, err := a.openCase(c)
+	if err != nil {
+		return nil, err
+	}
+	return obj{"id": id}, change(c, "investigation.identities_added", "investigation", id, title, obj{"count": len(in.Principals)}, func(tx pgx.Tx) error { return a.suspects(c, tx, id, in.Principals) })
+}
+
+func (a *API) openCase(c *web.Ctx) (string, string, error) {
+	id, title := c.R.PathValue("id"), ""
+	err := c.DB.Pool.QueryRow(c, c.SQL("SELECT title FROM {investigation} WHERE tenant_id = $1 AND id = $2"), c.Tenant.ID, id).Scan(&title)
+	if err == pgx.ErrNoRows {
+		err = web.Missing("INVESTIGATION_NOT_FOUND", "This investigation does not exist any more")
+	}
+	return id, title, err
+}
+
+func (a *API) addNote(c *web.Ctx) (any, error) {
+	var in struct {
+		Kind  string `json:"kind"`
+		Body  string `json:"body"`
+		Event string `json:"event_id"`
+	}
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	if in.Body = strings.TrimSpace(in.Body); in.Body == "" || len(in.Body) > 10_000 {
+		return nil, web.Bad("The note is empty or too long")
+	}
+	if in.Kind == "" {
+		in.Kind = "note"
+	}
+	if !oneOf(in.Kind, "note", "evidence") {
+		return nil, web.Bad("kind must be note or evidence")
+	}
+	id, title, err := a.openCase(c)
+	if err != nil {
+		return nil, err
+	}
+	return obj{"id": id}, change(c, "investigation.noted", "investigation", id, title, nil, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(c, c.SQL("INSERT INTO {investigation_note} (investigation_id, tenant_id, kind, body, event_id, author) VALUES ($1,$2,$3,$4,nullif($5,''),$6)"), id, c.Tenant.ID, in.Kind, in.Body, in.Event, c.User.Email); err != nil {
+			return err
+		}
+		_, err := tx.Exec(c, c.SQL("UPDATE {investigation} SET updated_at = now() WHERE id = $1"), id)
+		return err
+	})
+}

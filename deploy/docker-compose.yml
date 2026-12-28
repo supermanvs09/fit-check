@@ -1,0 +1,49 @@
+# cp .env.example .env, run scripts/make-secrets.sh, then:
+#   docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+name: nhi
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/make-secrets.sh}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/make-secrets.sh}
+    volumes: [db:/var/lib/postgresql/data, ./postgres:/docker-entrypoint-initdb.d:ro]
+    shm_size: 256mb
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d nhi -h 127.0.0.1"], interval: 5s, timeout: 3s, retries: 30 }
+
+  migrate: &backend
+    build: { context: .., dockerfile: deploy/backend.Dockerfile }
+    image: nhi-backend
+    command: ["migrate"]
+    restart: "no"
+    env_file: ["../.env"]
+    environment:
+      NHI_DATABASE_URL: postgres://nhi:${APP_DB_PASSWORD:?run scripts/make-secrets.sh}@db:5432/nhi?sslmode=disable
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes: ["${READER_SECRETS:-../secrets}:/run/secrets/nhi:ro"]
+    depends_on: { db: { condition: service_healthy } }
+
+  api:
+    <<: *backend
+    command: ["serve"]
+    restart: unless-stopped
+    ports: ["${API_BIND:-127.0.0.1:8080}:8080"]
+    healthcheck: { test: ["CMD", "/nhi", "health"], interval: 10s, timeout: 5s, retries: 12 }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  web:
+    build: { context: .., dockerfile: deploy/frontend.Dockerfile }
+    image: nhi-web
+    restart: unless-stopped
+    ports: ["${WEB_BIND:-127.0.0.1:3000}:3000"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 10s, timeout: 5s, retries: 12 }
+
+volumes: { db: {} }

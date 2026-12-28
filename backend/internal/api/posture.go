@@ -1,0 +1,623 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/deepalgorithms/nhi/internal/audit"
+	"github.com/deepalgorithms/nhi/internal/catalog"
+	"github.com/deepalgorithms/nhi/internal/engine"
+	"github.com/deepalgorithms/nhi/internal/store"
+	"github.com/deepalgorithms/nhi/internal/web"
+)
+
+var windows = map[string]struct {
+	days   int
+	column string
+	finest bool // one point per scan instead of one per day
+}{"24h": {1, "score_change_1d", true}, "3d": {3, "score_change_3d", true}, "7d": {7, "score_change_7d", true}, "30d": {30, "score_change_30d", false}, "60d": {60, "score_change_60d", false}, "90d": {90, "score_change_90d", false}}
+
+// current is the summary of what a person looks at. The engine keeps one for
+// everything and one per platform; any other choice is worked out now.
+func (a *API) current(c *web.Ctx, s scope) (obj, error) {
+	platform, simple := "all", len(s.Connections)+len(s.picked.connections) == 0
+	switch both := append(append([]string{}, s.Platforms...), s.picked.platforms...); {
+	case len(both) == 1:
+		platform = both[0]
+	case len(both) > 1:
+		simple = false
+	}
+	if simple {
+		raw, err := c.One(`SELECT fleet_score AS score, fleet_grade AS grade, fleet_band AS band, subjects_scored AS subjects, json_build_object('healthy', band_healthy, 'fair', band_fair, 'poor', band_poor, 'critical', band_critical) AS bands,
+				total_findings, json_build_object('critical', critical_count, 'high', high_count, 'medium', medium_count, 'low', low_count) AS open, new_last_7d, resolved_last_7d, pillar_summary AS pillars, by_category AS categories, by_connection AS connections,
+				by_principal_type AS native_types, by_subject_type AS by_type, top_failing_rules AS rules, compliance_scores AS frameworks, weakest_subjects AS weakest, subjects_with AS "with", quick_wins AS wins, computed_at
+			FROM {ispm_nhi_dashboard_cache} WHERE tenant_id = $1 AND platform = $2 ORDER BY snapshot_date DESC LIMIT 1`, c.Tenant.ID, platform)
+		if err != nil || raw == nil {
+			return obj{"score": nil, "subjects": 0, "bands": obj{"healthy": 0, "fair": 0, "poor": 0, "critical": 0}, "total_findings": 0, "open": obj{"critical": 0, "high": 0, "medium": 0, "low": 0}, "new_last_7d": 0, "resolved_last_7d": 0,
+				"pillars": []any{}, "categories": []any{}, "connections": []any{}, "native_types": []any{}, "by_type": obj{}, "rules": []any{}, "frameworks": []any{}, "weakest": []any{}, "with": obj{}, "wins": []any{}, "computed_at": nil}, err
+		}
+		out := obj{}
+		return out, json.Unmarshal(raw, &out)
+	}
+	args := &store.Args{}
+	w := "tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "platform", "id")
+	var conns []string
+	if err := c.DB.Pool.QueryRow(c, c.SQL("SELECT coalesce(array_agg(id), '{}') FROM {platform_connection} WHERE "+w), args.List...).Scan(&conns); err != nil {
+		return nil, err
+	}
+	out, err := engine.Overview(c, c.DB, c.Tenant, conns, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	out["bands"] = obj{"healthy": out["healthy"], "fair": out["fair"], "poor": out["poor"], "critical": out["critical"]}
+	open := obj{"critical": 0, "high": 0, "medium": 0, "low": 0}
+	if m, ok := out["open"].(map[string]int); ok {
+		for k, v := range m {
+			open[k] = v
+		}
+	}
+	out["open"] = open
+	for _, k := range []string{"healthy", "fair", "poor", "critical", "category_scores"} {
+		delete(out, k)
+	}
+	return out, nil
+}
+
+// trend is the average score over the window, for exactly what is looked at.
+func (a *API) trend(c *web.Ctx, s scope, window string) (json.RawMessage, error) {
+	v := windows[window]
+	args := &store.Args{}
+	t, d := args.Add(c.Tenant.ID), args.Add(v.days)
+	if s.empty() || len(s.Platforms)+len(s.picked.platforms) == 1 && len(s.Connections)+len(s.picked.connections) == 0 {
+		platform := "all"
+		for _, p := range append(s.Platforms, s.picked.platforms...) {
+			platform = p
+		}
+		pick := "captured_at"
+		if !v.finest {
+			pick = "captured_at::date"
+		}
+		return c.List(`SELECT DISTINCT ON (`+pick+`) `+pick+` AS at, fleet_score AS score, open_findings, subjects_scored AS subjects, band_healthy AS healthy, band_fair AS fair, band_poor AS poor, band_critical AS critical
+			FROM {ispm_posture_snapshots} WHERE tenant_id = `+t+` AND platform = `+args.Add(platform)+` AND captured_at > now() - make_interval(days => `+d+`) - interval '1 hour' AND subjects_scored > 0 ORDER BY 1, captured_at DESC`, args.List...)
+	}
+	from, at := "{ispm_subject_posture_daily}", "x.snapshot_date"
+	if v.finest {
+		from, at = "{ispm_subject_posture_hourly}", "x.captured_at"
+	}
+	return c.List(`SELECT `+at+` AS at, round(avg(x.score), 1) AS score, sum(x.checks_failed)::int AS open_findings, count(*) AS subjects, count(*) FILTER (WHERE x.band = 'healthy') AS healthy, count(*) FILTER (WHERE x.band = 'fair') AS fair,
+			count(*) FILTER (WHERE x.band = 'poor') AS poor, count(*) FILTER (WHERE x.band = 'critical') AS critical
+		FROM `+from+` x JOIN {ispm_subject_posture} p ON p.tenant_id = x.tenant_id AND p.subject_type = x.subject_type AND p.subject_id = x.subject_id
+		WHERE x.tenant_id = `+t+` AND `+at+` > now() - make_interval(days => `+d+`) - interval '1 hour'`+s.where(args, "p.platform", "p.connection_id")+` GROUP BY 1 ORDER BY 1`, args.List...)
+}
+
+func (a *API) posture(c *web.Ctx) (any, error) {
+	p := c.Params()
+	s, err := a.scope(c, p)
+	if err != nil {
+		return nil, err
+	}
+	window := p.Enum("window", "30d", "24h", "3d", "7d", "60d", "90d")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	out, err := a.current(c, s)
+	if err != nil {
+		return nil, err
+	}
+	if out["trend"], err = a.trend(c, s, window); err != nil {
+		return nil, err
+	}
+	col := windows[window].column
+	for key, side := range map[string]string{"fell": "< 0 ORDER BY " + col, "rose": "> 0 ORDER BY " + col + " DESC"} {
+		args := &store.Args{}
+		w := "tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "platform", "connection_id")
+		if out[key], err = c.List("SELECT subject_id AS id, display_name AS name, platform, principal_type AS type, subject_type, score, band, "+col+" AS change, drop_reasons AS reasons FROM {ispm_subject_posture} WHERE "+w+" AND "+col+" "+side+", display_name LIMIT 8", args.List...); err != nil {
+			return nil, err
+		}
+	}
+	args := &store.Args{}
+	t := args.Add(c.Tenant.ID)
+	d := args.Add(windows[window].days)
+	flow := func(col string) string {
+		return `(SELECT ` + col + `::date AS date, count(*) AS n FROM {ispm_nhi_findings} f WHERE f.tenant_id = ` + t + s.where(args, "f.platform", "f.connection_id") + ` AND ` + col + ` >= current_date - (` + d + `::int - 1) GROUP BY 1)`
+	}
+	out["flow"], err = c.List(`SELECT d::date AS date, coalesce(a.n, 0) AS found, coalesce(b.n, 0) AS fixed FROM generate_series(current_date - (`+d+`::int - 1), current_date, interval '1 day') d
+		LEFT JOIN `+flow("f.first_seen")+` a ON a.date = d::date LEFT JOIN `+flow("f.resolved_at")+` b ON b.date = d::date ORDER BY 1`, args.List...)
+	if err != nil {
+		return nil, err
+	}
+	out["last_scan"], err = c.One(`SELECT scan_id, started_at, status, subjects_scanned, rules_evaluated, new_findings, resolved_findings, connections_failed, duration_seconds, requested_by FROM {ispm_scan_history} WHERE tenant_id = $1 AND platform = 'all' ORDER BY started_at DESC`, c.Tenant.ID)
+	out["window"] = window
+	return out, err
+}
+
+func (a *API) subjects(c *web.Ctx) (any, error) {
+	p := c.Params()
+	s, err := a.scope(c, p)
+	if err != nil {
+		return nil, err
+	}
+	pg, q := p.Page(), p.Text("search")
+	bands, types, teams, rule := p.CSVOf("band", "healthy", "fair", "poor", "critical"), p.CSV("subject_type"), p.CSV("owner_team"), p.Text("rule_id")
+	native, pillar := p.CSV("type"), p.Text("pillar")
+	privileged, owned, dropped := p.Bool("is_privileged"), p.Bool("has_owner"), p.Bool("dropped")
+	by, dir := p.Enum("sort_by", "score", "display_name", "checks_failed", "change", "last_active_at"), p.Enum("sort_order", "asc", "desc")
+	window := p.Enum("window", "30d", "24h", "3d", "7d", "60d", "90d")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	w := "p.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "p.platform", "p.connection_id") + search(args, q, "p.display_name", "p.native_id", "p.owner_team") + anyOf(args, "p.band", bands) + anyOf(args, "p.subject_type", types) +
+		anyOf(args, "p.principal_type", native) + anyOf(args, "p.owner_team", teams) + isBool(args, "p.is_privileged", privileged) + isBool(args, "(p.owner_team IS NOT NULL)", owned) + isBool(args, "p.drop_alert", dropped)
+	if rule != "" {
+		w += " AND EXISTS (SELECT 1 FROM {ispm_subject_checks} k WHERE k.tenant_id = p.tenant_id AND k.subject_type = p.subject_type AND k.subject_id = p.subject_id AND k.status = 'fail' AND k.rule_id = " + args.Add(rule) + ")"
+	}
+	if pillar != "" {
+		w += " AND (p.pillar_scores->" + args.Add(pillar) + "->>'failed')::int > 0"
+	}
+	col := windows[window].column
+	sort := map[string]string{"score": "p.score", "display_name": "lower(p.display_name)", "checks_failed": "p.checks_failed", "change": "p." + col, "last_active_at": "p.last_active_at"}[by]
+	return list(c, pg, `p.subject_id AS id, p.subject_type, p.display_name, p.platform, p.connection_id, p.scope_name AS connection_name, p.principal_type AS type, p.owner_team, p.environment, p.is_privileged, p.is_enabled, p.last_active_at, p.expires_at, p.linked_count,
+		p.score, p.band, p.grade, p.checks_evaluated, p.checks_failed, p.failed_critical, p.failed_high, p.failed_medium, p.failed_low, p.weakest_pillar, p.pillar_scores, p.why_this_score, p.`+col+` AS change, p.drop_alert, p.open_alerts`,
+		"{ispm_subject_posture} p WHERE "+w, sort+" "+dir+" NULLS LAST, p.subject_id", args)
+}
+
+// ── checks ──────────────────────────────────────────────────────────────
+
+func (a *API) checks(c *web.Ctx) (any, error) {
+	p := c.Params()
+	s, err := a.scope(c, p)
+	if err != nil {
+		return nil, err
+	}
+	pg, q := p.Page(), p.Text("search")
+	pillar, category, severity, state, framework := p.CSV("pillar"), p.CSV("category"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.Enum("state", "", "failing", "passing", "off", "no_data"), p.Text("framework")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	t := args.Add(c.Tenant.ID)
+	inner := "k.tenant_id = " + t + s.where(args, "k.platform", "k.connection_id")
+	w := "TRUE" + search(args, q, "x.rule_name", "x.rule_id", "x.check_title") + anyOf(args, "x.pillar", pillar) + anyOf(args, "x.category_code", category) + anyOf(args, "x.severity", severity)
+	switch state {
+	case "failing":
+		w += " AND x.enabled AND x.failed > 0"
+	case "passing":
+		w += " AND x.enabled AND x.failed = 0 AND x.evaluated > 0"
+	case "no_data":
+		w += " AND x.enabled AND x.evaluated = 0"
+	case "off":
+		w += " AND NOT x.enabled"
+	}
+	if framework != "" {
+		w += " AND EXISTS (SELECT 1 FROM unnest(x.compliance_tags) g WHERE g LIKE " + args.Add(escape(framework)+"%") + ")"
+	}
+	// only checks of platforms that are connected
+	from := `(SELECT w.rule_id, w.rule_name, w.check_title, w.severity, w.enabled, w.category_code, cat.category_name, cat.pillar_code AS pillar, w.platforms[1] AS platform, w.fix_label AS fix, w.compliance_tags,
+			coalesce(k.failed, 0) AS failed, coalesce(k.accepted, 0) AS accepted, coalesce(k.evaluated, 0) AS evaluated, coalesce(k.no_data, 0) AS no_data, k.since
+		FROM {ispm_rule_weights} w JOIN {ispm_categories} cat USING (category_code)
+		LEFT JOIN (SELECT k.rule_id, count(*) FILTER (WHERE status = 'fail') AS failed, count(*) FILTER (WHERE status = 'accepted') AS accepted, count(*) FILTER (WHERE status <> 'no_data') AS evaluated, count(*) FILTER (WHERE status = 'no_data') AS no_data,
+				min(failing_since) FILTER (WHERE status = 'fail') AS since FROM {ispm_subject_checks} k WHERE ` + inner + ` AND k.inherited_key = '' GROUP BY 1) k ON k.rule_id = w.rule_id
+		WHERE w.platforms[1] IN (SELECT n.platform FROM {platform_connection} n WHERE n.tenant_id = ` + t + ` AND n.deleted_at IS NULL` + s.where(args, "n.platform", "n.id") + `)) x WHERE ` + w
+	return list(c, pg, "x.*", from, "x.enabled DESC, (x.failed > 0) DESC, array_position(ARRAY['critical','high','medium','low'], x.severity::text), x.failed DESC, x.rule_id", args)
+}
+
+func (a *API) check(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	id := c.R.PathValue("id")
+	raw, err := c.One(`SELECT w.rule_id, w.rule_name, w.check_title, w.severity, w.enabled, w.category_code, cat.category_name, cat.pillar_code AS pillar, w.platforms[1] AS platform, w.description, w.fix_label AS fix, w.compliance_tags, w.penalty_points, w.subject_types, w.updated_by,
+			g.description AS risk, g.risk_level, g.steps,
+			(SELECT json_build_object('failed', count(*) FILTER (WHERE status = 'fail'), 'accepted', count(*) FILTER (WHERE status = 'accepted'), 'passed', count(*) FILTER (WHERE status = 'pass'), 'no_data', count(*) FILTER (WHERE status = 'no_data'))
+				FROM {ispm_subject_checks} k WHERE k.tenant_id = $1 AND k.rule_id = w.rule_id AND k.inherited_key = '') AS counts,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT f.finding_id AS id, f.subject_id, f.subject_type, f.subject_name, f.principal_type AS type, f.status, f.evidence->>'detail' AS detail, f.first_seen, f.affected_count, f.assigned_to, f.risk_score, n.display_name AS connection_name, sp.owner_team, sp.score, sp.band
+				FROM {ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id
+				WHERE f.tenant_id = $1 AND f.rule_id = w.rule_id AND f.status <> 'resolved' ORDER BY f.status = 'open' DESC, f.risk_score DESC, f.first_seen LIMIT 200) x) AS findings
+		FROM {ispm_rule_weights} w JOIN {ispm_categories} cat USING (category_code) LEFT JOIN {remediation_guides} g ON g.rule_id = w.rule_id WHERE w.rule_id = $2`, c.Tenant.ID, id)
+	if err == nil && raw == nil {
+		return nil, web.Missing("CHECK_NOT_FOUND", "There is no check %s", id)
+	}
+	return raw, err
+}
+
+func (a *API) changeCheck(c *web.Ctx) (any, error) {
+	var in struct {
+		Enabled *bool  `json:"enabled"`
+		Reason  string `json:"reason"`
+	}
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	rule := catalog.RuleByID(c.R.PathValue("id"))
+	if rule == nil {
+		return nil, web.Missing("CHECK_NOT_FOUND", "There is no such check")
+	}
+	if in.Enabled == nil {
+		return nil, web.Bad("enabled is needed")
+	}
+	if !*in.Enabled && strings.TrimSpace(in.Reason) == "" {
+		return nil, web.Bad("Say why this check is switched off")
+	}
+	err := change(c, map[bool]string{true: "check.switched_on", false: "check.switched_off"}[*in.Enabled], "check", rule.ID, rule.Name, obj{"reason": in.Reason}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(c, c.SQL("UPDATE {ispm_rule_weights} SET enabled = $2, updated_by = $3, updated_at = now() WHERE rule_id = $1"), rule.ID, *in.Enabled, c.User.Email)
+		return err
+	})
+	if err == nil {
+		a.rescore(c)
+	}
+	return obj{"rule_id": rule.ID, "enabled": *in.Enabled}, err
+}
+
+// ── findings ────────────────────────────────────────────────────────────
+
+const findingCols = `f.finding_id AS id, f.rule_id, f.rule_name, f.rule_category AS category, f.severity, f.platform, f.connection_id, n.display_name AS connection_name, f.subject_id, f.subject_type, f.subject_name, f.principal_type AS type, f.affected_count, f.evidence->>'detail' AS detail, f.remediation AS fix,
+	f.status, f.first_seen, f.last_seen, f.resolved_at, f.assigned_to, f.accepted_reason, f.suppressed_until, f.risk_score, sp.owner_team, sp.score, sp.band,
+	(SELECT json_build_object('id', p.plan_id, 'number', p.number, 'status', p.status) FROM {remediation_plans} p WHERE p.finding_ids @> ARRAY[f.finding_id::text] AND p.status NOT IN ('cancelled','rejected','verified') ORDER BY p.created_at DESC LIMIT 1) AS plan`
+
+func (a *API) findings(c *web.Ctx) (any, error) {
+	p := c.Params()
+	s, err := a.scope(c, p)
+	if err != nil {
+		return nil, err
+	}
+	pg, q := p.Page(), p.Text("search")
+	status, severity, category, rule := p.CSVOf("status", "open", "accepted", "suppressed", "resolved"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.CSV("category"), p.CSV("rule_id")
+	subject, assigned, teams, types := p.Text("subject_id"), p.Text("assigned_to"), p.CSV("owner_team"), p.CSV("subject_type")
+	planned := p.Bool("has_plan")
+	by, dir := p.Enum("sort_by", "risk", "first_seen", "subject"), p.Enum("sort_order", "desc", "asc")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	if status == nil {
+		status = []string{"open"}
+	}
+	args := &store.Args{}
+	w := "f.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "f.platform", "f.connection_id") + search(args, q, "f.subject_name", "f.rule_name", "f.rule_id", "f.native_id") + anyOf(args, "f.status", status) + anyOf(args, "f.severity", severity) +
+		anyOf(args, "f.rule_category", category) + anyOf(args, "f.rule_id", rule) + anyOf(args, "sp.owner_team", teams) + anyOf(args, "f.subject_type", types)
+	if subject != "" {
+		w += " AND f.subject_id = " + args.Add(subject)
+	}
+	if assigned == "me" {
+		assigned = c.User.Email
+	}
+	if assigned != "" {
+		w += " AND f.assigned_to = " + args.Add(assigned)
+	}
+	if planned != nil {
+		w += " AND " + map[bool]string{true: "", false: "NOT "}[*planned] + "EXISTS (SELECT 1 FROM {remediation_plans} r WHERE r.finding_ids @> ARRAY[f.finding_id::text] AND r.status NOT IN ('cancelled','rejected','verified'))"
+	}
+	return list(c, pg, findingCols, "{ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id WHERE "+w,
+		map[string]string{"risk": "f.risk_score", "first_seen": "f.first_seen", "subject": "lower(f.subject_name)"}[by]+" "+dir+", f.finding_id", args)
+}
+
+func (a *API) finding(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	raw, err := c.One(`SELECT `+findingCols+`, f.native_id, f.title, f.description, f.evidence, f.risk_explanation AS risk, f.compliance_tags, f.affected_subjects, f.notes, f.scan_count, w.check_title AS "check",
+			(SELECT coalesce(json_agg(h ORDER BY h.id DESC), '[]') FROM (SELECT id, old_status, new_status, changed_by, reason, created_at FROM {ispm_finding_history} WHERE finding_id = f.finding_id) h) AS history
+		FROM {ispm_nhi_findings} f LEFT JOIN {ispm_rule_weights} w ON w.rule_id = f.rule_id LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id
+		WHERE f.tenant_id = $1 AND f.finding_id = $2`, c.Tenant.ID, c.R.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, web.Missing("FINDING_NOT_FOUND", "This finding does not exist any more")
+	}
+	out := obj{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	rule, subject := out["rule_id"].(string), out["subject_id"].(string)
+	if out["steps"], err = a.guide(c, []string{rule}, subject); err != nil {
+		return nil, err
+	}
+	if r := catalog.RuleByID(rule); r != nil {
+		out["risk_level"] = r.RiskLevel
+	}
+	out["score_after"], err = a.scoreAfter(c, subject, []string{rule})
+	return out, err
+}
+
+// scoreAfter is the score a subject gets when these checks pass.
+func (a *API) scoreAfter(c *web.Ctx, subject string, rules []string) (*float64, error) {
+	var v *float64
+	err := c.DB.Pool.QueryRow(c, c.SQL(`SELECT greatest(0, least(100, 100 - (SELECT coalesce(sum(points_lost), 0) FROM {ispm_subject_checks} k WHERE k.tenant_id = p.tenant_id AND k.subject_id = p.subject_id AND NOT (k.rule_id = ANY($3) AND k.inherited_key = ''))))::float8
+		FROM {ispm_subject_posture} p WHERE p.tenant_id = $1 AND p.subject_id = $2`), c.Tenant.ID, subject, rules).Scan(&v)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	return v, err
+}
+
+var plain = regexp.MustCompile(`^[A-Za-z0-9_./:@%+,=-]+$`)
+
+// quote makes a value from a platform safe to paste into a command. Names are
+// chosen by whoever creates an identity, so they are never trusted.
+func quote(v, before string, sql bool) string {
+	v = strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 {
+			return -1
+		}
+		return r
+	}, v)
+	inside := strings.HasSuffix(before, `"`)
+	switch {
+	case sql && inside:
+		return strings.ReplaceAll(v, `"`, `""`)
+	case inside:
+		return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(v)
+	case plain.MatchString(v) && !strings.HasPrefix(v, "-"):
+		return v
+	}
+	return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
+}
+
+var hole = regexp.MustCompile(`\{[a-z_]+\}`)
+
+func fill(cmd string, vars map[string]string, sql bool) string {
+	var out strings.Builder
+	last := 0
+	for _, m := range hole.FindAllStringIndex(cmd, -1) {
+		out.WriteString(cmd[last:m[0]])
+		if v, ok := vars[cmd[m[0]+1:m[1]-1]]; ok && v != "" {
+			out.WriteString(quote(v, cmd[:m[0]], sql))
+		} else {
+			out.WriteString(strings.ToUpper(cmd[m[0]+1 : m[1]-1])) // left for the person to fill in
+		}
+		last = m[1]
+	}
+	out.WriteString(cmd[last:])
+	return out.String()
+}
+
+// guide is how to fix some checks of one object, with its own names filled in.
+func (a *API) guide(c *web.Ctx, rules []string, subject string) ([]catalog.Step, error) {
+	vars := map[string]string{}
+	var platform, name, native, scope string
+	var owner, ownerID, policy *string
+	var facts map[string]any
+	err := c.DB.Pool.QueryRow(c, c.SQL(`SELECT o.platform, o.name, coalesce(o.native_id, ''), n.scope_id, h.display_name, h.native_id, coalesce(p.raw_payload, k.raw_payload, r.raw_payload, x.raw_payload, '{}'),
+			(SELECT e.source_ref FROM {entitlement} e WHERE (e.principal_id = o.id OR e.role_id = o.id) AND e.deleted_at IS NULL AND e.effect = 'allow' ORDER BY e.is_admin_grant DESC, 'iam:PassRole' = ANY(e.actions) DESC, '*' = ANY(e.target_resources) DESC, e.source_ref LIMIT 1)
+		FROM {object_index} o JOIN {platform_connection} n ON n.id = o.connection_id LEFT JOIN {principal} p ON p.id = o.id LEFT JOIN {credential} k ON k.id = o.id LEFT JOIN {access_role} r ON r.id = o.id LEFT JOIN {resource} x ON x.id = o.id
+			LEFT JOIN {principal} h ON h.id = k.principal_id WHERE o.tenant_id = $1 AND o.id = $2`), c.Tenant.ID, subject).Scan(&platform, &name, &native, &scope, &owner, &ownerID, &facts, &policy)
+	if err != nil && err != pgx.ErrNoRows {
+		return nil, err
+	}
+	vars["name"], vars["native_id"], vars["scope"] = name, native, scope
+	for k, v := range map[string]*string{"owner": owner, "owner_id": ownerID, "policy": policy} {
+		if v != nil {
+			vars[k] = *v
+		}
+	}
+	for _, k := range []string{"namespace", "instance_id"} {
+		vars[k], _ = facts[k].(string)
+	}
+	steps := []catalog.Step{}
+	for _, id := range rules {
+		if r := catalog.RuleByID(id); r != nil {
+			for _, s := range r.Steps {
+				s.Command = fill(s.Command, vars, platform == "postgres")
+				steps = append(steps, s)
+			}
+		}
+	}
+	return steps, nil
+}
+
+func (a *API) actOnFindings(c *web.Ctx) (any, error) {
+	var in struct {
+		IDs        []string   `json:"ids"`
+		Action     string     `json:"action"`
+		Reason     string     `json:"reason"`
+		Until      *time.Time `json:"until"`
+		AssignedTo string     `json:"assigned_to"`
+	}
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	in.Reason = strings.TrimSpace(in.Reason)
+	if len(in.IDs) == 0 || len(in.IDs) > 200 {
+		return nil, web.Bad("Choose between 1 and 200 findings")
+	}
+	if len(in.Reason) > 2000 {
+		return nil, web.Bad("The text can be at most 2000 characters")
+	}
+	status := ""
+	switch in.Action {
+	case "accept":
+		status = "accepted"
+	case "pause":
+		status = "suppressed"
+		if in.Until == nil || in.Until.Before(time.Now()) || in.Until.After(time.Now().AddDate(1, 0, 1)) {
+			return nil, web.Bad("Choose a day within the next year")
+		}
+	case "reopen":
+		status = "open"
+	case "assign":
+		if in.AssignedTo != "" {
+			if err := a.isPerson(c, in.AssignedTo); err != nil {
+				return nil, err
+			}
+		}
+	case "note":
+	default:
+		return nil, web.Bad("action must be accept, pause, reopen, assign or note")
+	}
+	if in.Reason == "" && oneOf(in.Action, "accept", "pause") {
+		return nil, web.Bad("Write down why, so that the next person understands it")
+	}
+	n := 0
+	err := c.DB.Tx(c, func(tx pgx.Tx) error {
+		rows, err := tx.Query(c, c.SQL("SELECT finding_id, status, title FROM {ispm_nhi_findings} WHERE tenant_id = $1 AND finding_id = ANY($2) ORDER BY finding_id FOR UPDATE"), c.Tenant.ID, in.IDs)
+		if err != nil {
+			return err
+		}
+		type row struct{ ID, Status, Title string }
+		found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+		if err != nil {
+			return err
+		}
+		if len(found) == 0 {
+			return web.Missing("FINDING_NOT_FOUND", "These findings do not exist any more")
+		}
+		for _, f := range found {
+			switch {
+			case status != "":
+				if f.Status == "resolved" || f.Status == status {
+					continue
+				}
+				if _, err = tx.Exec(c, c.SQL(`UPDATE {ispm_nhi_findings} SET status = $2::varchar, accepted_reason = CASE WHEN $2::varchar = 'accepted' THEN $3::text END, suppressed_until = CASE WHEN $2::varchar = 'suppressed' THEN $4::timestamptz END, notes = CASE WHEN $3::text <> '' THEN $3::text ELSE notes END, updated_at = now() WHERE finding_id = $1`), f.ID, status, in.Reason, in.Until); err != nil {
+					return err
+				}
+				if _, err = tx.Exec(c, c.SQL("INSERT INTO {ispm_finding_history} (tenant_id, finding_id, old_status, new_status, changed_by, reason) VALUES ($1,$2,$3,$4,$5,$6)"), c.Tenant.ID, f.ID, f.Status, status, c.User.Email, in.Reason); err != nil {
+					return err
+				}
+				if status != "open" {
+					if _, err = tx.Exec(c, c.SQL("UPDATE {alert} SET status = 'closed', closed_by = $3, closed_at = now(), updated_at = now() WHERE tenant_id = $1 AND ref_type = 'finding' AND ref_id = $2 AND status <> 'closed'"), c.Tenant.ID, f.ID, c.User.Email); err != nil {
+						return err
+					}
+				}
+			case in.Action == "assign":
+				_, err = tx.Exec(c, c.SQL("UPDATE {ispm_nhi_findings} SET assigned_to = nullif($2, ''), updated_at = now() WHERE finding_id = $1"), f.ID, in.AssignedTo)
+			default:
+				_, err = tx.Exec(c, c.SQL("UPDATE {ispm_nhi_findings} SET notes = nullif($2, ''), updated_at = now() WHERE finding_id = $1"), f.ID, in.Reason)
+			}
+			if err != nil {
+				return err
+			}
+			n++
+			d := obj{}
+			for k, v := range map[string]string{"reason": in.Reason, "assigned_to": in.AssignedTo} {
+				if v != "" {
+					d[k] = v
+				}
+			}
+			if in.Until != nil {
+				d["until"] = in.Until
+			}
+			if err := audit.Write(c, tx, c.DB.Registry, audit.By(c, "finding."+map[string]string{"accept": "accepted", "pause": "paused", "reopen": "reopened", "assign": "assigned", "note": "noted"}[in.Action], "finding", f.ID, f.Title, d)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil && status != "" && n > 0 {
+		a.rescore(c)
+	}
+	return obj{"changed": n}, err
+}
+
+func (a *API) isPerson(c *web.Ctx, email string) error {
+	var ok bool
+	if err := c.DB.Pool.QueryRow(c, c.DB.Registry.SQL("SELECT EXISTS (SELECT 1 FROM {dashboard_user} WHERE tenant_id = $1 AND email = $2 AND is_active)"), c.Tenant.ID, email).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return web.Bad("%s has no active account in this workspace", email)
+	}
+	return nil
+}
+
+// ── scans ───────────────────────────────────────────────────────────────
+
+func (a *API) scans(c *web.Ctx) (any, error) {
+	p := c.Params()
+	pg, platform := p.Page(), p.Text("platform")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	if platform == "" {
+		platform = "all"
+	}
+	args := &store.Args{}
+	return list(c, pg, "s.scan_id, s.started_at, s.completed_at, s.status, s.connections_scanned, s.connections_failed, s.subjects_scanned, s.rules_evaluated, s.new_findings, s.resolved_findings, s.total_open, s.duration_seconds, s.requested_by, x.fleet_score AS score",
+		"{ispm_scan_history} s LEFT JOIN {ispm_posture_snapshots} x ON x.tenant_id = s.tenant_id AND x.scan_id = s.scan_id AND x.platform = s.platform WHERE s.tenant_id = "+args.Add(c.Tenant.ID)+" AND s.platform = "+args.Add(platform), "s.started_at DESC", args)
+}
+
+func (a *API) scanNow(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c), 10*time.Minute)
+	defer cancel()
+	sum, err := engine.Run(ctx, c.DB, c.Tenant, c.User.Email, time.Now())
+	if errors.Is(err, engine.ErrBusy) {
+		return nil, web.Refuse(409, "SCAN_RUNNING", "The checks are running already")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return sum, audit.Write(c, c.DB.Pool, c.DB.Registry, audit.By(c, "checks.run", "scan", "", "", obj{"new": sum.New, "resolved": sum.Resolved}))
+}
+
+// ── accounts of other companies ─────────────────────────────────────────
+
+func (a *API) trusted(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	known, err := c.List(`SELECT r.platform, r.scope_id, r.scope_type, r.scope_name, r.notes, r.enabled, r.updated_at, (SELECT count(*) FROM {ispm_subject_links} l WHERE l.tenant_id = $1 AND l.relation = 'can_assume' AND l.platform = r.platform AND l.from_id = r.scope_id) AS used_by
+		FROM {ispm_scope_registry} r ORDER BY r.platform, lower(r.scope_name), r.scope_id`, c.Tenant.ID)
+	if err != nil {
+		return nil, err
+	}
+	unknown, err := c.List(`SELECT l.platform, l.from_id AS scope_id, count(*) AS used_by, max(l.last_used_at) AS last_used_at, json_agg(json_build_object('id', o.id, 'name', o.name) ORDER BY o.name) AS identities FROM {ispm_subject_links} l JOIN {object_index} o ON o.id = l.to_id
+		WHERE l.tenant_id = $1 AND l.relation = 'can_assume' AND l.from_type = 'account' AND l.from_id <> '*' AND NOT EXISTS (SELECT 1 FROM {ispm_scope_registry} r WHERE r.platform = l.platform AND r.scope_id = l.from_id AND r.enabled) GROUP BY 1, 2 ORDER BY 3 DESC, 2`, c.Tenant.ID)
+	return obj{"known": known, "unknown": unknown}, err
+}
+
+func (a *API) saveTrusted(c *web.Ctx) (any, error) {
+	var in struct {
+		Platform string `json:"platform"`
+		ID       string `json:"scope_id"`
+		Type     string `json:"scope_type"`
+		Name     string `json:"scope_name"`
+		Notes    string `json:"notes"`
+	}
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	in.ID, in.Name = strings.TrimSpace(in.ID), strings.TrimSpace(in.Name)
+	switch {
+	case catalog.ByKey(in.Platform) == nil:
+		return nil, web.Bad("Choose a platform")
+	case in.ID == "" || len(in.ID) > 255 || in.ID == "*":
+		return nil, web.Bad("Enter the account or tenant ID")
+	case in.Name == "" || len(in.Name) > 255 || len(in.Notes) > 2000:
+		return nil, web.Bad("Enter a name of at most 255 characters")
+	case !oneOf(in.Type, "own", "vendor", "partner", "external"):
+		return nil, web.Bad("scope_type must be own, vendor, partner or external")
+	}
+	err := change(c, "trusted.saved", "trusted_account", in.ID, in.Name, obj{"platform": in.Platform, "type": in.Type}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(c, c.SQL(`INSERT INTO {ispm_scope_registry} (platform, scope_id, scope_type, scope_name, notes) VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (platform, scope_id) DO UPDATE SET scope_type = excluded.scope_type, scope_name = excluded.scope_name, notes = excluded.notes, enabled = true, updated_at = now()`), in.Platform, in.ID, in.Type, in.Name, in.Notes)
+		return err
+	})
+	if err == nil {
+		a.rescore(c)
+	}
+	return in, err
+}
+
+func (a *API) dropTrusted(c *web.Ctx) (any, error) {
+	platform, id := c.R.PathValue("platform"), c.R.PathValue("id")
+	err := change(c, "trusted.removed", "trusted_account", id, id, obj{"platform": platform}, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(c, c.SQL("DELETE FROM {ispm_scope_registry} WHERE platform = $1 AND scope_id = $2"), platform, id)
+		if err == nil && tag.RowsAffected() == 0 {
+			return web.Missing("TRUSTED_NOT_FOUND", "This account is not on the list")
+		}
+		return err
+	})
+	if err == nil {
+		a.rescore(c)
+	}
+	return nil, err
+}

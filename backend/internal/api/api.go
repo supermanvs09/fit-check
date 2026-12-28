@@ -1,0 +1,351 @@
+// Package api answers the console. Every handler works for one tenant: the
+// schema and the tenant id come from the session, never from the request.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/deepalgorithms/nhi/internal/audit"
+	"github.com/deepalgorithms/nhi/internal/authn"
+	"github.com/deepalgorithms/nhi/internal/authz"
+	"github.com/deepalgorithms/nhi/internal/config"
+	"github.com/deepalgorithms/nhi/internal/store"
+	"github.com/deepalgorithms/nhi/internal/web"
+)
+
+// API holds what the handlers share.
+type API struct {
+	cfg     *config.Config
+	db      *store.DB
+	auth    *authn.Service
+	Rescore func(*store.Tenant) // asks the worker to run the checks again soon
+	Wake    func()              // tells the worker there is something to read
+}
+
+// New makes the API.
+func New(cfg *config.Config, db *store.DB, auth *authn.Service) *API {
+	return &API{cfg: cfg, db: db, auth: auth, Wake: func() {}, Rescore: func(*store.Tenant) {}}
+}
+
+// rescore lets the numbers follow a decision without making the person wait.
+func (a *API) rescore(c *web.Ctx) { a.Rescore(c.Tenant) }
+
+type handler func(*web.Ctx) (any, error)
+
+// Handler is the whole HTTP surface.
+func (a *API) Handler() http.Handler {
+	mux := http.NewServeMux()
+	a.auth.Public(mux)
+	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := a.db.Pool.Ping(ctx); err != nil {
+			web.Fail(w, r, web.Refuse(503, "DATABASE_DOWN", "The database does not answer"), "")
+			return
+		}
+		web.OK(w, "Healthy", map[string]string{"status": "ok"})
+	})
+	on := func(pattern string, need authz.Capability, module string, h handler) {
+		mux.HandleFunc(strings.Replace(pattern, " /", " /api/v1/", 1), a.guard(need, module, h))
+	}
+
+	// the person who is signed in
+	on("GET /me", authz.Read, "ACCOUNT_LOAD_FAILED", a.auth.Me)
+	on("POST /me/password", authz.Read, "PASSWORD_CHANGE_FAILED", a.auth.ChangePassword)
+	on("POST /me/mfa/start", authz.Read, "MFA_FAILED", a.auth.StartMFA)
+	on("POST /me/mfa/confirm", authz.Read, "MFA_FAILED", a.auth.ConfirmMFA)
+	on("POST /me/mfa/stop", authz.Read, "MFA_FAILED", a.auth.StopMFA)
+	on("GET /me/sessions", authz.Read, "SESSIONS_LOAD_FAILED", a.auth.Sessions)
+	on("DELETE /me/sessions/{id}", authz.Read, "SESSION_END_FAILED", a.auth.EndSession)
+	on("GET /users", authz.Users, "USERS_LOAD_FAILED", a.auth.Users)
+	on("POST /users", authz.Users, "USER_SAVE_FAILED", a.auth.AddUser)
+	on("PATCH /users/{id}", authz.Users, "USER_SAVE_FAILED", a.auth.ChangeUser)
+	on("GET /people", authz.Read, "USERS_LOAD_FAILED", a.people)
+	on("GET /audit", authz.Read, "AUDIT_LOAD_FAILED", a.auditLog)
+
+	// discovery
+	on("GET /meta", authz.Read, "META_LOAD_FAILED", a.meta)
+	on("GET /filters", authz.Read, "FILTERS_LOAD_FAILED", a.filters)
+	on("GET /dashboard/overview", authz.Read, "DASHBOARD_LOAD_FAILED", a.overview)
+	on("GET /home", authz.Read, "HOME_LOAD_FAILED", a.home)
+	on("GET /identities", authz.Read, "IDENTITIES_LOAD_FAILED", a.identities)
+	on("GET /identities/{id}", authz.Read, "IDENTITY_LOAD_FAILED", a.identity)
+	on("GET /credentials", authz.Read, "CREDENTIALS_LOAD_FAILED", a.credentials)
+	on("GET /credentials/{id}", authz.Read, "CREDENTIAL_LOAD_FAILED", a.credential)
+	on("GET /roles", authz.Read, "ROLES_LOAD_FAILED", a.roles)
+	on("GET /groups", authz.Read, "GROUPS_LOAD_FAILED", a.groups)
+	on("GET /resources", authz.Read, "RESOURCES_LOAD_FAILED", a.resources)
+	on("GET /settings", authz.Read, "SETTINGS_LOAD_FAILED", a.settings)
+	on("PUT /settings", authz.Read, "SETTINGS_SAVE_FAILED", a.saveSettings)
+	on("GET /records/{id}", authz.Read, "RECORD_LOAD_FAILED", a.record)
+	on("GET /records/{id}/links", authz.Read, "LINKS_LOAD_FAILED", a.recordLinks)
+	on("PUT /records/{id}/owner", authz.Write, "OWNER_SAVE_FAILED", a.setOwner)
+	on("GET /graph", authz.Read, "GRAPH_LOAD_FAILED", a.graph)
+	on("GET /changes", authz.Read, "CHANGES_LOAD_FAILED", a.changes)
+	on("GET /search", authz.Read, "SEARCH_FAILED", a.search)
+
+	// posture
+	on("GET /posture/overview", authz.Read, "POSTURE_LOAD_FAILED", a.posture)
+	on("GET /posture/subjects", authz.Read, "POSTURE_LOAD_FAILED", a.subjects)
+	on("GET /posture/checks", authz.Read, "CHECKS_LOAD_FAILED", a.checks)
+	on("GET /posture/checks/{id}", authz.Read, "CHECK_LOAD_FAILED", a.check)
+	on("PATCH /posture/checks/{id}", authz.Policies, "CHECK_SAVE_FAILED", a.changeCheck)
+	on("GET /posture/findings", authz.Read, "FINDINGS_LOAD_FAILED", a.findings)
+	on("POST /posture/findings/actions", authz.Write, "FINDING_SAVE_FAILED", a.actOnFindings)
+	on("GET /posture/findings/{id}", authz.Read, "FINDING_LOAD_FAILED", a.finding)
+	on("GET /posture/scans", authz.Read, "SCANS_LOAD_FAILED", a.scans)
+	on("POST /posture/scan", authz.Operate, "SCAN_FAILED", a.scanNow)
+	on("GET /trusted", authz.Read, "TRUSTED_LOAD_FAILED", a.trusted)
+	on("PUT /trusted", authz.Policies, "TRUSTED_SAVE_FAILED", a.saveTrusted)
+	on("DELETE /trusted/{platform}/{id}", authz.Policies, "TRUSTED_SAVE_FAILED", a.dropTrusted)
+
+	// what needs a decision
+	on("GET /alerts", authz.Read, "ALERTS_LOAD_FAILED", a.alerts)
+	on("POST /alerts/actions", authz.Write, "ALERT_SAVE_FAILED", a.actOnAlerts)
+	on("POST /alerts/seen", authz.Read, "ALERT_SAVE_FAILED", a.alertsSeen)
+	on("GET /plans", authz.Read, "PLANS_LOAD_FAILED", a.plans)
+	on("POST /plans", authz.Write, "PLAN_SAVE_FAILED", a.addPlans)
+	on("GET /plans/{id}", authz.Read, "PLAN_LOAD_FAILED", a.plan)
+	on("POST /plans/{id}/actions", authz.Read, "PLAN_SAVE_FAILED", a.actOnPlan) // each action asks for its own capability
+	on("GET /exposure", authz.Exposure, "EXPOSURE_LOAD_FAILED", a.exposure)
+	on("GET /exposure/{id}", authz.Exposure, "EXPOSURE_LOAD_FAILED", a.leak)
+	on("POST /exposure/actions", authz.Exposure, "EXPOSURE_SAVE_FAILED", a.actOnLeaks)
+	on("GET /repositories", authz.Exposure, "REPOSITORIES_LOAD_FAILED", a.repositories)
+	on("POST /repositories/{id}/history", authz.Exposure, "REPOSITORY_SAVE_FAILED", a.scanHistory)
+
+	// what identities do
+	on("GET /activity", authz.Read, "ACTIVITY_LOAD_FAILED", a.activity)
+	on("GET /activity/summary", authz.Read, "ACTIVITY_LOAD_FAILED", a.activitySummary)
+	on("GET /behaviour", authz.Read, "BEHAVIOUR_LOAD_FAILED", a.behaviours)
+	on("GET /behaviour/{id}", authz.Read, "BEHAVIOUR_LOAD_FAILED", a.behaviour)
+	on("GET /anomalies", authz.Read, "ANOMALIES_LOAD_FAILED", a.anomalies)
+	on("POST /anomalies/actions", authz.Write, "ANOMALY_SAVE_FAILED", a.actOnAnomalies)
+	on("GET /investigations", authz.Read, "INVESTIGATIONS_LOAD_FAILED", a.investigations)
+	on("POST /investigations", authz.Write, "INVESTIGATION_SAVE_FAILED", a.addInvestigation)
+	on("GET /investigations/{id}", authz.Read, "INVESTIGATION_LOAD_FAILED", a.investigation)
+	on("PATCH /investigations/{id}", authz.Write, "INVESTIGATION_SAVE_FAILED", a.changeInvestigation)
+	on("POST /investigations/{id}/subjects", authz.Write, "INVESTIGATION_SAVE_FAILED", a.addSuspects)
+	on("POST /investigations/{id}/notes", authz.Write, "INVESTIGATION_SAVE_FAILED", a.addNote)
+
+	// reports and connections
+	on("GET /reports", authz.Read, "REPORTS_LOAD_FAILED", a.reports)
+	on("POST /reports", authz.Export, "REPORT_FAILED", a.makeReport)
+	on("GET /reports/{id}/file", authz.Export, "REPORT_LOAD_FAILED", a.reportFile)
+	on("DELETE /reports/{id}", authz.Write, "REPORT_DELETE_FAILED", a.dropReport)
+	on("GET /connections", authz.Read, "CONNECTIONS_LOAD_FAILED", a.connections)
+	on("POST /connections", authz.Integrations, "CONNECTION_SAVE_FAILED", a.addConnection)
+	on("POST /connections/check", authz.Integrations, "CONNECTION_CHECK_FAILED", a.checkDraft)
+	on("GET /connections/{id}", authz.Read, "CONNECTION_LOAD_FAILED", a.connection)
+	on("PATCH /connections/{id}", authz.Integrations, "CONNECTION_SAVE_FAILED", a.changeConnection)
+	on("DELETE /connections/{id}", authz.Integrations, "CONNECTION_SAVE_FAILED", a.dropConnection)
+	on("POST /connections/{id}/check", authz.Integrations, "CONNECTION_CHECK_FAILED", a.checkConnection)
+	on("POST /connections/{id}/sync", authz.Operate, "SYNC_FAILED", a.syncNow)
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		web.Fail(w, r, web.Missing("NOT_FOUND", "There is nothing at this address"), "")
+	})
+	return web.Chain(mux, web.Recover, web.RealIP(a.cfg.TrustedProxy), web.Log, web.Headers, web.CORS(a.cfg.AllowedOrigins))
+}
+
+// guard decides who may call a handler and sends its answer.
+func (a *API) guard(need authz.Capability, module string, h handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u, t, err := a.auth.Identify(r)
+		if err != nil {
+			web.Fail(w, r, err, "UNAUTHORIZED")
+			return
+		}
+		c := &web.Ctx{Context: r.Context(), W: w, R: r, DB: a.db, Tenant: t, User: *u}
+		if !c.Can(need) {
+			web.Fail(w, r, web.Refuse(403, "FORBIDDEN", "Your role does not allow this. Ask an administrator."), "")
+			return
+		}
+		out, err := h(c)
+		if err != nil {
+			web.Fail(w, r, err, module)
+			return
+		}
+		if f, ok := out.(*web.File); ok {
+			w.Header().Set("Content-Type", f.Type)
+			w.Header().Set("Content-Disposition", `attachment; filename="`+f.Name+`"`)
+			if _, err := w.Write(f.Body); err != nil {
+				slog.Warn("download interrupted", "err", err)
+			}
+			return
+		}
+		web.OK(w, "OK", out)
+	}
+}
+
+type obj = map[string]any
+
+// ── what every list shares ──────────────────────────────────────────────
+
+// scope is the part of the company a person looks at: what they picked in
+// the header, narrowed by the filters of the request.
+type scope struct {
+	Platforms, Connections []string
+	picked                 scopePick
+}
+
+type scopePick struct{ platforms, connections []string }
+
+func (a *API) scope(c *web.Ctx, p *web.Params) (scope, error) {
+	var s scope
+	if p != nil {
+		s.Platforms, s.Connections = p.CSV("platform"), p.CSV("connection_id")
+		if len(s.Platforms) == 1 && s.Platforms[0] == "all" {
+			s.Platforms = nil
+		}
+	}
+	err := c.DB.Pool.QueryRow(c, c.SQL("SELECT selected_platforms, selected_connection_ids FROM {user_settings} WHERE user_id = $1"), c.User.ID).Scan(&s.picked.platforms, &s.picked.connections)
+	if err == pgx.ErrNoRows {
+		err = nil
+	}
+	return s, err
+}
+
+func (s scope) empty() bool {
+	return len(s.Platforms)+len(s.Connections)+len(s.picked.platforms)+len(s.picked.connections) == 0
+}
+
+// where limits rows by their platform and connection columns.
+func (s scope) where(args *store.Args, platform, connection string) string {
+	q := ""
+	for _, l := range [][]string{s.Platforms, s.picked.platforms} {
+		if len(l) > 0 {
+			q += " AND " + platform + " = ANY(" + args.Add(l) + ")"
+		}
+	}
+	for _, l := range [][]string{s.Connections, s.picked.connections} {
+		if len(l) > 0 {
+			q += " AND " + connection + " = ANY(" + args.Add(l) + ")"
+		}
+	}
+	return q
+}
+
+// list answers one page of a query together with its size.
+func list(c *web.Ctx, pg web.Page, cols, from, order string, args *store.Args) (any, error) {
+	var total int
+	if err := c.DB.Pool.QueryRow(c, c.SQL("SELECT count(*) FROM "+from), args.List...).Scan(&total); err != nil {
+		return nil, err
+	}
+	rows := json.RawMessage("[]")
+	if total > pg.Offset() {
+		var err error
+		rows, err = c.List("SELECT "+cols+" FROM "+from+" ORDER BY "+order+" LIMIT "+args.Add(pg.Size)+" OFFSET "+args.Add(pg.Offset()), args.List...)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return obj{"pagination": pg.Info(total), "data": rows}, nil
+}
+
+// like turns what a person typed into a pattern that only matches those letters.
+func like(s string) string {
+	return "%" + escape(s) + "%"
+}
+
+func escape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(s)
+}
+
+func anyOf(args *store.Args, col string, v []string) string {
+	if len(v) == 0 {
+		return ""
+	}
+	return " AND " + col + " = ANY(" + args.Add(v) + ")"
+}
+
+func search(args *store.Args, s string, cols ...string) string {
+	if s == "" {
+		return ""
+	}
+	p := args.Add(like(s))
+	for i := range cols {
+		cols[i] += " ILIKE " + p
+	}
+	return " AND (" + strings.Join(cols, " OR ") + ")"
+}
+
+func isBool(args *store.Args, col string, v *bool) string {
+	if v == nil {
+		return ""
+	}
+	return " AND " + col + " = " + args.Add(*v)
+}
+
+// change runs f and its audit entry in one transaction.
+func change(c *web.Ctx, action, kind, id, name string, details map[string]any, f func(pgx.Tx) error) error {
+	return c.DB.Tx(c, func(tx pgx.Tx) error {
+		if err := f(tx); err != nil {
+			return err
+		}
+		return audit.Write(c, tx, c.DB.Registry, audit.By(c, action, kind, id, name, details))
+	})
+}
+
+func noParams(c *web.Ctx) error { return c.Params().Err() }
+
+func oneOf(v string, allowed ...string) bool {
+	for _, a := range allowed {
+		if a == v {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *API) people(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	return store.JSONList(c, c.DB.Pool, c.DB.Registry.SQL("SELECT email, full_name, role FROM {dashboard_user} WHERE tenant_id = $1 AND is_active ORDER BY lower(full_name), email"), c.Tenant.ID)
+}
+
+func (a *API) auditLog(c *web.Ctx) (any, error) {
+	p := c.Params()
+	pg, q, actor, outcome := p.Page(), p.Text("search"), p.Text("actor"), p.Enum("outcome", "", "success", "failure")
+	area, from, to := p.Text("area"), p.Time("from"), p.Time("to")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	w := "{audit_log} WHERE tenant_id = " + args.Add(c.Tenant.ID)
+	if !c.Can(authz.AuditAll) { // everybody sees what they did themselves
+		w += " AND actor_id = " + args.Add(c.User.ID)
+	}
+	w += search(args, q, "action", "target_name", "actor_email", "target_id")
+	if actor != "" {
+		w += " AND actor_email = " + args.Add(actor)
+	}
+	if outcome != "" {
+		w += " AND outcome = " + args.Add(outcome)
+	}
+	if area != "" {
+		w += " AND action LIKE " + args.Add(escape(area)+".%")
+	}
+	if from != nil {
+		w += " AND at >= " + args.Add(*from)
+	}
+	if to != nil {
+		w += " AND at < " + args.Add(*to)
+	}
+	var total int
+	if err := c.DB.Pool.QueryRow(c, c.DB.Registry.SQL("SELECT count(*) FROM "+w), args.List...).Scan(&total); err != nil {
+		return nil, err
+	}
+	rows, err := store.JSONList(c, c.DB.Pool, c.DB.Registry.SQL("SELECT id, at, actor_email, action, target_type, target_id, target_name, outcome, host(ip) AS ip, details FROM "+w+" ORDER BY at DESC, id DESC LIMIT "+args.Add(pg.Size)+" OFFSET "+args.Add(pg.Offset())), args.List...)
+	if err != nil {
+		return nil, err
+	}
+	return obj{"pagination": pg.Info(total), "data": rows, "everyone": c.Can(authz.AuditAll)}, nil
+}
