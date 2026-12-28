@@ -25,7 +25,7 @@ type Card = { t: Todo; onDone: () => void; extra: React.ReactNode };
 const Head = ({ t, title, line, end }: { t: Todo; title: string; line: React.ReactNode; end?: React.ReactNode }) => (
   <div className="flex items-start gap-3.5">
     <PlatformTile name={t.platform} type={t.type} className="size-11" />
-    <div className="min-w-0 flex-1"><h2 className="break-words text-lg leading-6">{title}</h2><p className="mt-0.5 text-ink-2">{line}</p></div>
+    <div className="min-w-0 flex-1"><h2 title={typeof title === "string" ? title : undefined} className="line-clamp-2 wrap-anywhere text-lg leading-6">{title}</h2><p className="mt-0.5 text-ink-2">{line}</p></div>
     <span className="flex shrink-0 items-center gap-3 max-sm:hidden">{end}</span>
   </div>
 );

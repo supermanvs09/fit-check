@@ -1,23 +1,34 @@
-import { country, int } from "@/lib/format";
-import type { Part } from "@/lib/types";
+import { country, int, percent, plural, within } from "@/lib/format";
+import type { Anomaly, Behave, Part, Trait, Week } from "@/lib/types";
 import type { Spoke } from "./charts";
 
 const two = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
-type Habit = { actions: Part[]; resources: Part[]; networks: Part[]; countries: Part[]; day: number[] | null; mean: number; spread: number; odd: string[] };
-/** How steady an identity is, trait by trait: how often it does the same thing, from the same place, at the same time, as much as usual. */
+type Habit = { seen: Behave["seen"]; fresh: Behave["fresh"]; actions: Part[]; networks: Part[]; countries: Part[]; day: number[] | null; mean: number; spread: number; fails: number; week: Week };
+const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+/** What it did lately, against what is normal for it, trait by trait. */
 export function spokes(h: Habit): Spoke[] {
-  const top = (key: string, label: string, v: Part[], kind: string, say = (x: string) => x): Spoke => ({ key, label, value: v[0]?.share ?? 0, said: v[0] ? `${say(v[0].name)}, ${Math.round(v[0].share * 100)}% of its calls` : "Not known yet", odd: h.odd.includes(kind) });
-  const day = h.day ?? [], all = day.reduce((a, b) => a + b, 0), busy = [...day].sort((a, b) => b - a).slice(0, 10).reduce((a, b) => a + b, 0), even = h.mean > 0 ? Math.max(0, 1 - h.spread / h.mean) : 0;
-  // What a platform does not tell, such as the resource of a sign-in, has no spoke: nothing known is not the same as unsteady.
+  const trait = (key: "actions" | "networks" | "countries", kind: Trait, label: string, one: string, name = (x: string) => x): Spoke => {
+    const f = h.fresh[kind], out = f?.count ?? 0, usual = Math.max(0, h.seen[key] - out);
+    return { key, label, out, unknown: !h.seen[key], normal: h.seen[key] ? `${plural(usual, one, one === "country" ? "countries" : undefined)} ${usual === 1 ? "is" : "are"} normal` : "The platform does not tell", fresh: f && `New: ${f.names.map(name).join(", ")}${out > f.names.length ? ` and ${out - f.names.length} more` : ""}` };
+  };
+  const most = h.mean + h.spread, busy = most > 0 ? h.week.peak / most : 1, loud = h.fresh.volume, late = h.fresh.unusual_hour, all = h.day?.some(Boolean), fail = h.week.calls ? h.week.failed / h.week.calls : 0, more = Math.max(0, Math.ceil((fail - h.fails - 0.05) / 0.1));
   return [
-    top("a", "Actions", h.actions, "new_action"), top("r", "Resources", h.resources, "new_resource"),
-    { key: "h", label: "Hours", value: all ? busy / all : 0, said: all ? `${Math.round((busy / all) * 100)}% of its calls in its 10 busiest hours` : "Not known yet", odd: h.odd.includes("unusual_hour") },
-    { key: "v", label: "Volume", value: even, said: `${int(Math.round(h.mean))} calls a day, give or take ${int(Math.round(h.spread))}`, odd: h.odd.includes("volume") },
-    top("n", "Network", h.networks, "new_network"), top("c", "Country", h.countries, "new_country", country),
-  ].filter((s) => s.said !== "Not known yet");
+    trait("actions", "new_action", "Actions", "action"),
+    { key: "hours", label: "Hours", out: late?.count ?? 0, unknown: !all, normal: all ? cap(span(h.day!)) : "Not known yet", fresh: late && `${late.names.slice(0, 2).join(", ")}${late.count > 2 ? ` and ${late.count - 2} more` : ""}` },
+    { key: "calls", label: "Calls", out: loud ? Math.max(1, Math.round(busy) - 1) : 0, level: busy, normal: `Up to ${int(Math.round(most))} a day is normal`, fresh: loud?.names[0] },
+    { key: "fails", label: "Failures", out: more, normal: `${percent(Math.round(h.fails * 1000) / 10)} of its calls fail`, fresh: more ? `${percent(Math.round(fail * 1000) / 10)} in the last 7 days` : undefined },
+    trait("networks", "new_network", "Networks", "network"), trait("countries", "new_country", "Countries", "country", country),
+  ];
 }
-/** The shape in words: what it is steadiest at and what varies most. */
-export function steady(v: Spoke[]) { const s = [...v].sort((a, b) => b.value - a.value); return { most: s[0], least: s[s.length - 1] }; }
+const WORDS: [Trait, string, string][] = [["new_country", "new country", "new countries"], ["new_network", "new network", "new networks"], ["new_action", "new action", "new actions"], ["new_resource", "new resource", "new resources"], ["volume", "day with far more calls", "days with far more calls"], ["unusual_hour", "unusual hour", "unusual hours"]];
+/** What does not fit, in a few words, the most telling first. */
+export const misfit = (f: Behave["fresh"]) => WORDS.filter(([k]) => f[k]).map(([k, one, many]) => plural(f[k]!.count, one, many));
+/** The same from the whole list of one identity. */
+export function freshOf(all: Anomaly[]): Behave["fresh"] {
+  const out: Behave["fresh"] = {};
+  for (const a of all) if (a.status !== "expected" && within(a.last_at, 30)) { const k = a.kind as Trait, x = (out[k] ??= { count: 0, names: [] }); x.count++; if (x.names.length < 3) x.names.push(a.observed); }
+  return out;
+}
 /** The hours of a day in words: the shortest stretch that holds nearly all the calls. */
 export function span(day: number[]) {
   const all = day.reduce((a, b) => a + b, 0);

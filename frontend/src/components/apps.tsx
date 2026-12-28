@@ -11,7 +11,7 @@ import { Score, SEVS } from "./labels";
 import { Button, LinkButton, Panel } from "./ui";
 
 type App = Home["apps"][number];
-const GRID = "lg:grid-cols-[minmax(11rem,1.5fr)_repeat(3,minmax(5rem,0.6fr))_minmax(11rem,1.1fr)_9rem_4.5rem]";
+const GRID = "lg:grid-cols-[minmax(9rem,1.5fr)_repeat(3,minmax(4.75rem,0.6fr))_minmax(9rem,1.1fr)_minmax(5rem,8rem)_4rem]";
 /** How bad the open findings of one platform are, worst first. */
 const Bad = ({ a }: { a: App }) => {
   const some = SEVS.filter((s) => a.open[s]);

@@ -81,10 +81,15 @@ function Changes({ h }: { h: Home }) {
 
 /** What is worth doing when nothing waits: the page is never empty, it moves on to the next best thing. */
 function Next({ h }: { h: Home }) {
+  if (!h.wins.length) return (
+    <section aria-label="What to do next" className="grid place-items-center rounded-lg border bg-surface px-6 py-16 text-center">
+      <div className="max-w-sm"><span aria-hidden className="mx-auto grid size-14 place-items-center rounded-[28%] bg-good-soft text-good-ink"><ShieldCheckIcon weight="fill" className="size-7" /></span><h2 className="mt-5 text-xl">You are all caught up</h2><p className="mt-1 text-ink-2">Nothing waits for a decision, and nothing is left that would raise the score. New alerts, fixes to approve and unusual behaviour show up here.</p><LinkButton href="/fixed" className="mt-5">See what was fixed</LinkButton></div>
+    </section>
+  );
   return (
     <section aria-label="What to do next" className="rounded-lg border bg-surface">
-      <div className="flex flex-wrap items-center gap-4 border-b p-5 md:px-6"><span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-[28%] bg-good-soft text-good-ink"><ShieldCheckIcon weight="fill" className="size-6" /></span><div className="min-w-0 flex-1 basis-56"><h2 className="text-lg">You are all caught up</h2><p className="text-ink-2">{h.wins.length ? "Nothing waits for a decision. With time to spare, these raise the score most." : "Nothing waits for a decision, and nothing is left that would raise the score."}</p></div><LinkButton href="/findings">All findings</LinkButton></div>
-      {h.wins.length > 0 && <div className="px-5 py-3 md:px-6"><Wins items={h.wins.slice(0, 5)} /></div>}
+      <div className="flex flex-wrap items-center gap-4 border-b p-5 md:px-6"><span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-[28%] bg-good-soft text-good-ink"><ShieldCheckIcon weight="fill" className="size-6" /></span><div className="min-w-0 flex-1 basis-56"><h2 className="text-lg">You are all caught up</h2><p className="text-ink-2">Nothing waits for a decision. With time to spare, these raise the score most.</p></div><LinkButton href="/findings">All findings</LinkButton></div>
+      <div className="px-5 py-3 md:px-6"><Wins items={h.wins.slice(0, 5)} /></div>
     </section>
   );
 }

@@ -145,12 +145,12 @@ export function Page({ title, about, actions, children, wide, back, face }: { fa
           <div className="flex items-center gap-4">
             {face}
             <div className="min-w-0">
-              <h1 className="text-2xl max-md:text-[1.4rem] max-md:leading-8">{tab ? <>{tab.place.label}<span className="sr-only">, {tab.item.label}</span></> : title}</h1>
+              <h1 title={typeof title === "string" && title.length > 60 ? title : undefined} className="line-clamp-3 text-2xl wrap-anywhere max-md:text-[1.4rem] max-md:leading-8">{tab ? <>{tab.place.label}<span className="sr-only">, {tab.item.label}</span></> : title}</h1>
               {about && <div className="mt-0.5 max-w-[110ch] text-ink-2">{about}</div>}
             </div>
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
       </header>
       <PlaceTabs />
       {children}
@@ -162,11 +162,10 @@ export function Panel({ title, about, actions, children, className, body, id }: 
     <section id={id} className={cn("panel min-w-0 rounded-lg border bg-surface", className)}>
       {(title || actions) && (
         <div className={cn("px-5 pt-4", body?.startsWith("p-0") && "pb-3.5")}>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            {title && <h2 className="min-w-0 flex-1 basis-40 text-md">{title}</h2>}
+          <div className={cn("flex flex-wrap justify-between gap-x-4 gap-y-3", about ? "items-start" : "items-center")}>
+            {title && <div className="min-w-0 flex-1 basis-44"><h2 className="text-md wrap-anywhere">{title}</h2>{about && <p className="max-w-[90ch] text-sm text-ink-2">{about}</p>}</div>}
             {actions && <div className="-my-1 flex flex-wrap items-center gap-2">{actions}</div>}
           </div>
-          {about && <p className="max-w-[90ch] text-sm text-ink-2">{about}</p>}
         </div>
       )}
       <div className={cn("p-5", body)}>{children}</div>
@@ -241,7 +240,7 @@ export function Rows({ items, className }: { items: Row[]; className?: string })
       {items.map(([k, v, Sign], i) => (
         <div key={i} className="contents">
           <dt className="flex items-start gap-2 text-ink-3">{Sign && <Sign aria-hidden className="mt-[3px] size-4 shrink-0" />}{k}</dt>
-          <dd className="min-w-0 break-words">{v || <span className="text-ink-3">–</span>}</dd>
+          <dd className="min-w-0 wrap-anywhere">{v || <span className="text-ink-3">–</span>}</dd>
         </div>
       ))}
     </dl>
@@ -465,7 +464,7 @@ export function Dialog({ open, onClose, face, title, about, children, footer, wi
               <div className="flex items-center gap-4">
                 {face}
                 <div className="min-w-0">
-                  <RDialog.Title className="break-words text-[1.625rem] font-medium leading-8 tracking-[-0.016em]">{title}</RDialog.Title>
+                  <RDialog.Title title={typeof title === "string" && title.length > 60 ? title : undefined} className="line-clamp-4 wrap-anywhere text-[1.625rem] font-medium leading-8 tracking-[-0.016em]">{title}</RDialog.Title>
                   {about && <div className="mt-1 text-ink-2">{about}</div>}
                 </div>
               </div>

@@ -8,12 +8,12 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ago, dateTime, human, inDays, isoDay, plural } from "@/lib/format";
 import { copyText, useAct, useCan, useDebounced, useGet, useNames } from "@/lib/hooks";
-import type { FindingFull, Person, Step } from "@/lib/types";
+import type { Finding, FindingFull, PageOf, Person, Step } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { Command } from "./command";
 import { Owner, Severity, Status, TypeTag, Who } from "./labels";
 import { Chain, Facts, Harm, Outcome, Repair, ticket } from "./told";
-import { Badge, Button, Checkbox, Dialog, Field, IconButton, Input, LinkButton, Loading, Menu, Problem, Rows, Select, Tabs, Textarea, type Row } from "./ui";
+import { Badge, Button, Checkbox, Dialog, Field, IconButton, Input, LinkButton, Loading, Menu, Panel, Problem, Rows, Select, Tabs, Textarea, type Row } from "./ui";
 
 /** Text about this one thing, on a pale ground. */
 export const Said = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn("mt-7 whitespace-pre-line rounded-lg border border-line/70 bg-soft px-4 py-3.5 leading-relaxed", className)}>{children}</div>;
@@ -22,15 +22,15 @@ export const Said = ({ children, className }: { children: React.ReactNode; class
 export function Steps({ steps, onDone, busy }: { steps: Step[]; onDone?: (i: number, done: boolean) => void; busy?: boolean }) {
   if (!steps.length) return <p className="text-ink-2">Nobody has written steps for this yet.</p>;
   return (
-    <ol className="space-y-6">
+    <ol>
       {steps.map((s, i) => (
-        <li key={i} className="flex gap-3.5">
-          {onDone ? <span className="pt-0.5"><Checkbox hidden label={`Step ${i + 1} is done`} checked={Boolean(s.done_at)} disabled={busy} onChange={(v) => onDone(i, v)} /></span> : <span className={cn("num grid size-6 shrink-0 place-items-center rounded-full border text-sm", s.done_at ? "border-transparent bg-good-soft text-good-ink" : "text-ink-2")}>{s.done_at ? <Check className="size-3.5" aria-label="Done" /> : i + 1}</span>}
-          <div className="min-w-0 flex-1">
-            <p className={cn("font-medium", s.done_at && "text-ink-2")}>{s.title}</p>
-            {s.detail && <p className="text-ink-2">{s.detail}</p>}
+        <li key={i} className="group/s relative flex gap-4 pb-6 last:pb-0"><span aria-hidden className="absolute bottom-1 left-[13px] top-9 w-px bg-line group-last/s:hidden" />
+          {onDone ? <span className="grid size-7 shrink-0 place-items-center"><Checkbox hidden label={`Step ${i + 1} is done`} checked={Boolean(s.done_at)} disabled={busy} onChange={(v) => onDone(i, v)} /></span> : <span className={cn("num grid size-7 shrink-0 place-items-center rounded-full border text-sm font-medium", s.done_at ? "border-transparent bg-good-soft text-good-ink" : "bg-surface")}>{s.done_at ? <Check className="size-4" aria-label="Done" /> : i + 1}</span>}
+          <div className="min-w-0 flex-1 pt-0.5">
+            <p className={cn("font-medium wrap-anywhere", s.done_at && "text-ink-2")}>{s.title}</p>
+            {s.detail && <p className="text-ink-2 wrap-anywhere">{s.detail}</p>}
             {s.command && <Command>{s.command}</Command>}
-            {s.done_by && <p className="mt-1 text-sm text-ink-3">Done by <Who value={s.done_by} bare />{s.done_at && `, ${ago(s.done_at)}`}</p>}
+            {s.done_by && <p className="mt-1.5 text-sm text-ink-3">Done by <Who value={s.done_by} bare />{s.done_at && `, ${ago(s.done_at)}`}</p>}
           </div>
         </li>
       ))}
@@ -120,6 +120,31 @@ export function FindingHit({ f }: { f: FindingFull }) {
     </>
   );
 }
+/** What else is wrong with the same identity, and one fix for all of it. */
+export function FindingMore({ f }: { f: FindingFull }) {
+  const q = useSame(f), can = useCan(), [open, setOpen] = useState(false), rows = q.data?.data ?? [], total = q.data?.pagination.total_count ?? 0, others = rows.filter((x) => x.id !== f.id), free = rows.filter((x) => x.status === "open" && (!x.plan || x.plan.status === "not_fixed"));
+  if (!q.data) return <Loading rows={3} className="p-0" />;
+  if (!others.length) return <p className="text-ink-2">Nothing else is wrong with it.</p>;
+  return (
+    <>
+      {can("write") && free.length > 1 && <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md bg-soft px-4 py-3"><p className="min-w-0 flex-1 basis-56 text-ink-2">{plural(free.length, "finding")} of {f.subject_name} can go into one fix.</p><Button size="sm" onClick={() => setOpen(true)}><Wrench />Fix them together</Button></div>}
+      <ul className="-mx-2">{others.map((x) => <li key={x.id}><Link href={`/findings/${x.id}`} className="item group flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md px-2 py-2.5 transition-colors hover:bg-sunken"><span className="min-w-0 flex-1 basis-60"><span className="block font-medium wrap-anywhere group-hover:underline">{x.rule_name}</span>{x.detail && <span className="line-clamp-2 text-sm text-ink-2 wrap-anywhere">{x.detail}</span>}</span><Severity value={x.severity} className="w-24" />{x.plan ? <span className="w-20 text-sm text-ink-2">Fix #{x.plan.number}</span> : <span className="w-20 text-sm text-ink-3 max-sm:hidden">No fix yet</span>}</Link></li>)}</ul>
+      {total > rows.length && <LinkButton size="sm" look="quiet" className="mt-2" href={`/findings?q=${encodeURIComponent(f.subject_name)}`}>See all {total}</LinkButton>}
+      {open && <PlanDialog ids={free.map((x) => x.id)} name={f.subject_name} subjects={1} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+const useSame = (f: FindingFull) => useGet<PageOf<Finding>>("/posture/findings", { subject_id: f.subject_id, status: "open", page_size: 25 });
+/** What belongs to a finding, one tab each, so that none of it pushes the story down. */
+export function FindingRest({ f, more = true }: { f: FindingFull; more?: boolean }) {
+  const [tab, setTab] = useState("facts"), same = useSame(f), others = Math.max(0, (same.data?.pagination.total_count ?? 0) - (f.status === "open" ? 1 : 0));
+  return (
+    <Panel body="p-0">
+      <Tabs label="More about this finding" value={tab} onChange={setTab} className="px-5 pt-1.5" items={[{ key: "facts", label: "Details" }, ...(more ? [{ key: "same", label: "Also wrong here", count: others }] : []), { key: "hit", label: "Acts through it", count: Math.max(f.affected_count, f.affected_subjects.length) }, { key: "std", label: "Standards", count: f.compliance_tags.length }, { key: "log", label: "History", count: f.history.length }]} />
+      <div key={tab} className="fade-in p-5">{tab === "facts" ? <FindingFacts f={f} className="grid-cols-[8.5rem_minmax(0,1fr)] gap-y-4 md:grid-cols-[8.5rem_minmax(0,1fr)_8.5rem_minmax(0,1fr)]" /> : tab === "same" ? <FindingMore f={f} /> : tab === "hit" ? <FindingHit f={f} /> : tab === "std" ? <FindingStandards f={f} /> : <FindingLog f={f} />}</div>
+    </Panel>
+  );
+}
 export const FindingStandards = ({ f }: { f: FindingFull }) => (f.compliance_tags.length ? <ul className="flex flex-wrap gap-2">{f.compliance_tags.map((t) => <li key={t}><Badge>{t}</Badge></li>)}</ul> : <p className="text-ink-2">No standard asks for this. It is good practice.</p>);
 const DID: Record<string, [string, Icon]> = { open: ["Open again", ArrowsClockwiseIcon], resolved: ["Fixed", SealCheckIcon], accepted: ["Risk accepted", ShieldCheckIcon], suppressed: ["Paused", PauseIcon] };
 export const FindingLog = ({ f }: { f: FindingFull }) => (f.history.length ? <ol>{f.history.map((h) => { const [name, Sign] = !h.old_status ? ["Found", MagnifyingGlassIcon] as const : DID[h.new_status] ?? [human(h.new_status), SealCheckIcon]; return <li key={h.id} className="group/h relative flex gap-3.5 pb-5 last:pb-0"><span aria-hidden className="absolute bottom-0 left-[13px] top-8 w-px bg-line group-last/h:hidden" /><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full border bg-surface text-ink-2"><Sign className="size-3.5" /></span><div className="min-w-0 pt-0.5"><p><b className="font-medium">{name}</b> <span className="text-sm text-ink-3"><Who value={h.changed_by} bare />, {dateTime(h.created_at)}</span></p>{h.reason && <p className="text-ink-2 [overflow-wrap:anywhere]">{h.reason}</p>}</div></li>; })}</ol> : <p className="text-ink-2">Nothing has happened since it was found.</p>);
@@ -135,12 +160,12 @@ export function FindingDrawer({ id, onClose }: { id: string; onClose: () => void
         {q.error ? <Problem error={q.error} retry={() => q.refetch()} className="mx-0" /> : !f ? <Loading rows={6} className="p-0" /> : (
           <>
             <div className="-mt-2 mb-5 flex flex-wrap items-center gap-x-4 gap-y-2"><Severity value={f.severity} /><Seen f={f} /><Link href={`/integrations/${f.connection_id}`} className="text-ink-2 hover:underline">{f.connection_name}</Link></div>
-            <Tabs label="This finding" value={tab} onChange={setTab} className="-mx-4 px-4 sm:-mx-7 sm:px-7" items={[{ key: "what", label: "What is wrong" }, { key: "fix", label: "How to fix it" }, { key: "facts", label: "Details" }, { key: "log", label: "History", count: f.history.length }]} />
+            <Tabs label="This finding" value={tab} onChange={setTab} className="-mx-4 px-4 sm:-mx-7 sm:px-7" items={[{ key: "what", label: "What is wrong" }, { key: "fix", label: "How to fix it" }, { key: "facts", label: "Details" }, { key: "same", label: "Also wrong here" }, { key: "log", label: "History", count: f.history.length }]} />
             <div key={tab} className="fade-in mt-6">
-              {tab === "what" ? <><Chain f={f} down /><Facts f={f} className="mt-6" /><h3 className="mb-4 mt-7 text-md">What it can lead to</h3><Harm f={f} one /></>
+              {tab === "what" ? <><Chain f={f} down /><Facts f={f} className="mt-6" /><h3 className="mb-3 mt-7 text-md">What it can lead to</h3><Harm f={f} one /></>
                 : tab === "fix" ? <><Outcome f={f} className="mb-6 rounded-lg border p-5" /><Repair f={f} bare /></>
                 : tab === "facts" ? <><FindingFacts f={f} className="gap-y-4 sm:grid-cols-[11rem_1fr]" /><h3 className="mb-2 mt-7 text-md">Acts through it</h3><FindingHit f={f} /><h3 className="mb-3 mt-7 text-md">Standards</h3><FindingStandards f={f} /></>
-                : <FindingLog f={f} />}
+                : tab === "same" ? <FindingMore f={f} /> : <FindingLog f={f} />}
             </div>
           </>
         )}

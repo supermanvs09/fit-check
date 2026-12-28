@@ -69,7 +69,7 @@ Codes to handle: `409 WORKSPACE_REQUIRED` (with the list), `401 MFA_REQUIRED` an
 | POST | `/example/open` | read |
 | POST | `/example/close` | read |
 
-`/home` lists what waits for this person in `todo`. `kind` is `plan_review`, `plan_apply`, `alert`, `anomaly` or `leak`, and the most urgent come first. `/trends` gives one line for each of the last 30 days: identities, people, credentials, alerts, score, findings.
+`/home` lists what waits for this person in `todo`. `kind` is `plan_review`, `plan_apply`, `alert`, `anomaly` or `leak`, and the most urgent come first, three of each kind. `apps` puts the platforms side by side, the weakest first: `connections`, `trouble`, `identities`, `privileged`, `unowned`, `score`, `open` by severity and `calls` of 14 days. `/trends` gives one line for each of the last 30 days: identities, people, credentials, alerts, score, findings.
 
 `/example` makes a company with made-up data in a schema of its own. Opening it switches only this session. In it `/connections` and `/users` answer `EXAMPLE_WORKSPACE` to a change.
 
@@ -129,6 +129,8 @@ Lists of identities, people, credentials, roles, resources and changes also carr
 | PATCH | `/investigations/{id}` | write |
 | POST | `/investigations/{id}/subjects` | write |
 | POST | `/investigations/{id}/notes` | write |
+
+`/behaviour` answers for each identity what is normal and what is not: `seen` (how many actions, resources, networks and countries it is known for), `fresh` (by kind of anomaly in the last 30 days that nobody called expected: `count` and up to three `names`), `week` (the last 7 days: `peak`, `calls`, `failed`) and `by_hour`.
 
 ## Leaked secrets
 

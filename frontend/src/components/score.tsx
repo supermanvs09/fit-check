@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
-import { human, int, plural } from "@/lib/format";
+import { human, int, plural, short } from "@/lib/format";
 import type { Counts, Pillar, Win } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { SEVS } from "./labels";
@@ -9,7 +9,7 @@ import { SEVS } from "./labels";
 /** Open findings by how bad they are. Each number opens its list. */
 export const Open = ({ counts, className }: { counts: Counts; className?: string }) => (
   <ul className={cn("grid grid-cols-4 gap-px overflow-hidden rounded-md border bg-line text-center", className)}>
-    {SEVS.map((s) => <li key={s} className="bg-surface"><Link href={`/findings?severity=${s}`} className="block px-1 py-2.5 transition-colors hover:bg-soft"><span className="figure block text-lg">{int(counts[s])}</span><span className="mt-0.5 flex items-center justify-center gap-1.5 text-sm text-ink-2"><span aria-hidden className="size-1.5 rounded-full" style={{ background: `var(--sev-${s})` }} />{human(s)}</span></Link></li>)}
+    {SEVS.map((s) => <li key={s} className="bg-surface"><Link href={`/findings?severity=${s}`} className="block px-1 py-2.5 transition-colors hover:bg-soft"><span className="figure block text-lg" title={int(counts[s])}>{counts[s] > 9999 ? short(counts[s]) : int(counts[s])}</span><span className="mt-0.5 flex items-center justify-center gap-1.5 text-sm text-ink-2"><span aria-hidden className="size-1.5 rounded-full" style={{ background: `var(--sev-${s})` }} />{human(s)}</span></Link></li>)}
   </ul>
 );
 /** What raises the score most for the least work. */

@@ -40,11 +40,12 @@ Messages never say whether an account or a workspace exists. When company sign-i
 |---|---|
 | Home | what needs a person first, score, platforms |
 | Inventory | Non-human, People, Credentials, Roles and groups, Resources, Changes |
-| Posture | Score, Checks, Findings |
+| Posture | Overview, Scores, Controls, Compliance |
+| Remediation | Findings, Approvals, Fixes, Fixed |
 | Genome | One page. What does not fit is on it, everything unusual opens from it |
 | Threats | Threat investigation, Credential exposure |
 | Notifications (the bell, not in the menu) | For you, Alerts |
-| Fixes, Access graph, Reports | |
+| Access graph, Reports | |
 | Settings | Integrations, Users and roles, Trusted accounts, Audit log |
 
 `frontend/src/components/places.ts` is the only list. The menu, the tabs, the bar on phones and the search all read it. Open, the menu shows the full Deep Algorithms logo; folded, only the D.
@@ -56,3 +57,25 @@ Add its logo to `components/brand-marks.ts`. Without one it gets its initial, ne
 ## Charts
 
 Something over time is an area: a line over one flat tint of its colour, never columns and never a fade. A normal range is a pale band behind it, and a day that stands out is a dot. In a row of a table the same shape stands alone, without axes. What ranks actions, networks or countries of one identity is a list with the share as a number, and what was never there before says New.
+
+What an identity did lately is held against its normal in a radar with six traits: actions, hours, calls, failures, networks, countries. The dashed ring is normal. Whatever fits lies on the ring, so a healthy identity always draws the same even shape, and each step outside it is one more thing that is new, in orange. Beside it stands the same as a table: trait, normal, new lately.
+
+## A finding
+
+What is wrong stands on the left and what to do about it on the right, so neither pushes the other away. Everything can grow:
+
+| What | At first | After that |
+|---|---|---|
+| Facts | 6 | Show all |
+| Names in one fact (`Label: a, b, c`) | 6 | Show all in place; above 24 with a search; can be copied |
+| Consequences | 4 | Show all |
+| Steps | 6 | Show all |
+| Acts through it | 6 | Show all, and how many are not listed |
+
+Details, other findings of the same identity, what acts through it, standards and history are tabs below. Missing text, steps, score, standards or owner each have a sentence of their own. The drawer has the same parts as tabs.
+
+The texts come from three columns, one item in each line: `description` (`Label: what was seen`), `risk_explanation` (`Tag: what it can lead to`), `remediation` (one step in each line, and one line that starts with `Where:`). Text without labels is shown as sentences.
+
+## What the pages are tried with
+
+Names of 110 characters without a space, sentences of 250, counts in the millions, empty lists and missing values, from 320 to 2560 pixels, light and dark.

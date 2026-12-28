@@ -1,16 +1,16 @@
 "use client";
-import { ArrowFatLinesUpIcon, DatabaseIcon, DoorOpenIcon, EyeSlashIcon, HourglassMediumIcon, LifebuoyIcon, MapPinIcon, PauseCircleIcon, PowerIcon, SealCheckIcon, ShareNetworkIcon, ShieldCheckIcon, WarningIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowFatLinesUpIcon, CopyIcon, DatabaseIcon, DoorOpenIcon, EyeSlashIcon, HourglassMediumIcon, LifebuoyIcon, MapPinIcon, PauseCircleIcon, PowerIcon, SealCheckIcon, ShareNetworkIcon, ShieldCheckIcon, WarningIcon, type Icon } from "@phosphor-icons/react";
 import { ArrowDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { date, dateTime, plural } from "@/lib/format";
-import { useNames } from "@/lib/hooks";
+import { date, dateTime, int, plural } from "@/lib/format";
+import { copyText, useNames } from "@/lib/hooks";
 import type { FindingFull } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { Command } from "./command";
 import { bandOf, usePerson } from "./labels";
-import { Panel, Ring, Segmented, Tile } from "./ui";
+import { Button, Count, Input, Panel, Ring, Segmented, Tile } from "./ui";
 
 /* A finding is told in three texts, and one line is one item:
      description        "LABEL: what was seen"       the label turns grey
@@ -69,46 +69,81 @@ export function Chain({ f, down }: { f: FindingFull; down?: boolean }) {
     </ol>
   );
 }
-/** What was seen, one fact in a row. Text of another worker without labels is shown as sentences. */
-export function Facts({ f, className }: { f: FindingFull; className?: string }) {
-  const wrong = readWrong(f.description || f.detail);
-  if (!wrong.length) return <p className={cn("text-ink-2", className)}>Nothing more was recorded about it.</p>;
-  return <dl className={cn("divide-y", className)}>{wrong.map((l, i) => <div key={i} className={cn("grid gap-x-6 gap-y-0.5 py-3 first:pt-0 last:pb-0", l.head && "sm:grid-cols-[9rem_minmax(0,1fr)]")}>{l.head ? <dt className="text-ink-2">{l.head}</dt> : <dt className="sr-only">Seen</dt>}<dd className="min-w-0 leading-[1.7]"><Rich tone="plain">{l.text}</Rich></dd></div>)}</dl>;
+const TOKEN = /^(?:`[^`]+`|\*\*[^*]+\*\*(?: \([^)]*\))?|[\w@:./*+$-]+(?: \([^)]*\))?)$/;
+/** Reads an enumeration out of a sentence: "Can hand 5 roles to compute: a, b, c" is a sentence and three things. */
+export function readList(text: string): { lead: string; items: string[] } {
+  const at = text.search(/:\s/), tries: [string, string][] = [["", text], ...(at > 0 ? [[text.slice(0, at), text.slice(at + 1)] as [string, string]] : [])];
+  for (const [lead, rest] of tries) {
+    const items = rest.trim().replace(/\.$/, "").replace(/,?\s+and\s+(?=\S+$)/, ", ").split(/,\s*/).filter(Boolean);
+    if (items.length > 2 && items.every((x) => TOKEN.test(x))) return { lead: lead.trim(), items };
+  }
+  return { lead: text, items: [] };
 }
+/** Many names at once: a few are shown, the rest opens in place, and a very long list can be searched. */
+function Names({ items, label }: { items: string[]; label: string }) {
+  const [all, setAll] = useState(false), [find, setFind] = useState(""), few = 6, many = items.length > 24, word = find.trim().toLowerCase(), hits = all ? items.filter((x) => flat(x).toLowerCase().includes(word)) : items.slice(0, few);
+  return (
+    <div className="group/n">
+      {all && many && <Input aria-label={`Search in ${label}`} placeholder={`Search ${int(items.length)}`} value={find} onChange={(e) => setFind(e.target.value)} className="mb-2.5 h-9 max-w-72" />}
+      <ul className={cn("flex flex-wrap gap-1.5", all && many && "max-h-64 overflow-y-auto pr-1")} aria-label={label}>{hits.map((x, i) => { const code = x.startsWith("`"); return <li key={i} className={cn("max-w-full rounded-[6px] border bg-surface px-2 py-[3px] text-sm wrap-anywhere", code && "font-mono text-[0.78rem]", x.startsWith("**") && "font-medium")}>{flat(x)}</li>; })}{all && !hits.length && <li className="text-sm text-ink-2">Nothing matches</li>}</ul>
+      <p className={cn("mt-2 flex gap-1 empty:hidden", items.length <= few && "hidden")}><Button size="sm" look="quiet" className="-ml-2.5" aria-expanded={all} onClick={() => { setAll(!all); setFind(""); }}>{all ? "Show fewer" : `Show all ${int(items.length)}`}</Button><Button size="sm" look="quiet" onClick={() => copyText(items.map(flat).join("\n"), "Copied, one in a line")}><CopyIcon />Copy the list</Button></p>
+    </div>
+  );
+}
+/** What was seen, one fact in a row: what it is about, how many, and the things themselves. Text of another worker without labels is shown as sentences. */
+export function Facts({ f, className }: { f: FindingFull; className?: string }) {
+  const wrong = readWrong(f.description || f.detail), [all, setAll] = useState(false), few = 6, shown = all || wrong.length <= few + 1 ? wrong : wrong.slice(0, few);
+  if (!wrong.length) return <p className={cn("text-ink-2", className)}>Nothing more was recorded about it.</p>;
+  return (
+    <div className={className}>
+      <dl className="divide-y">{shown.map((l, i) => { const { lead, items } = readList(l.text); return (
+        <div key={i} className={cn("grid gap-x-6 gap-y-1 py-3.5 first:pt-0 last:pb-0", l.head && "sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-x-4 2xl:grid-cols-[9.5rem_minmax(0,1fr)]")}>{l.head ? <dt className="flex items-start gap-2 text-ink-2"><span className="min-w-0 wrap-anywhere">{l.head}</span>{items.length > 0 && <Count n={items.length} />}</dt> : <dt className="sr-only">Seen</dt>}
+          <dd className="min-w-0 leading-[1.7]">{lead && <p className={cn("wrap-anywhere", items.length > 0 && "mb-2")}><Rich tone="plain">{lead}</Rich></p>}{items.length > 0 && <Names items={items} label={l.head ?? "What was seen"} />}</dd></div>); })}</dl>
+      {shown.length < wrong.length || all ? <Button size="sm" look="quiet" className="-ml-2.5 mt-3" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer facts" : `Show all ${wrong.length} facts`}</Button> : null}
+    </div>
+  );
+}
+export const factsOf = (f: FindingFull) => readWrong(f.description || f.detail).length;
 const HARM: Record<string, [icon: Icon, hue: number]> = { escalation: [ArrowFatLinesUpIcon, 25], access: [DoorOpenIcon, 25], data: [DatabaseIcon, 300], outage: [PowerIcon, 62], future: [HourglassMediumIcon, 62], reach: [ShareNetworkIcon, 262], logs: [EyeSlashIcon, 232], response: [LifebuoyIcon, 185] };
 /** What it can lead to. Each consequence has its own sign. */
 export function Harm({ f, one }: { f: FindingFull; one?: boolean }) {
-  const why = readWhy(f.risk);
+  const why = readWhy(f.risk), [all, setAll] = useState(false), few = 4, shown = all || why.length <= few + 1 ? why : why.slice(0, few);
   if (!why.length) return <p className="text-ink-2">The control says nothing about the consequences.</p>;
-  return <ul className={cn("grid gap-x-8 gap-y-5", !one && why.length > 1 && "md:grid-cols-2")}>{why.map((l, i) => { const [icon, hue] = HARM[l.head?.toLowerCase() ?? ""] ?? [WarningIcon, 62]; return <li key={i} className="flex min-w-0 gap-3.5"><Tile icon={icon} hue={hue} /><div className="min-w-0"><p className="font-medium">{l.head ?? "Risk"}</p><p className="mt-0.5 leading-[1.65] text-ink-2"><Rich tone="plain">{l.text}</Rich></p></div></li>; })}</ul>;
+  return <><ul className={cn("divide-y", one && "border-t")}>{shown.map((l, i) => { const [icon, hue] = HARM[l.head?.toLowerCase() ?? ""] ?? [WarningIcon, 62]; return <li key={i} className={cn("flex min-w-0 gap-3.5 py-3.5 last:pb-0", !one && "first:pt-0")}><Tile icon={icon} hue={hue} /><div className="min-w-0"><p className="font-medium">{l.head ?? "Risk"}</p><p className="leading-[1.65] text-ink-2 wrap-anywhere"><Rich tone="plain">{l.text}</Rich></p></div></li>; })}</ul>{why.length > few + 1 && <Button size="sm" look="quiet" className="-ml-2.5 mt-3" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${why.length}`}</Button>}</>;
 }
 /** What to do, in order, or the commands that do it. */
-export function Repair({ f, bare }: { f: Pick<FindingFull, "remediation" | "fix" | "steps">; bare?: boolean }) {
-  const { actions, where } = readFix(f.remediation || f.fix), cmds = f.steps.filter((s) => s.command), [view, setView] = useState("steps"), commands = view === "commands" && cmds.length > 0;
+export function Repair({ f, bare, top, className }: { f: Pick<FindingFull, "remediation" | "fix" | "steps">; bare?: boolean; /** What stands above the steps. */ top?: React.ReactNode; className?: string }) {
+  const { actions, where } = readFix(f.remediation || f.fix), cmds = f.steps.filter((s) => s.command), [view, setView] = useState("steps"), commands = view === "commands" && cmds.length > 0, [all, setAll] = useState(false), few = 6, shown = all || actions.length <= few + 1 ? actions : actions.slice(0, few);
   const body = commands ? <ol className="space-y-5 p-5">{cmds.map((s, i) => <li key={i}><p className="font-medium">{s.title}</p>{s.detail && <p className="text-sm text-ink-2">{s.detail}</p>}<Command>{s.command!}</Command></li>)}</ol>
-    : actions.length ? <ol className="p-5">{actions.map((a, i) => <li key={i} className="group/s relative flex gap-4 pb-5 last:pb-0"><span aria-hidden className="absolute bottom-0 left-[13px] top-8 w-px bg-line group-last/s:hidden" /><span aria-hidden className="num grid size-7 shrink-0 place-items-center rounded-full border bg-surface text-sm font-medium">{i + 1}</span><p className="min-w-0 flex-1 pt-0.5 leading-[1.7]"><Rich tone="plain">{a}</Rich></p></li>)}</ol>
+    : actions.length ? <><ol className="p-5">{shown.map((a, i) => <li key={i} className="group/s relative flex gap-4 pb-5 last:pb-0"><span aria-hidden className="absolute bottom-0 left-[13px] top-8 w-px bg-line group-last/s:hidden" /><span aria-hidden className="num grid size-7 shrink-0 place-items-center rounded-full border bg-surface text-sm font-medium">{i + 1}</span><p className="min-w-0 flex-1 pt-0.5 leading-[1.7]"><Rich tone="plain">{a}</Rich></p></li>)}</ol>{actions.length > few + 1 && <p className="-mt-2 px-4 pb-4"><Button size="sm" look="quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer steps" : `Show all ${actions.length} steps`}</Button></p>}</>
     : <p className="p-5 text-ink-2">Nobody has written steps for this yet. A fix can still be made, with steps of your own.</p>;
   const pick = cmds.length > 0 && <Segmented label="How to fix it, as" value={view} onChange={setView} items={[{ key: "steps", label: "Steps" }, { key: "commands", label: "Commands" }]} />;
   if (bare) return <div className="-mx-5 -my-1">{pick && <div className="mb-3 px-5">{pick}</div>}<div className="mx-5 overflow-hidden rounded-lg border">{where && <Trail where={where} />}{body}</div></div>;
-  return <Panel title="How to fix it" about={actions.length > 0 && `${plural(actions.length, "step")}, carried out by a person`} actions={pick} body="p-0"><div className="border-t">{where && <Trail where={where} />}{body}</div></Panel>;
+  return <Panel title="How to fix it" about={actions.length > 0 && `${plural(actions.length, "step")}, carried out by a person`} actions={pick} body="p-0" className={className}><div className="border-t">{top}{where && <Trail where={where} />}{body}</div></Panel>;
 }
 const PLAN: Record<string, [at: number, say: string]> = { draft: [0, "Written, not sent for approval yet"], in_review: [1, "Waits for approval"], approved: [2, "Approved, to be carried out"], applied: [3, "Carried out, the next read proves it"], verified: [4, "Proved fixed"], not_fixed: [2, "Carried out, but it is still there"], rejected: [0, "Sent back to the writer"] };
 /** What the fix brings and how far it is, or how the finding ended. */
 export function Outcome({ f, className }: { f: FindingFull; className?: string }) {
-  const by = f.score !== null && f.score_after !== null ? Math.round(f.score_after) - Math.round(f.score) : 0, plan = f.plan && PLAN[f.plan.status], person = usePerson();
+  const plan = f.plan && PLAN[f.plan.status], person = usePerson();
   if (f.status !== "open") {
     const fixed = f.status === "resolved", held = f.status === "accepted";
     return <div className={cn("flex gap-3.5", className)}><Tile icon={fixed ? SealCheckIcon : held ? ShieldCheckIcon : PauseCircleIcon} hue={fixed ? 145 : 232} className="size-11" /><div className="min-w-0"><p className="text-md font-medium">{fixed ? "Fixed" : held ? "Risk accepted" : "Paused"}</p><p className="text-ink-2">{fixed ? `A complete read showed that it is gone${f.resolved_at ? `, ${dateTime(f.resolved_at)}` : ""}.` : held ? "It does not lower the score any more." : f.suppressed_until ? `It comes back on ${date(f.suppressed_until)}.` : "It comes back when somebody opens it again."}</p>{f.accepted_reason && !fixed && <p className="mt-3 rounded-md bg-soft px-3.5 py-2.5 [overflow-wrap:anywhere]">{f.accepted_reason}</p>}</div></div>;
   }
   return (
     <div className={className}>
-      {f.score !== null ? <div className="flex items-center gap-4"><Dial value={f.score} label="Now" />{by > 0 && <><span aria-hidden className="flex flex-1 items-center"><span className="h-px flex-1 bg-line-strong" /><span className="num rounded-sm bg-good-soft px-2 py-0.5 text-sm font-medium text-good-ink">+{by}</span><span className="h-px flex-1 bg-line-strong" /></span><Dial value={f.score_after!} label="Fixed" /></>}</div> : <p className="text-ink-2">It has no score yet. One comes with the next assessment.</p>}
+      {f.score !== null ? <Gain now={f.score} after={f.score_after} /> : <p className="text-ink-2">It has no score yet. One comes with the next assessment.</p>}
       {plan && f.plan && <Link href={`/plans/${f.plan.id}`} className="group mt-5 block border-t pt-4"><span className="flex items-baseline justify-between gap-3"><span className="font-medium group-hover:underline">Fix #{f.plan.number}</span><span className="num text-sm text-ink-2">{plan[0]} of 4</span></span><span aria-hidden className="mt-2.5 grid grid-cols-4 gap-1">{[0, 1, 2, 3].map((i) => <span key={i} className={cn("h-1.5 rounded-full", i < plan[0] ? (f.plan!.status === "not_fixed" ? "bg-bad" : "bg-good") : "bg-[var(--track)]")} />)}</span><span className={cn("mt-2 block text-sm", f.plan.status === "not_fixed" ? "text-bad-ink" : "text-ink-2")}>{plan[1]}</span></Link>}
       {!plan && <p className="mt-5 border-t pt-4 text-sm text-ink-2">{f.assigned_to ? `Assigned to ${person(f.assigned_to)}. ` : ""}No fix has been started.</p>}
     </div>
   );
 }
 const Dial = ({ value, label }: { value: number; label: string }) => <span className="shrink-0 text-center"><span className="relative grid size-[4.75rem] place-items-center"><Ring value={value} color={`var(--band-${bandOf(value)})`} className="absolute inset-0 !size-full" /><span className="figure text-xl">{Math.round(value)}</span></span><span className="mt-1.5 block text-sm text-ink-2">{label}</span></span>;
+
+/** The score now, and with the fix. A fix that does not raise it shows one ring. */
+export function Gain({ now, after }: { now: number; after?: number | null }) {
+  const by = after === null || after === undefined ? 0 : Math.round(after) - Math.round(now);
+  return <div className="flex items-center gap-4"><Dial value={now} label="Now" />{by > 0 ? <><span className="flex flex-1 items-center"><span aria-hidden className="h-px flex-1 bg-line-strong" /><span className="num rounded-sm bg-good-soft px-2 py-0.5 text-sm font-medium text-good-ink">+{by}</span><span aria-hidden className="h-px flex-1 bg-line-strong" /></span><Dial value={after!} label="Fixed" /></> : <p className="text-sm text-ink-2">Other findings keep the score where it is.</p>}</div>;
+}
 
 /** The same as plain text, for the ticket system of the company. */
 export function ticket(f: FindingFull, link: string) {

@@ -1,31 +1,36 @@
 "use client";
-import { ChartLineUpIcon, ClockIcon, DatabaseIcon, GlobeHemisphereWestIcon, LightningIcon, PulseIcon, WarningDiamondIcon, XCircleIcon } from "@phosphor-icons/react";
-import { Binoculars, CheckCheck, ScrollText } from "lucide-react";
+import { ChartLineUpIcon, CheckCircleIcon, ClockIcon, GlobeHemisphereWestIcon, LightningIcon, PulseIcon, WarningDiamondIcon, WifiHighIcon, XCircleIcon, type Icon } from "@phosphor-icons/react";
+import { Binoculars, Check, CheckCheck, ScrollText } from "lucide-react";
 import { useParams } from "next/navigation";
+import { cn } from "@/lib/cn";
 import { country, date, dayMonth, int, percent, plural } from "@/lib/format";
 import { useCan, useGet } from "@/lib/hooks";
 import type { BehaveFull, Part } from "@/lib/types";
 import { AnomalyList, bare, useDecide } from "@/components/anomaly";
-import { Lines, Radar, Shares, WeekHours } from "@/components/charts";
-import { byHour, span, spokes, steady, weekdays } from "@/components/genome";
+import { Lines, Radar, RadarKey, Shares, WeekHours, type Spoke } from "@/components/charts";
+import { byHour, freshOf, misfit, span, spokes, weekdays } from "@/components/genome";
 import { PlatformTile } from "@/components/brand";
 import { SEVS, Status, TypeTag } from "@/components/labels";
 import { Stats } from "@/components/stats";
-import { Button, Empty, LinkButton, Load, Page, Panel, Rows } from "@/components/ui";
+import { Button, Empty, LinkButton, Load, Page, Panel } from "@/components/ui";
 
 export default function BehaviourPage() {
   const { id } = useParams<{ id: string }>(), q = useGet<BehaveFull>(`/behaviour/${id}`, undefined, { keep: false }), can = useCan(), decide = useDecide();
   return (
     <Load q={q} page>
       {(b) => {
-        const open = b.anomalies.filter((a) => a.status === "new"), odd = new Set(b.anomalies.map((a) => a.observed)), share = (v: Part[], kind: string, name = (x: string) => x) => v.map((p) => ({ key: p.name, name: name(p.name), share: p.share, isNew: b.anomalies.some((a) => a.kind === kind && a.observed === p.name) })), traits = spokes({ ...b, day: byHour(b.hours), mean: b.daily_mean, spread: b.daily_stddev, odd: open.map((a) => a.kind) }), { most, least } = steady(traits), usual = b.actions.filter((a) => !odd.has(a.name)).slice(0, 4).map((a) => a.name).join(", ") || "nothing else";
+        const open = b.anomalies.filter((a) => a.status === "new"), odd = new Set(b.anomalies.map((a) => a.observed)), share = (v: Part[], kind: string, name = (x: string) => x) => v.map((p) => ({ key: p.name, name: name(p.name), share: p.share, isNew: b.anomalies.some((a) => a.kind === kind && a.observed === p.name) })), fresh = freshOf(b.anomalies), traits = spokes({ ...b, fresh, seen: { actions: b.actions.length, resources: b.resources.length, networks: b.networks.length, countries: b.countries.length }, day: byHour(b.hours), mean: b.daily_mean, spread: b.daily_stddev, fails: b.error_rate }), off = misfit(fresh), usual = b.actions.filter((a) => !odd.has(a.name)).slice(0, 4).map((a) => a.name).join(", ") || "nothing else";
         return (
           <Page wide back={{ href: "/genome", label: "Genome" }} face={<PlatformTile name={b.platform} type={b.type} className="size-12" />} title={b.name} about={<span className="flex flex-wrap items-center gap-2"><TypeTag type={b.type} platform={b.platform} /><Status value={b.status} /><span>Learned from {date(b.learned_from)} to {date(b.learned_to)}</span></span>}
             actions={<><LinkButton href={`/activity?identity=${b.id}`}><ScrollText />All calls</LinkButton><LinkButton href={`/records/${b.id}`}>Open the identity</LinkButton>{can("write") && <LinkButton look="primary" href={`/investigations?new=${b.id}`}><Binoculars />Investigate</LinkButton>}</>}>
             <Stats label="Habits in numbers" items={[{ key: "d", label: "Calls a day", icon: PulseIcon, value: int(Math.round(b.daily_mean)), note: `Give or take ${int(Math.round(b.daily_stddev))}` }, { key: "e", label: "Fail", icon: XCircleIcon, value: percent(Math.round(b.error_rate * 1000) / 10), note: "Of all calls" }, { key: "n", label: "Seen on", icon: ChartLineUpIcon, value: plural(b.days_seen, "day"), note: `${int(b.events)} calls` }, { key: "a", label: "To look at", icon: WarningDiamondIcon, value: open.length, note: `${b.anomalies.length} unusual in all` }]} />
             <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
-              <Panel title="How steady it is" about="The further out, the more often it is the same" body="flex flex-col justify-center p-5"><Radar spokes={traits} label={`How steady ${b.name} is`} className="w-full max-w-[26rem]" />{traits.length > 2 && <p className="mt-4 text-center text-sm text-ink-2">Steadiest: <b className="font-medium text-ink">{most.label.toLowerCase()}</b>. Varies most: <b className="font-medium text-ink">{least.label.toLowerCase()}</b>.</p>}</Panel>
-              <Panel title="What is normal" about={`Learned over ${plural(b.days_seen, "day")}`}><Rows className="gap-y-4" items={[["Works", <span key="w">{weekdays(b.hours)}<span className="block text-sm text-ink-2">{span(byHour(b.hours)).replace(/^./, (c) => c.toUpperCase())}, UTC</span></span>, ClockIcon], ["How much", <span key="m">{int(Math.round(b.daily_mean))} calls a day<span className="block text-sm text-ink-2">Give or take {int(Math.round(b.daily_stddev))}</span></span>, PulseIcon], ["Does", <span key="d" className="break-words">{b.actions[0]?.name ?? "Not known"}{b.actions.length > 1 && <span className="block text-sm text-ink-2">and {plural(b.actions.length - 1, "other action")}</span>}</span>, LightningIcon], ["Comes from", <span key="c">{b.countries[0] ? country(b.countries[0].name) : "Not known"}{b.networks[0] && <span className="block text-sm text-ink-2">{b.networks[0].name}</span>}</span>, GlobeHemisphereWestIcon], ["Touches", <span key="t" className="break-words">{b.resources[0]?.name ?? "Not known"}{b.resources.length > 1 && <span className="block text-sm text-ink-2">and {plural(b.resources.length - 1, "other")}</span>}</span>, DatabaseIcon]]} /></Panel>
+              <Panel className="xl:col-span-2" title="Lately, against what is normal" about="Each step outside the ring is one more thing it never did before" actions={<RadarKey />} body="p-0">
+                <div className="grid border-t lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+                  <div className="flex flex-col justify-center gap-5 bg-soft/60 px-4 py-6 max-lg:border-b lg:border-r"><Radar large spokes={traits} label={`${b.name} lately, against its normal`} className="w-full" /><p className={cn("flex items-center justify-center gap-2 text-center", off.length ? "font-medium text-bad-ink" : "text-ink-2")}>{off.length ? <WarningDiamondIcon aria-hidden weight="fill" className="size-[18px] shrink-0" /> : <CheckCircleIcon aria-hidden weight="fill" className="size-[18px] shrink-0 text-good" />}{off.length ? off.join(", ").replace(/^./, (c) => c.toUpperCase()) : "Everything it did lately fits"}</p></div>
+                  <Habits b={b} traits={traits} />
+                </div>
+              </Panel>
               <Panel className="xl:col-span-2" title="Calls against what is normal" about="30 days. The band is its normal range, a dot is a day with something that does not fit."><Lines area label={`Calls per day by ${b.name}`} height={240} data={b.daily} series={[{ key: "count", label: "Calls", color: "var(--series-1)" }]} when={dayMonth} band={[Math.max(0, b.daily_mean - b.daily_stddev), b.daily_mean + b.daily_stddev, "Normal"]} marks={b.anomalies.map((a) => ({ date: a.last_at.slice(0, 10), text: bare({ ...a, principal_name: b.name }) }))} /></Panel>
               <Panel className="xl:col-span-2" title="What does not fit" about={b.anomalies.length > 0 && `Usually it does ${usual}`} actions={can("write") && open.length > 1 && <Button size="sm" busy={decide.isPending} onClick={() => decide.mutate({ ids: open.map((a) => a.id), action: "expected" })}><CheckCheck />All were expected</Button>}>{b.anomalies.length ? <AnomalyList items={[...b.anomalies].sort((x, y) => Number(y.status === "new") - Number(x.status === "new") || SEVS.indexOf(x.severity) - SEVS.indexOf(y.severity)).map((a) => ({ ...a, principal_name: b.name, expected: a.kind === "new_action" ? "" : a.expected }))} /> : <Empty title="Nothing unusual" className="py-6">It does what it always did.</Empty>}</Panel>
               <Panel title="When it works" about="By day and hour in UTC, darker means more"><WeekHours hours={b.hours} label={`When ${b.name} works`} /></Panel>
@@ -37,5 +42,21 @@ export default function BehaviourPage() {
         );
       }}
     </Load>
+  );
+}
+
+const SIGN: Record<string, Icon> = { actions: LightningIcon, hours: ClockIcon, calls: PulseIcon, fails: XCircleIcon, networks: WifiHighIcon, countries: GlobeHemisphereWestIcon };
+/** Trait by trait: what is normal, and beside it what is new. */
+function Habits({ b, traits }: { b: BehaveFull; traits: Spoke[] }) {
+  const old = (v: Part[], kind: string, name = (x: string) => x) => { const l = v.filter((p) => !b.anomalies.some((a) => a.kind === kind && a.status !== "expected" && a.observed === p.name)).map((p) => name(p.name)); return [l.slice(0, 2).join(", "), l.length > 2 ? `and ${l.length - 2} more` : ""]; };
+  const say: Record<string, string[]> = { actions: old(b.actions, "new_action"), networks: old(b.networks, "new_network"), countries: old(b.countries, "new_country", country), hours: [weekdays(b.hours), `${span(byHour(b.hours)).replace(/^./, (c) => c.toUpperCase())}, UTC`], calls: [`${int(Math.round(b.daily_mean))} a day`, `Give or take ${int(Math.round(b.daily_stddev))}`] };
+  return (
+    <table className="w-full table-fixed text-left"><caption className="sr-only">What is normal and what is new</caption>
+      <thead className="text-sm text-ink-2 max-sm:sr-only"><tr className="border-b"><th scope="col" className="w-[24%] px-5 py-2.5 font-normal">Trait</th><th scope="col" className="px-3 py-2.5 font-normal">Normal</th><th scope="col" className="px-5 py-2.5 font-normal">New lately</th></tr></thead>
+      <tbody className="divide-y">{traits.map((t) => { const Sign = SIGN[t.key] ?? PulseIcon, [main, more] = say[t.key] ?? [t.normal]; return (
+        <tr key={t.key} className="align-top max-sm:block max-sm:px-5 max-sm:py-3.5"><th scope="row" className="px-5 py-3.5 font-normal max-sm:block max-sm:p-0"><span className="flex items-center gap-2 text-ink-2"><Sign aria-hidden className="size-4 shrink-0" />{t.label}</span></th>
+          <td className="px-3 py-3.5 max-sm:block max-sm:p-0 max-sm:pt-1"><span className="line-clamp-2 wrap-anywhere">{t.unknown ? <span className="text-ink-3">{t.normal}</span> : main || t.normal}</span>{more && !t.unknown && <span className="block text-sm text-ink-2">{more}</span>}</td>
+          <td className="px-5 py-3.5 max-sm:block max-sm:p-0 max-sm:pt-1">{t.out ? <ul className="space-y-0.5 text-bad-ink">{t.fresh?.replace(/^New: /, "").replace(/ and (\d+ more)$/, ", and $1").split(", ").map((x) => <li key={x} className="truncate" title={x}>{x}</li>)}</ul> : <span className="flex items-center gap-1.5 text-ink-3 max-sm:hidden"><Check aria-hidden className="size-4" />Nothing</span>}</td></tr>); })}</tbody>
+    </table>
   );
 }
