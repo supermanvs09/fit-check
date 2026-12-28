@@ -41,8 +41,8 @@ function Pill({ f, value, set, className, wide }: { f: Narrow; value: string; se
   return (
     <RPopover.Root open={open} onOpenChange={(v) => { setOpen(v); setQ(""); }}>
       <RPopover.Trigger asChild>
-        <button type="button" aria-label={`${f.label}: ${names.length ? names.join(", ") : f.first ?? "any"}`} className={cn("btn btn-up inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md border bg-surface pl-3 pr-2 font-medium shadow-btn hover:border-line-strong data-[state=open]:border-line-strong max-md:h-11", value && "border-line-strong bg-active", wide ? "w-full" : "max-w-60", className)}>
-          {!wide && <span className={cn("shrink-0", value || f.first ? "font-normal text-ink-2" : "")}>{f.label}</span>}
+        <button type="button" aria-label={`${f.label} ${names.length ? names.join(", ") : f.first ?? "any"}`} className={cn("btn btn-up inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md border bg-surface pl-3 pr-2 font-medium shadow-btn hover:border-line-strong data-[state=open]:border-line-strong max-md:h-11", value && "border-line-strong bg-active", wide ? "w-full" : "max-w-60", className)}>
+          {!wide && <span className={cn("shrink-0", value || f.first ? "font-normal text-ink-2" : "")}>{f.label}</span>}{" "}
           {(value || f.first || wide) && <span className={cn("min-w-0 truncate", wide && !value && !f.first && "font-normal text-ink-3")}>{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? f.first ?? "Any"}</span>}
           <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-ink-3 transition-transform", wide && "ml-auto", open && "rotate-180")} />
         </button>

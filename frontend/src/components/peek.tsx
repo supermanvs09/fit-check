@@ -13,7 +13,7 @@ import { Dialog, IconButton, LinkButton, Loading, Menu, Problem, Tabs } from "./
 /** One thing at a glance, from any list. The full page stays one click away. */
 export function RecordDrawer({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
   const q = useGet<Rec>(`/records/${id}`, undefined, { keep: false }), r = q.data, [pick, setTab] = useState(""), [owner, setOwner] = useState(false), can = useCan();
-  const failing = r?.checks.filter((c) => c.status === "fail").length ?? 0, tab = pick || (r?.checks.length ? "controls" : "links"), person = r?.head.identity_class === "human";
+  const failing = r?.checks.filter((c) => c.status === "fail").length ?? 0, tab = pick || (r?.checks.length ? "guardrails" : "links"), person = r?.head.identity_class === "human";
   return (
     <>
       <Dialog open side onClose={onClose} face={r && <Face platform={r.platform} type={r.head.type} person={person} name={r.name} className="size-12" />} title={r?.name ?? name} about={r && <TypeTag type={r.head.type} platform={r.platform} />}
@@ -22,8 +22,8 @@ export function RecordDrawer({ id, name, onClose }: { id: string; name: string; 
           <>
             <Facts r={r} className="gap-y-5 sm:grid-cols-[11rem_1fr]" />
             {r.posture && r.posture.checks_failed > 0 && <Said>{r.posture.why_this_score}</Said>}
-            <Tabs label="More" value={tab} onChange={setTab} className="-mx-4 mt-8 px-4 sm:-mx-7 sm:px-7" items={[...(r.checks.length ? [{ key: "controls", label: "To fix", count: failing }] : []), { key: "links", label: "Access", count: r.counts.uses + r.counts.used_by }, ...(r.kind === "principal" ? [{ key: "calls", label: "Activity" }] : [])]} />
-            <div className="mt-5">{tab === "controls" && <Checks items={r.checks} compact />}{tab === "links" && <Links id={id} compact />}{tab === "calls" && <CallList id={id} compact />}</div>
+            <Tabs label="More" value={tab} onChange={setTab} className="-mx-4 mt-8 px-4 sm:-mx-7 sm:px-7" items={[...(r.checks.length ? [{ key: "guardrails", label: "To fix", count: failing }] : []), { key: "links", label: "Access", count: r.counts.uses + r.counts.used_by }, ...(r.kind === "principal" ? [{ key: "calls", label: "Activity" }] : [])]} />
+            <div className="mt-5">{tab === "guardrails" && <Checks items={r.checks} compact />}{tab === "links" && <Links id={id} compact />}{tab === "calls" && <CallList id={id} compact />}</div>
           </>
         )}
       </Dialog>

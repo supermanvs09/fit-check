@@ -43,3 +43,8 @@ export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1
 export const named = (n: number, pair?: [string, string]) => plural(n, (pair?.[0] ?? "identity").toLowerCase(), (pair?.[1] ?? "identities").toLowerCase());
 /** The day that is so many days from today, as a date field takes it. */
 export const inDays = (n: number) => isoDay(new Date(Date.now() + n * 864e5));
+/** How far away a day is: "today", "in 17 days", "3 days ago". */
+export function daysTo(v: string): string {
+  const n = Math.round((new Date(v).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  return n === 0 ? "today" : n > 0 ? `in ${n} day${n === 1 ? "" : "s"}` : `${-n} day${n === -1 ? "" : "s"} ago`;
+}

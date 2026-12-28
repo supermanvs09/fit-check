@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Popover } from "radix-ui";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { ago, date } from "@/lib/format";
+import { date, daysTo } from "@/lib/format";
 import { useHome } from "@/lib/hooks";
 import { PlatformTile } from "./brand";
 import { Severity } from "./labels";
@@ -21,7 +21,7 @@ export function Today({ className }: { className?: string }) {
       <Popover.Portal>
         <Popover.Content align="start" sideOffset={6} collisionPadding={8} aria-label="Coming up" className="pop-in z-[60] w-[21rem] rounded-xl border bg-surface p-1.5 shadow-pop">
           <h2 className={head}>Credentials that expire next</h2>
-          {h?.expiring.length ? <ul>{h.expiring.slice(0, 4).map((c) => <li key={c.id}><Link href={`/records/${c.id}`} onClick={close} className={row}><PlatformTile name={c.platform} type={c.type} className="size-8" /><span className="min-w-0"><span className="block truncate font-medium">{c.name}</span><span className="block truncate text-sm text-ink-2">{date(c.expires_at)}, {ago(c.expires_at)}</span></span></Link></li>)}</ul> : <p className="px-3 pb-2 text-ink-2">{h ? "None in the next 30 days." : "Loading…"}</p>}
+          {h?.expiring.length ? <ul>{h.expiring.slice(0, 4).map((c) => <li key={c.id}><Link href={`/records/${c.id}`} onClick={close} className={row}><PlatformTile name={c.platform} type={c.type} className="size-8" /><span className="min-w-0"><span className="block truncate font-medium">{c.name}</span><span className="block truncate text-sm text-ink-2">{date(c.expires_at)}, {daysTo(c.expires_at)}</span></span></Link></li>)}</ul> : <p className="px-3 pb-2 text-ink-2">{h ? "None in the next 30 days." : "Loading…"}</p>}
           <h2 className={cn(head, "mt-1.5 border-t")}>Approved fixes to carry out</h2>
           {plans.length ? <ul>{plans.map((t) => <li key={t.id}><Link href={`/plans/${t.id}`} onClick={close} className={row}><Severity value={t.severity} bare /><span className="min-w-0"><span className="block truncate font-medium">{t.title}</span><span className="block text-sm text-ink-2">{t.detail}</span></span></Link></li>)}</ul> : <p className="px-3 pb-2 text-ink-2">{h ? "Nothing is due." : "Loading…"}</p>}
         </Popover.Content>
