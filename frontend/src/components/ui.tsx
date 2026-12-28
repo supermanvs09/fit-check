@@ -259,7 +259,7 @@ export function Table({ head, children, className, label }: { head: (React.React
     return () => o.disconnect();
   }, [cuts, id]);
   return (
-    <div ref={box} data-table={id} className={cn("relative overflow-x-auto", className)} {...(wide && { tabIndex: 0, role: "region", "aria-label": `${label}, scrolls sideways` })}>
+    <div ref={box} data-table={id} className={cn("relative overflow-x-auto rounded-[11px]", className)} {...(wide && { tabIndex: 0, role: "region", "aria-label": `${label}, scrolls sideways` })}>
       <style ref={rule} />
       <table className="w-full border-collapse text-left max-sm:[&_td_.truncate]:max-w-[10.5rem]" aria-label={label}>
         <thead>
