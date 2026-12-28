@@ -8,7 +8,7 @@ import { ago, dayMonth, int, percent, plural } from "@/lib/format";
 import { copyText, useCan, useGet, useNames, useParam } from "@/lib/hooks";
 import type { Rec } from "@/lib/types";
 import { Lines } from "@/components/charts";
-import { Command } from "@/components/finding";
+import { Command } from "@/components/command";
 import { BandBadge, Face, Severity, Status, TypeTag } from "@/components/labels";
 import { OwnerDialog } from "@/components/lists";
 import { Bindings, CallList, ChangeList, Checks, Creds, Facts, Holders, Links, Roles, Rules } from "@/components/record";
@@ -16,7 +16,7 @@ import { Pillars } from "@/components/score";
 import { Change, Stats, type Stat } from "@/components/stats";
 import { Badge, Button, Empty, IconButton, LinkButton, Load, Menu, Page, Panel, Tabs, Ring } from "@/components/ui";
 
-const BACK: Record<string, [string, string]> = { credential: ["/credentials", "Credentials"], access_role: ["/roles", "Roles and groups"], group: ["/roles?tab=groups", "Roles and groups"], resource: ["/resources", "Resources"] };
+const BACK: Record<string, [string, string]> = { credential: ["/credentials", "Credentials"], access_role: ["/roles", "Roles"], group: ["/groups", "Groups"], resource: ["/resources", "Resources"] };
 export default function RecordPage() {
   const { id } = useParams<{ id: string }>(), q = useGet<Rec>(`/records/${id}`, undefined, { keep: false });
   return <Load q={q} page>{(r) => <View r={r} />}</Load>;

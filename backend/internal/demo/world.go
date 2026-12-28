@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 
@@ -198,9 +199,29 @@ func newWorld(today time.Time) *world {
 	w.aws()
 	w.directories()
 	w.workloads()
+	w.trust()
 	w.delivery()
 	w.stores()
 	return w
+}
+
+// trust says for every role of AWS which services may take it, as its trust
+// policy does.
+func (w *world) trust() {
+	for _, c := range w.conns {
+		for native, r := range c.idents {
+			if r.Type != "aws_iam_role" || r.Facts["trusted_services"] != nil {
+				continue
+			}
+			by := []any{}
+			for _, b := range c.binds {
+				if s := map[string]string{"aws_lambda": "lambda", "aws_ecs_task": "ecs-tasks", "aws_ec2_instance": "ec2", "aws_codebuild_project": "codebuild"}[b.Kind]; b.Principal == native && s != "" && !slices.Contains(by, any(s+".amazonaws.com")) {
+					by = append(by, s+".amazonaws.com")
+				}
+			}
+			r.Facts["trusted_services"] = by
+		}
+	}
 }
 
 func (w *world) aws() {
@@ -236,10 +257,11 @@ func (w *world) aws() {
 
 	role(c, prod, "github-actions-deploy", "Platform", 420, 0).does(24, "140.82.112", "US", true, "aws-cli/2.22", []string{"checkout-web", "payments-api"}, "ecs:UpdateService", "ecs:RegisterTaskDefinition", "ecr:PutImage", "iam:PassRole")
 	w.can(c, arn(prod, "role", "github-actions-deploy"), "aws_inline_policy", "deploy", 0.4, l("ecs:UpdateService ecs:RegisterTaskDefinition ecr:PutImage lambda:UpdateFunctionCode"), []string{"*"})
-	w.can(c, arn(prod, "role", "github-actions-deploy"), "aws_inline_policy", "pass-any-role", 0.4, l("iam:PassRole"), []string{"*"})
+	w.can(c, arn(prod, "role", "github-actions-deploy"), "aws_managed_policy", "AmazonECS_FullAccess", 0.4, l("iam:PassRole ecs:RunTask ecs:CreateService lambda:CreateFunction ec2:RunInstances autoscaling:CreateAutoScalingGroup"), []string{"*"})
 	c.binds["gh"] = ingest.Binding{Principal: arn(prod, "role", "github-actions-deploy"), Type: "aws_trust", Issuer: "https://token.actions.githubusercontent.com", Subject: "repo:aster-retail/*", Used: w.ago(0.3), Sessions: 1840}
 
-	role(c, prod, "legacy-admin", "", 1460, 168).Privileged = true
+	old := role(c, prod, "legacy-admin", "", 1460, 168)
+	old.Privileged, old.Facts["trusted_services"] = true, []any{"ec2.amazonaws.com"}
 	w.can(c, arn(prod, "role", "legacy-admin"), "aws_managed_policy", "AdministratorAccess", 168, l("*"), l("*"))
 
 	role(c, prod, "datadog-integration", "Platform", 700, 0).does(30, "3.94.88", "US", false, "Datadog", nil, "cloudwatch:GetMetricData", "ec2:DescribeInstances", "tag:GetResources")

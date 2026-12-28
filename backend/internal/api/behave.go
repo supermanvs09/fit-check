@@ -29,8 +29,11 @@ func (a *API) activityWhere(c *web.Ctx, p *web.Params, args *store.Args) (string
 	if err != nil {
 		return "", nil, err
 	}
-	window := p.Enum("window", "7d", "24h", "3d", "30d", "60d", "90d")
+	window := p.Enum("window", "7d", "1h", "6h", "24h", "3d", "30d", "60d", "90d")
 	from, to := p.Time("from"), p.Time("to")
+	if short := map[string]time.Duration{"1h": time.Hour, "6h": 6 * time.Hour}[window]; short > 0 && from == nil {
+		from, window = ptr(time.Now().Add(-short).Truncate(time.Minute)), "24h"
+	}
 	q, principal, ip, action := p.Text("search"), p.Text("principal_id"), p.Text("ip"), p.CSV("action")
 	service, result, country, write := p.CSV("service"), p.CSVOf("result", "success", "denied", "error"), p.CSV("country"), p.Bool("is_write")
 	if err := p.Err(); err != nil {

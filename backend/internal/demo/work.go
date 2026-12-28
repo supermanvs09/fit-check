@@ -248,7 +248,7 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 // past adds the plans of findings that were fixed in the last weeks.
 func past(ctx context.Context, db *store.DB, t *store.Tenant, by *visitor, now time.Time) error {
 	s := t.Schema
-	rows, err := db.Pool.Query(ctx, s.SQL(`SELECT DISTINCT ON (f.subject_id) f.finding_id, f.rule_id, f.rule_name, f.platform, f.connection_id, f.subject_type, f.subject_id, f.subject_name, f.native_id, f.resolved_at, g.risk_level, g.steps, f.remediation
+	rows, err := db.Pool.Query(ctx, s.SQL(`SELECT DISTINCT ON (f.subject_id) f.finding_id, f.rule_id, f.rule_name, f.platform, f.connection_id, f.subject_type, f.subject_id, f.subject_name, f.native_id, f.resolved_at, g.risk_level, g.steps, (SELECT w.fix_label FROM {ispm_rule_weights} w WHERE w.rule_id = f.rule_id)
 		FROM {ispm_nhi_findings} f JOIN {remediation_guides} g ON g.rule_id = f.rule_id WHERE f.tenant_id = $1 AND f.status = 'resolved' AND f.resolved_at > $2::timestamptz - interval '21 days' AND f.severity IN ('critical','high') ORDER BY f.subject_id, f.resolved_at LIMIT 7`), t.ID, now)
 	if err != nil {
 		return err

@@ -1,22 +1,23 @@
 "use client";
 import { SidebarSimpleIcon } from "@phosphor-icons/react";
-import { Filter, X } from "lucide-react";
+import { Check, ChevronDown, ListFilter, Search, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
+import { Popover as RPopover } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import { api, type Query } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { plural } from "@/lib/format";
+import { int, plural } from "@/lib/format";
 import { useAct, useCan, useConnections, useDebounced, useFilters, useFor, useGet, useSetParams } from "@/lib/hooks";
 import type { PageOf } from "@/lib/types";
 import { RecordDrawer } from "./peek";
 import { Badge, Button, Checkbox, Dialog, Empty, Field, IconButton, Input, Load, Pager, Panel, Select, Table } from "./ui";
 
-/** One way to narrow a list. `key` is its name in the address, `param` the server's name for it when that differs. */
-export type Narrow = { key: string; label: string; param?: string; options: [value: string, label: string][]; send?: (v: string) => Query };
+/** One way to narrow a list. `key` is its name in the address, `param` the server's name for it when that differs. `many` allows several values at once, `first` says in words what is shown while nothing is chosen. */
+export type Narrow = { key: string; label: string; param?: string; options: [value: string, label: string, count?: number][]; many?: boolean; first?: string; /** How many there are while nothing is chosen. */ none?: number; send?: (v: string) => Query };
 export type Sort = [key: string, label: string, by: Query];
 
 /** A list whose search, filters, order and page all live in the address. */
-export function useList<T, C = Record<string, number>>(path: string | null, o: { fixed?: Query; fields?: Narrow[]; sorts?: Sort[]; size?: number; every?: number } = {}) {
+export function useList<T, C = Record<string, number>>(path: string | null, o: { fixed?: Query; fields?: Narrow[]; sorts?: Sort[]; size?: number; every?: number; /** How many there are of each choice, by filter and value. */ tally?: (c: C) => Record<string, Record<string, number | undefined>> } = {}) {
   const params = useSearchParams(), set = useSetParams(), fields = o.fields ?? [], query: Query = { ...o.fixed, search: params.get("q") ?? undefined, page: Number(params.get("page") ?? 1), page_size: o.size ?? 25 };
   const on = fields.filter((f) => params.get(f.key)), seen = on.filter((f) => f.options.length > 0);
   for (const f of on) Object.assign(query, f.send ? f.send(params.get(f.key)!) : { [f.param ?? f.key]: params.get(f.key)! });
@@ -25,28 +26,66 @@ export function useList<T, C = Record<string, number>>(path: string | null, o: {
   const sort = o.sorts?.find((s) => s[0] === params.get("sort")) ?? o.sorts?.[0];
   if (sort) Object.assign(query, sort[2]);
   const q = useGet<PageOf<T, C>>(path, query, { every: o.every });
-  return { q, rows: q.data?.data ?? [], counts: q.data?.counts, on: seen, from, fields, sorts: o.sorts, sort: sort?.[0] ?? "", params, set, filtered: seen.length > 0 || from.length > 0 || Boolean(params.get("q")), key: JSON.stringify(query), clear: () => set(Object.fromEntries([...seen.map((f) => [f.key, ""]), ...from.map((k) => [k, ""]), ["q", ""]])) };
+  const counts = q.data?.counts, tally = counts && o.tally?.(counts);
+  return { q, rows: q.data?.data ?? [], counts, tally, on: seen, from, fields, sorts: o.sorts, sort: sort?.[0] ?? "", params, set, filtered: seen.length > 0 || from.length > 0 || Boolean(params.get("q")), key: JSON.stringify(query), clear: () => set(Object.fromEntries([...seen.map((f) => [f.key, ""]), ...from.map((k) => [k, ""]), ["q", ""]])) };
 }
 const LINKED: [key: string, param: string, paths: string[]][] = [["connection", "connection_id", ["/identities", "/credentials", "/roles", "/resources", "/groups", "/changes", "/posture/findings", "/posture/subjects"]], ["run", "sync_run_id", ["/changes"]], ["rule", "rule_id", ["/posture/findings", "/posture/subjects"]]];
 type List = ReturnType<typeof useList<never>>;
 
-/** Search, filters and order, in one row above the list. */
+const chosen = (f: Narrow, v: string) => v.split(",").filter(Boolean).map((x) => f.options.find((o) => o[0] === x)?.[1] ?? x);
+/** One filter as a button that says what is chosen. Pressing it opens the choices, with a search when there are many. */
+function Pill({ f, value, set, className, wide }: { f: Narrow; value: string; set: (v: string) => void; className?: string; wide?: boolean }) {
+  const [open, setOpen] = useState(false), [q, setQ] = useState(""), on = value ? value.split(",") : [], names = chosen(f, value), all: Narrow["options"] = f.many || !f.first ? f.options : [["", f.first, f.none], ...f.options];
+  const shown = all.filter(([, l]) => l.toLowerCase().includes(q.trim().toLowerCase()));
+  const pick = (v: string) => { if (f.many) set(on.includes(v) ? on.filter((x) => x !== v).join(",") : [...on, v].join(",")); else { set(value === v ? "" : v); setOpen(false); } };
+  return (
+    <RPopover.Root open={open} onOpenChange={(v) => { setOpen(v); setQ(""); }}>
+      <RPopover.Trigger asChild>
+        <button type="button" aria-label={`${f.label}: ${names.length ? names.join(", ") : f.first ?? "any"}`} className={cn("btn btn-up inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md border bg-surface pl-3 pr-2 font-medium shadow-btn hover:border-line-strong data-[state=open]:border-line-strong max-md:h-11", value && "border-line-strong bg-active", wide ? "w-full" : "max-w-60", className)}>
+          {!wide && <span className={cn("shrink-0", value || f.first ? "font-normal text-ink-2" : "")}>{f.label}</span>}
+          {(value || f.first || wide) && <span className={cn("min-w-0 truncate", wide && !value && !f.first && "font-normal text-ink-3")}>{names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? f.first ?? "Any"}</span>}
+          <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-ink-3 transition-transform", wide && "ml-auto", open && "rotate-180")} />
+        </button>
+      </RPopover.Trigger>
+      <RPopover.Portal>
+        <RPopover.Content align="start" sideOffset={5} collisionPadding={8} className="pop-in z-[60] w-64 max-w-[calc(100vw-1rem)] rounded-lg border bg-surface shadow-pop">
+          {all.length > 8 && <label className="flex items-center gap-2 border-b px-3"><Search aria-hidden className="size-4 text-ink-3" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Search in ${f.label}`} placeholder="Search" className="h-10 min-w-0 flex-1 bg-transparent outline-none max-md:text-[16px]" /></label>}
+          <ul role="listbox" aria-label={f.label} aria-multiselectable={f.many || undefined} className="max-h-72 overflow-y-auto p-1.5">
+            {shown.map(([v, l, n]) => { const is = v ? on.includes(v) : !value; return (
+              <li key={v} role="option" aria-selected={is}><button type="button" onClick={() => pick(v)} className="item flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-sunken focus-visible:bg-sunken max-md:py-2.5">
+                <span aria-hidden className={cn("grid size-[18px] shrink-0 place-items-center border", f.many ? "rounded-[5px]" : "rounded-full", is ? "border-brand bg-brand text-on-brand" : "border-line-strong")}>{is && <Check className="size-3" strokeWidth={3} />}</span>
+                <span className="min-w-0 flex-1 truncate" title={l}>{l}</span>{n !== undefined && <span className="num text-sm text-ink-3">{int(n)}</span>}
+              </button></li>); })}
+            {!shown.length && <li className="px-2.5 py-4 text-center text-sm text-ink-2">Nothing found</li>}
+          </ul>
+          {value && <div className="border-t p-1.5"><button type="button" onClick={() => { set(""); setOpen(false); }} className="item w-full rounded-md px-2.5 py-1.5 text-left font-medium text-ink-2 hover:bg-sunken hover:text-ink">{f.first ? `Back to ${f.first.toLowerCase()}` : "Clear"}</button></div>}
+        </RPopover.Content>
+      </RPopover.Portal>
+    </RPopover.Root>
+  );
+}
+/** From which width on a filter has its own button in the bar. The others wait behind "All filters". */
+const SHOW = ["max-md:hidden", "max-md:hidden", "max-lg:hidden", "max-xl:hidden", "max-2xl:hidden"];
+const REST = ["md:hidden", "md:hidden", "md:hidden", "lg:hidden", "xl:hidden", "2xl:hidden"];
+
+/** Search, filters and order, in one row above the list. The filters are in sight; what is chosen shows on them. */
 export function FilterBar({ list: raw, placeholder, extra, className }: { list: unknown; placeholder: string; extra?: React.ReactNode; className?: string }) {
-  const list = raw as List, { params, set } = list, [text, setText] = useState(params.get("q") ?? ""), typed = useDebounced(text.trim(), 300), [more, setMore] = useState(false), sent = useRef(params.get("q") ?? "");
+  const list = raw as List, { params, set, tally } = list, [text, setText] = useState(params.get("q") ?? ""), typed = useDebounced(text.trim(), 300), [more, setMore] = useState(false), sent = useRef(params.get("q") ?? "");
   useEffect(() => { if (typed !== sent.current) { sent.current = typed; set({ q: typed }); } }, [typed, set]);
-  const shown = list.fields.filter((f) => f.options.length > 0), places = useConnections().data;
+  const shown = list.fields.filter((f) => f.options.length > 0).map((f) => (tally?.[f.key] ? { ...f, options: f.options.map(([v, l]): Narrow["options"][number] => [v, l, tally[f.key][v]]), none: tally[f.key][""] } : f)), places = useConnections().data;
   return (
     <>
-      <div className={cn("my-4 flex flex-wrap items-center gap-2", className)}>
-        <Input type="search" aria-label={placeholder} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} className="w-full sm:w-80 sm:min-w-44 sm:shrink md:max-lg:w-60" />
-        {shown.length > 0 && <Button onClick={() => setMore(!more)} aria-expanded={more}><Filter />Filter{list.on.length > 0 && <Badge tone="brand">{list.on.length}</Badge>}</Button>}
+      <div role="search" className={cn("mb-4 flex flex-wrap items-center gap-2", className)}>
+        <Input type="search" aria-label={placeholder} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} className="w-full md:w-64 md:max-lg:w-52 2xl:w-80" />
+        {shown.slice(0, 5).map((f, i) => <Pill key={f.key} f={f} value={params.get(f.key) ?? ""} set={(v) => set({ [f.key]: v })} className={SHOW[i]} />)}
+        {shown.length > 0 && <Button onClick={() => setMore(!more)} aria-expanded={more} className={cn("max-md:h-11", REST[shown.length])}><ListFilter />{more ? "Fewer filters" : <><span className="md:hidden">Filters</span><span className="max-md:hidden">All filters</span></>}{list.on.length > 0 && <Badge tone="brand">{list.on.length}</Badge>}</Button>}
         {list.filtered && <Button look="quiet" onClick={() => { setText(""); sent.current = ""; list.clear(); }}><X />Clear</Button>}
         {list.from.map((k) => <Badge key={k}>{k === "run" ? "One read" : k === "rule" ? `Control ${params.get(k)}` : places?.find((c) => c.id === params.get(k))?.display_name ?? "One connection"}<button type="button" aria-label="Take this off" onClick={() => set({ [k]: "" })} className="-mr-0.5 rounded-sm hover:bg-active"><X className="size-3.5" /></button></Badge>)}
-        <span className="ml-auto flex items-center gap-2">{list.sorts && list.sorts.length > 1 && <Select aria-label="Sort by" value={list.sort} onChange={(e) => set({ sort: e.target.value === list.sorts![0][0] ? "" : e.target.value })} className="w-48 md:max-lg:w-44">{list.sorts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>}{extra}</span>
+        <span className="ml-auto flex items-center gap-2">{list.sorts && list.sorts.length > 1 && <Select aria-label="Sort by" value={list.sort} onChange={(e) => set({ sort: e.target.value === list.sorts![0][0] ? "" : e.target.value })} className="w-44">{list.sorts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>}{extra}</span>
       </div>
       {more && (
-        <div className="mb-4 grid gap-3 rounded-lg border bg-surface p-4 shadow-card sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]">
-          {shown.map((f) => <Field key={f.key} label={f.label}><Select value={params.get(f.key) ?? ""} onChange={(e) => set({ [f.key]: e.target.value })}><option value="">Any</option>{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>)}
+        <div className="mb-4 grid gap-3 rounded-lg border bg-surface p-4 shadow-card sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
+          {shown.map((f) => <div key={f.key} className="min-w-0"><p aria-hidden className="mb-1.5 font-medium">{f.label}</p><Pill wide f={f} value={params.get(f.key) ?? ""} set={(v) => set({ [f.key]: v })} /></div>)}
         </div>
       )}
     </>

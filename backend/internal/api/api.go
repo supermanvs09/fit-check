@@ -398,8 +398,8 @@ func (a *API) people(c *web.Ctx) (any, error) {
 
 func (a *API) auditLog(c *web.Ctx) (any, error) {
 	p := c.Params()
-	pg, q, actor, outcome := p.Page(), p.Text("search"), p.Text("actor"), p.Enum("outcome", "", "success", "failure")
-	area, from, to := p.Text("area"), p.Time("from"), p.Time("to")
+	pg, q, actor, outcome := p.Page(), p.Text("search"), p.CSV("actor"), p.Enum("outcome", "", "success", "failure")
+	area, from, to, days := p.CSV("area"), p.Time("from"), p.Time("to"), p.Int("days", 0, 3650)
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
@@ -409,15 +409,14 @@ func (a *API) auditLog(c *web.Ctx) (any, error) {
 		w += " AND actor_id = " + args.Add(c.User.ID)
 	}
 	w += search(args, q, "action", "target_name", "actor_email", "target_id")
-	if actor != "" {
-		w += " AND actor_email = " + args.Add(actor)
+	w += anyOf(args, "actor_email", actor)
+	if days > 0 {
+		w += " AND at >= now() - make_interval(days => " + args.Add(days) + ")"
 	}
 	if outcome != "" {
 		w += " AND outcome = " + args.Add(outcome)
 	}
-	if area != "" {
-		w += " AND action LIKE " + args.Add(escape(area)+".%")
-	}
+	w += anyOf(args, "split_part(action, '.', 1)", area)
 	if from != nil {
 		w += " AND at >= " + args.Add(*from)
 	}

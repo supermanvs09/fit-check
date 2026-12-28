@@ -302,6 +302,7 @@ func (r *runner) findings() error {
 			for k, v := range c.evidence {
 				ev[k] = v
 			}
+			said := r.w.tell(s, c)
 			risk := float64(catalog.Penalty[c.severity]) * 2
 			if s.p != nil && (s.p.Privileged || len(s.p.admin) > 0) || s.c != nil && s.c.owner != nil && (s.c.owner.Privileged || len(s.c.owner.admin) > 0) {
 				risk += 15
@@ -316,7 +317,7 @@ func (r *runner) findings() error {
 					suppressed_until = CASE WHEN excluded.status = 'suppressed' THEN {ispm_nhi_findings}.suppressed_until END,
 					scan_count = {ispm_nhi_findings}.scan_count + 1, last_scan_id = excluded.last_scan_id, compliance_tags = excluded.compliance_tags, risk_score = excluded.risk_score, updated_at = excluded.updated_at`),
 				id, r.tenant, s.platform, s.conn, conn.ScopeID, c.rule.ID, c.rule.Name, c.rule.Category, c.severity, s.typ, s.id, s.name, s.nativeType, s.native, affected, len(affected),
-				s.name+": "+c.rule.Name, c.rule.About, ev, c.rule.Risk, c.rule.Fix, status, firstSeen, r.now, r.scan, key, c.rule.Tags, math.Min(100, risk))
+				said.title, said.wrong, ev, said.why, said.fix, status, firstSeen, r.now, r.scan, key, c.rule.Tags, math.Min(100, risk))
 			if !existed {
 				r.history(b, id, nil, "open", c.detail)
 			} else if old.status != status {

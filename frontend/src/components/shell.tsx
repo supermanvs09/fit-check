@@ -15,30 +15,12 @@ import { Gate } from "./gate";
 import { useTheme } from "./theme";
 import { Severity, usePerson } from "./labels";
 import { Mark } from "./mark";
-import { isOn, placeOf, PLACES, type Badges } from "./places";
+import { itemOf, placeOf, PLACES } from "./places";
 import { ScopePicker } from "./scope";
 import { Side } from "./side";
 import { NothingYet } from "./start";
 import { Today } from "./today";
 import { Button, Avatar, Badge, Count, Dialog, IconButton, LinkButton, Loading, Menu, Page, Problem, Tip } from "./ui";
-
-/** The pages inside the place you are in. */
-function Inside({ badges, className }: { badges?: Badges; className?: string }) {
-  const path = usePathname(), here = placeOf(path), can = useCan(), row = useRef<HTMLUListElement>(null);
-  useEffect(() => { const el = row.current, on = el?.querySelector<HTMLElement>('[aria-current="page"]'); if (el && on) el.scrollLeft = on.offsetLeft - el.offsetLeft - 24; }, [path]);
-  const items = here?.items.filter((i) => !i.need || can(i.need)) ?? [];
-  if (!here || items.length < 2) return null;
-  return (
-    <nav aria-label={here.label} className={cn("min-w-0", className)}>
-      <ul ref={row} className="flex w-fit max-w-full gap-0.5 overflow-x-auto [scrollbar-width:none]">
-        {items.map((i) => {
-          const on = isOn(path, i);
-          return <li key={i.href} className="flex shrink-0 items-center"><Link href={i.href} aria-current={on ? "page" : undefined} className={cn("flex h-9 items-center gap-2 whitespace-nowrap rounded-md border px-3 font-medium transition-colors", on ? "border-line-strong bg-active text-ink" : "border-transparent text-ink-2 hover:text-ink")}>{i.label}{i.badge && badges && badges[i.badge] > 0 && <span className="num text-ink-2">{badges[i.badge] > 99 ? "99+" : badges[i.badge]}</span>}</Link></li>;
-        })}
-      </ul>
-    </nav>
-  );
-}
 
 const todoLink = (t: Todo) => (t.kind === "alert" ? `/alerts?open=${t.id}` : t.kind === "anomaly" ? `/behaviour/${t.subject_id}` : t.kind === "leak" ? "/exposure" : `/plans/${t.id}`);
 const TODO: Record<Todo["kind"], string> = { plan_review: "Approve", plan_apply: "Carry out", alert: "Alert", anomaly: "Unusual", leak: "Secret in code" };
@@ -76,7 +58,7 @@ function Finder({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [text, setText] = useState(""), [at, setAt] = useState(0), router = useRouter(), q = useDebounced(text.trim(), 180), n = useNames(), can = useCan();
   const hits = useGet<Found>(open && q.length > 1 ? "/search" : null, { q }), low = text.trim().toLowerCase();
   const found = useMemo(() => {
-    const pages = PLACES.flatMap((p) => p.items).filter((i) => (!i.need || can(i.need)) && (!low || `${i.label} ${i.words ?? ""}`.toLowerCase().includes(low))).slice(0, low ? 5 : 24).map((i) => ({ key: i.href, label: i.label, sub: "", icon: <i.icon className="size-[18px]" />, to: i.href }));
+    const pages = PLACES.flatMap((p) => p.items).filter((i) => (!i.need || can(i.need)) && (!low || `${i.label} ${i.words ?? ""}`.toLowerCase().includes(low))).slice(0, low ? 5 : 24).map((i) => ({ key: i.href, label: i.label, sub: PLACES.find((p) => p.items.includes(i) && p.items.length > 1)?.label ?? "", icon: <i.icon className="size-[18px]" />, to: i.href }));
     if (low.length < 2) return pages;
     const mark = (p: string) => <PlatformMark name={p} className="size-3.5" />;
     return [
@@ -153,7 +135,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { user, workspace } = me.data, b = home.data?.waiting, waiting = b ? b.alerts + b.plans_review : 0, here = placeOf(path);
   return (
     <div className="min-h-dvh max-md:bg-surface md:flex md:h-dvh md:gap-3 md:overflow-hidden md:p-2.5 print:block print:h-auto print:overflow-visible print:p-0">
-      <title>{`${waiting ? `(${waiting}) ` : ""}${here ? here.items.find((i) => isOn(path, i))!.label : workspace.name} · Deep Algorithms`}</title>
+      <title>{`${waiting ? `(${waiting}) ` : ""}${here ? itemOf(path)!.label : workspace.name} · Deep Algorithms`}</title>
       <a href="#main" className="sr-only z-[80] rounded-md bg-brand px-3 py-2 text-on-brand focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       <div className={cn("hidden shrink-0 md:flex print:hidden", small && "relative z-40 w-[76px]")}>
       <aside ref={menu} aria-label="Main menu" data-rail={rail || undefined} className={cn("relative flex shrink-0 flex-col rounded-2xl border bg-side transition-[width] duration-200", rail ? "w-[76px]" : "w-[268px]", over && "shadow-pop")}>
@@ -164,12 +146,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className="min-w-0 md:flex md:flex-1 md:flex-col">
         <header className="shrink-0 max-md:sticky max-md:top-0 max-md:z-20 max-md:border-b max-md:bg-surface max-md:px-3 md:pl-4 md:pr-1 print:hidden">
           <div className="flex h-14 items-center gap-1.5">
-            <span className="flex items-center gap-2.5 md:hidden"><Mark className="size-7" /><span className="max-w-[34vw] truncate text-md font-medium">{here && here.items.length > 1 ? here.label : workspace.name}</span></span>
+            <span className="flex items-center gap-2.5 md:hidden"><Mark className="size-7" /><span className="max-w-[34vw] truncate text-md font-medium">{workspace.name}</span></span>
             <Today className="shrink-0 max-md:hidden" />
-            {rail && <Inside badges={b} className="ml-3 max-lg:hidden" />}
             <span className="flex-1" />
-            <Example tight={rail} />
-            <button type="button" onClick={() => setFind(true)} className={cn("mr-1.5 flex h-10 w-60 items-center gap-2.5 rounded-md border bg-surface px-3 text-ink-3 transition-colors hover:border-line-strong max-lg:w-44 max-md:hidden", rail && "max-2xl:w-40")}><MagnifyingGlassIcon className="size-[18px]" />Search<kbd aria-hidden className="ml-auto rounded-sm bg-sunken px-1.5 font-sans text-xs max-lg:hidden">⌘K</kbd></button>
+            <Example />
+            <button type="button" onClick={() => setFind(true)} className={cn("mr-1.5 flex h-10 w-60 items-center gap-2.5 rounded-md border bg-surface px-3 text-ink-3 transition-colors hover:border-line-strong max-lg:w-44 max-md:hidden")}><MagnifyingGlassIcon className="size-[18px]" />Search<kbd aria-hidden className="ml-auto rounded-sm bg-sunken px-1.5 font-sans text-xs max-lg:hidden">⌘K</kbd></button>
             <IconButton label="Search" className="md:hidden" onClick={() => setFind(true)}><MagnifyingGlassIcon className="!size-5" /></IconButton>
             <ScopePicker className="md:mr-1" />
             <Bells home={home.data} />
@@ -182,7 +163,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 { label: "How this works", icon: <BookOpenTextIcon />, href: "/help" }, { label: "Sign out", icon: <SignOutIcon />, onSelect: out },
               ]} />
           </div>
-          <Inside badges={b} className={cn("-mx-3 px-3 pb-2 lg:hidden", !rail && !over && "md:hidden")} />
         </header>
         <main id="main" ref={main} tabIndex={-1} onScroll={(e) => { seen.current[path] = e.currentTarget.scrollTop; }} className="outline-none md:min-h-0 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:bg-surface print:overflow-visible print:border-0"><Filled>{children}</Filled></main>
       </div>
@@ -211,12 +191,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
 /** A page about data has nothing to say before a platform is connected, so it says what it will hold instead of showing zeros. */
 function Filled({ children }: { children: React.ReactNode }) {
   const path = usePathname(), list = useConnections().data, item = placeOf(path)?.items.find((i) => i.href === path);
-  return list && !list.length && item?.empty ? <Page wide title={item.label === "Non-human" ? "Identities" : item.label}><NothingYet about={item.empty} /></Page> : children;
+  return list && !list.length && item?.empty ? <Page wide title={item.label}><NothingYet about={item.empty} /></Page> : children;
 }
 /** Says so plainly when what is on the screen was made up to show the product, and leads back to the real workspace. */
-function Example({ tight }: { tight: boolean }) {
+function Example() {
   const list = useConnections().data, x = useExample(), look = "mr-1.5 inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-md px-3 font-medium";
   if (x.inside) return <button type="button" disabled={x.going} onClick={x.leave} title={x.home ? `Back to ${x.home}` : "Back to your own workspace"} className={cn(look, "bg-active text-ink transition-colors hover:bg-line-strong")}><SignOutIcon aria-hidden className="size-[18px] text-ink-2" /><span className="max-sm:sr-only">Leave the example</span></button>;
   if (!list?.length || !list.every((c) => c.is_example)) return null;
-  return <Tip text="Made-up identities to try things with. Nothing here belongs to a real company."><Link href="/integrations" className={cn("mr-1.5 inline-flex h-7 items-center whitespace-nowrap rounded-sm bg-active px-2.5 text-sm font-medium text-ink-2 hover:text-ink max-xl:hidden", tight && "max-2xl:hidden")}>Example data</Link></Tip>;
+  return <Tip text="Made-up identities to try things with. Nothing here belongs to a real company."><Link href="/integrations" className="mr-1.5 inline-flex h-7 items-center whitespace-nowrap rounded-sm bg-active px-2.5 text-sm font-medium text-ink-2 hover:text-ink max-lg:hidden">Example data</Link></Tip>;
 }

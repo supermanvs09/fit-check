@@ -163,16 +163,17 @@ func (a *API) plans(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	pg, q, status, mine := p.Page(), p.Text("search"), p.CSVOf("status", "draft", "in_review", "approved", "rejected", "applied", "verified", "not_fixed", "cancelled"), p.Bool("mine")
+	risks, late := p.CSVOf("risk_level", "low", "medium", "high"), p.Bool("late")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
 	base := "r.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "r.platform", "r.connection_id")
-	counts, err := a.sum(c, "SELECT coalesce(json_object_agg(status, n), '{}') AS by_status FROM (SELECT status, count(*) AS n FROM {remediation_plans} r WHERE "+base+" GROUP BY 1) x", args)
+	counts, err := a.sum(c, "SELECT coalesce(json_object_agg(status, n), '{}') AS by_status, coalesce(sum(late), 0)::bigint AS late, coalesce(sum(risky), 0)::bigint AS risky FROM (SELECT status, count(*) AS n, count(*) FILTER (WHERE "+planLate+") AS late, count(*) FILTER (WHERE r.status = 'in_review' AND r.risk_level = 'high') AS risky FROM {remediation_plans} r WHERE "+base+" GROUP BY 1) x", args)
 	if err != nil {
 		return nil, err
 	}
-	w := base + search(args, q, "r.title", "r.subject_name", "r.number::text") + anyOf(args, "r.status", status)
+	w := base + search(args, q, "r.title", "r.subject_name", "r.number::text") + anyOf(args, "r.status", status) + anyOf(args, "r.risk_level", risks) + isBool(args, "coalesce("+planLate+", false)", late)
 	if mine != nil && *mine {
 		me := args.Add(c.User.Email)
 		w += " AND (r.assigned_to = " + me + " OR r.created_by = " + me + ")"
@@ -184,6 +185,9 @@ func (a *API) plans(c *web.Ctx) (any, error) {
 	}
 	return out, err
 }
+
+// planLate is a fix whose day has passed while it still waits for somebody.
+const planLate = "r.due_at < now() AND r.status IN ('in_review', 'approved', 'not_fixed')"
 
 func (a *API) plan(c *web.Ctx) (any, error) {
 	if err := noParams(c); err != nil {

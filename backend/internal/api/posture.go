@@ -161,7 +161,7 @@ func (a *API) subjects(c *web.Ctx) (any, error) {
 	}
 	pg, q := p.Page(), p.Text("search")
 	bands, types, teams, rule := p.CSVOf("band", "healthy", "fair", "poor", "critical"), p.CSV("subject_type"), p.CSV("owner_team"), p.Text("rule_id")
-	native, pillar := p.CSV("type"), p.Text("pillar")
+	native, pillars := p.CSV("type"), p.CSV("pillar")
 	privileged, owned, dropped := p.Bool("is_privileged"), p.Bool("has_owner"), p.Bool("dropped")
 	by, dir := p.Enum("sort_by", "score", "display_name", "checks_failed", "change", "last_active_at"), p.Enum("sort_order", "asc", "desc")
 	window := p.Enum("window", "30d", "24h", "3d", "7d", "60d", "90d")
@@ -174,8 +174,8 @@ func (a *API) subjects(c *web.Ctx) (any, error) {
 	if rule != "" {
 		w += " AND EXISTS (SELECT 1 FROM {ispm_subject_checks} k WHERE k.tenant_id = p.tenant_id AND k.subject_type = p.subject_type AND k.subject_id = p.subject_id AND k.status = 'fail' AND k.rule_id = " + args.Add(rule) + ")"
 	}
-	if pillar != "" {
-		w += " AND (p.pillar_scores->" + args.Add(pillar) + "->>'failed')::int > 0"
+	if len(pillars) > 0 {
+		w += " AND EXISTS (SELECT 1 FROM unnest(" + args.Add(pillars) + "::text[]) x WHERE (p.pillar_scores->x->>'failed')::int > 0)"
 	}
 	col := windows[window].column
 	sort := map[string]string{"score": "p.score " + dir, "display_name": "lower(p.display_name) " + dir, "checks_failed": "p.checks_failed " + dir, "change": "p." + col + " " + dir + " NULLS LAST", "last_active_at": "p.last_active_at " + dir + " NULLS LAST"}[by]
@@ -193,7 +193,7 @@ func (a *API) checks(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	pg, q := p.Page(), p.Text("search")
-	pillar, category, severity, state, framework := p.CSV("pillar"), p.CSV("category"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.Enum("state", "", "failing", "passing", "off", "no_data"), p.Text("framework")
+	pillar, category, severity, state, framework := p.CSV("pillar"), p.CSV("category"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.Enum("state", "", "failing", "passing", "off", "no_data"), p.CSV("framework")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
@@ -211,8 +211,8 @@ func (a *API) checks(c *web.Ctx) (any, error) {
 	case "off":
 		w += " AND NOT x.enabled"
 	}
-	if framework != "" {
-		w += " AND EXISTS (SELECT 1 FROM unnest(x.compliance_tags) g WHERE g LIKE " + args.Add(escape(framework)+"%") + ")"
+	if len(framework) > 0 {
+		w += " AND EXISTS (SELECT 1 FROM unnest(x.compliance_tags) g, unnest(" + args.Add(framework) + "::text[]) y WHERE starts_with(g, y))"
 	}
 	// only checks of platforms that are connected
 	from := `(SELECT w.rule_id, w.rule_name, w.check_title, w.severity, w.enabled, w.category_code, cat.category_name, cat.pillar_code AS pillar, w.platforms[1] AS platform, w.fix_label AS fix, w.compliance_tags,
@@ -282,9 +282,9 @@ func (a *API) changeCheck(c *web.Ctx) (any, error) {
 
 // ── findings ────────────────────────────────────────────────────────────
 
-const findingCols = `f.finding_id AS id, f.rule_id, f.rule_name, f.rule_category AS category, f.severity, f.platform, f.connection_id, n.display_name AS connection_name, f.subject_id, f.subject_type, f.subject_name, f.principal_type AS type, f.affected_count, f.evidence->>'detail' AS detail, f.remediation AS fix,
+const findingCols = `f.finding_id AS id, f.rule_id, f.rule_name, f.rule_category AS category, f.severity, f.platform, f.connection_id, n.display_name AS connection_name, f.subject_id, f.subject_type, f.subject_name, f.principal_type AS type, f.affected_count, f.evidence->>'detail' AS detail, coalesce((SELECT w.fix_label FROM {ispm_rule_weights} w WHERE w.rule_id = f.rule_id), split_part(f.remediation, chr(10), 1)) AS fix,
 	f.status, f.first_seen, f.last_seen, f.resolved_at, f.assigned_to, f.accepted_reason, f.suppressed_until, f.risk_score, sp.owner_team, sp.score, sp.band,
-	(SELECT json_build_object('id', p.plan_id, 'number', p.number, 'status', p.status) FROM {remediation_plans} p WHERE p.finding_ids @> ARRAY[f.finding_id::text] AND p.status NOT IN ('cancelled','rejected','verified') ORDER BY p.created_at DESC LIMIT 1) AS plan`
+	(SELECT json_build_object('id', p.plan_id, 'number', p.number, 'status', p.status) FROM {remediation_plans} p WHERE p.finding_ids @> ARRAY[f.finding_id::text] AND (p.status NOT IN ('cancelled','rejected','verified') OR p.status = 'verified' AND f.status = 'resolved') ORDER BY p.created_at DESC LIMIT 1) AS plan`
 
 func (a *API) findings(c *web.Ctx) (any, error) {
 	p := c.Params()
@@ -296,7 +296,7 @@ func (a *API) findings(c *web.Ctx) (any, error) {
 	status, severity, category, rule := p.CSVOf("status", "open", "accepted", "suppressed", "resolved"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.CSV("category"), p.CSV("rule_id")
 	subject, assigned, teams, types := p.Text("subject_id"), p.Text("assigned_to"), p.CSV("owner_team"), p.CSV("subject_type")
 	planned, pillar := p.Bool("has_plan"), p.CSV("pillar")
-	by, dir := p.Enum("sort_by", "risk", "first_seen", "subject"), p.Enum("sort_order", "desc", "asc")
+	by, dir := p.Enum("sort_by", "risk", "first_seen", "subject", "resolved_at"), p.Enum("sort_order", "desc", "asc")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
@@ -319,7 +319,7 @@ func (a *API) findings(c *web.Ctx) (any, error) {
 		w += " AND " + "f.finding_id " + map[bool]string{true: "", false: "NOT "}[*planned] + "IN (SELECT unnest(r.finding_ids) FROM {remediation_plans} r WHERE r.tenant_id = $1 AND r.status NOT IN ('cancelled','rejected','verified'))"
 	}
 	out, err := list(c, pg, "f.finding_id", findingCols, "{ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id WHERE "+w,
-		map[string]string{"risk": "f.risk_score", "first_seen": "f.first_seen", "subject": "lower(f.subject_name)"}[by]+" "+dir+", f.finding_id", args)
+		map[string]string{"risk": "f.risk_score", "first_seen": "f.first_seen", "subject": "lower(f.subject_name)", "resolved_at": "f.resolved_at"}[by]+" "+dir+", f.finding_id", args)
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +334,8 @@ func (a *API) finding(c *web.Ctx) (any, error) {
 	if err := noParams(c); err != nil {
 		return nil, err
 	}
-	raw, err := c.One(`SELECT `+findingCols+`, f.native_id, f.title, f.description, f.evidence, f.risk_explanation AS risk, f.compliance_tags, f.affected_subjects, f.notes, f.scan_count, w.check_title AS "check",
+	raw, err := c.One(`SELECT `+findingCols+`, f.native_id, f.title, f.description, f.evidence, f.risk_explanation AS risk, f.remediation, f.scope_id, f.compliance_tags, f.affected_subjects, f.notes, f.scan_count, w.check_title AS "check",
+			(SELECT json_build_object('met', count(*) FILTER (WHERE k.status = 'pass'), 'of', count(*) FILTER (WHERE k.status <> 'no_data')) FROM {ispm_subject_checks} k WHERE k.tenant_id = f.tenant_id AND k.subject_type = f.subject_type AND k.subject_id = f.subject_id) AS controls,
 			(SELECT coalesce(json_agg(h ORDER BY h.id DESC), '[]') FROM (SELECT id, old_status, new_status, changed_by, reason, created_at FROM {ispm_finding_history} WHERE finding_id = f.finding_id) h) AS history
 		FROM {ispm_nhi_findings} f LEFT JOIN {ispm_rule_weights} w ON w.rule_id = f.rule_id LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id
 		WHERE f.tenant_id = $1 AND f.finding_id = $2`, c.Tenant.ID, c.R.PathValue("id"))
@@ -595,14 +596,14 @@ func (a *API) scanNow(c *web.Ctx) (any, error) {
 
 func (a *API) trusted(c *web.Ctx) (any, error) {
 	p := c.Params()
-	pg, q := p.Page(), p.Text("search")
+	pg, q, platforms, kinds := p.Page(), p.Text("search"), p.CSV("platform"), p.CSVOf("scope_type", "own", "vendor", "partner", "external")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
 	t := args.Add(c.Tenant.ID)
 	out, err := list(c, pg, "", "r.platform, r.scope_id, r.scope_type, r.scope_name, r.notes, r.enabled, r.updated_at, (SELECT count(*) FROM {ispm_subject_links} l WHERE l.tenant_id = "+t+" AND l.relation = 'can_assume' AND l.platform = r.platform AND l.from_id = r.scope_id) AS used_by",
-		"{ispm_scope_registry} r WHERE "+t+"::text IS NOT NULL"+search(args, q, "r.scope_name", "r.scope_id", "r.notes"), "r.platform, lower(r.scope_name), r.scope_id", args)
+		"{ispm_scope_registry} r WHERE "+t+"::text IS NOT NULL"+search(args, q, "r.scope_name", "r.scope_id", "r.notes")+anyOf(args, "r.platform", platforms)+anyOf(args, "r.scope_type", kinds), "r.platform, lower(r.scope_name), r.scope_id", args)
 	if err != nil {
 		return nil, err
 	}

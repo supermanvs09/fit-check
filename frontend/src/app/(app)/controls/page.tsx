@@ -7,18 +7,17 @@ import type { RuleRow } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { Severity, SEVS } from "@/components/labels";
 import { FilterBar, ListTable, useList } from "@/components/lists";
-import { Badge, Page, Tabs } from "@/components/ui";
+import { Badge, Page } from "@/components/ui";
 import { human } from "@/lib/format";
 
 type Counts = { all: number; failing: number; passing: number; no_data: number; off: number };
 const FRAMES = ["CIS AWS", "CIS Controls", "CIS Kubernetes", "ISO 27001", "NIST 800-53", "OWASP", "PCI DSS 4", "SOC 2"];
 export default function Controls() {
-  const n = useNames(), list = useList<RuleRow, Counts>("/posture/checks", { fields: [
-    { key: "state", label: "State", options: [["failing", "Not met"], ["passing", "Met"], ["no_data", "Not known yet"], ["off", "Switched off"]] }, { key: "severity", label: "Severity", options: SEVS.map((s) => [s, human(s)]) }, { key: "pillar", label: "Area", options: (n.meta?.pillars ?? []).map((p) => [p.code, p.name]) },
-    { key: "category", label: "Topic", options: (n.meta?.categories ?? []).map((c) => [c.code, c.name]) }, { key: "framework", label: "Standard", options: FRAMES.map((f) => [f, f]) }] }), c = list.counts;
+  const n = useNames(), list = useList<RuleRow, Counts>("/posture/checks", { tally: (c) => ({ state: { "": c.all, failing: c.failing, passing: c.passing, no_data: c.no_data, off: c.off } }), fields: [
+    { key: "state", label: "State", first: "All", options: [["failing", "Not met"], ["passing", "Met"], ["no_data", "Not known yet"], ["off", "Switched off"]] }, { many: true, key: "severity", label: "Severity", options: SEVS.map((s) => [s, human(s)]) }, { many: true, key: "pillar", label: "Area", options: (n.meta?.pillars ?? []).map((p) => [p.code, p.name]) },
+    { many: true, key: "category", label: "Topic", options: (n.meta?.categories ?? []).map((c) => [c.code, c.name]) }, { key: "framework", label: "Standard", options: FRAMES.map((f) => [f, f]) }] });
   return (
-    <Page wide back={{ href: "/posture", label: "Posture" }} title="Controls" about="What every identity, credential, role and resource is measured against. Only controls of platforms you connected are listed.">
-      <Tabs label="Which controls" value={list.params.get("state") ?? ""} onChange={(v) => list.set({ state: v })} items={[{ key: "", label: "All", count: c?.all }, { key: "failing", label: "Not met", count: c?.failing }, { key: "passing", label: "Met", count: c?.passing }, { key: "no_data", label: "Not known yet", count: c?.no_data }, { key: "off", label: "Switched off", count: c?.off }]} />
+    <Page wide title="Controls" about="What every identity, credential, role and resource is measured against. Only controls of platforms you connected are listed.">
       <FilterBar list={list} placeholder="Name or number" />
       <ListTable<RuleRow> list={list} id={(r) => r.rule_id} label="Controls" head={["Control", "Severity", { label: "Topic", cut: 2 }, "Result", { label: "Not met since", cut: 1 }]} empty={{ title: "No controls yet", text: "They appear once a platform is connected.", icon: ListChecks }}
         row={(r) => (

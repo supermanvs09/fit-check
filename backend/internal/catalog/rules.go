@@ -42,6 +42,7 @@ var Categories = []Category{
 	{"federation", "Federation", "trust", "Sign-in passed on from another system."},
 	{"public_access", "Public access", "exposure", "Things anyone on the internet can reach."},
 	{"shared_identity", "Shared identities", "exposure", "One identity behind several applications."},
+	{"sign_in", "Sign-in of people", "credentials", "How people prove who they are."},
 	{"ownership", "Ownership", "lifecycle", "Nobody is responsible."},
 	{"inactivity", "Inactivity", "lifecycle", "Not used any more, and still there."},
 	{"defaults", "Weak defaults", "configuration", "Settings that shipped open."},
@@ -101,6 +102,7 @@ type Rule struct {
 	Types              []string
 	Tags               []string
 	Steps              []Step
+	Plain              []Step // the same in words, without the commands of one platform
 }
 
 type base struct {
@@ -217,6 +219,11 @@ var bases = []base{
 		tags: []string{nist + " AC-6(7)", cis + " 6.8", pci + " 7.2.4"}, on: every(holders, "jenkins", "rabbitmq", "ping"),
 		steps: []Step{{Title: "Check the list of unused rights with the owner"}, {Title: "Remove them, and keep the old policy for a week in case something breaks"}},
 		cmd:   map[string][]Step{"aws": one("Detach the unused policy", "aws iam detach-role-policy --role-name {name} --policy-arn POLICY_ARN")}},
+
+	{num: 105, kind: "pass_role", name: "Can hand stronger roles to compute", check: "Passes only the roles it has to", severity: "critical", category: "admin_rights",
+		about: "It may give any role to a function, a task or an instance, and so run code with rights it does not have itself.", risk: "A direct path from limited access to full control of the account.", fix: "Name the roles it may pass", lvl: "medium",
+		tags: []string{nist + " AC-6(1)", cis + " 5.4", soc + " CC6.3", iso + " A.8.2"}, on: map[string][]string{"aws": {"role", "service_account"}},
+		steps: []Step{{Title: "List the roles it has passed in the last 90 days", Command: "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=RunTask --max-results 50"}, {Title: "Allow iam:PassRole only for those, by their ARN", Detail: "Add the condition iam:PassedToService, so that each role goes only to the service it is for.", Command: "aws iam put-role-policy --role-name {name} --policy-name pass-named-roles --policy-document file://pass-named-roles.json"}, {Title: "Take iam:PassRole on every role out of the old policy", Command: "aws iam list-attached-role-policies --role-name {name}\naws iam list-role-policies --role-name {name}"}, {Title: "Deploy once and watch for denied calls"}}},
 
 	{num: 200, kind: "rotation", name: "Not rotated for more than 90 days", check: "Rotated in the last 90 days", severity: "medium", category: "rotation",
 		about: "The credential has had the same value for more than 90 days.", risk: "The older a secret is, the more copies of it exist.", fix: "Rotate it, and set up automatic rotation", lvl: "medium",
@@ -371,6 +378,19 @@ var bases = []base{
 		tags: []string{nist + " AC-2", iso + " A.5.11"}, on: every(actors),
 		steps: []Step{{Title: "Ask the team of the former owner"}, {Title: "Set the new owner"}}},
 
+	{num: 700, kind: "person_no_mfa", name: "Signs in with a password only", check: "Has a second step", severity: "high", category: "sign_in",
+		about: "The person signs in with a password and nothing else.", risk: "A stolen password is all it takes.", fix: "Set up a second step", lvl: "low",
+		tags: []string{nist + " IA-2(1)", cis + " 6.3", iso + " A.8.5", pci + " 8.4.2", soc + " CC6.1"}, on: map[string][]string{"entra": {"person"}, "okta": {"person"}},
+		steps: []Step{{Title: "Ask the person to set up a second step", Detail: "A passkey or an authenticator app. A code by text message is the weakest choice"}, {Title: "Make it required", Detail: "In Entra with a Conditional Access policy, in Okta with a sign-on policy"}, {Title: "Look at the last sign-ins for places that do not fit"}}},
+	{num: 701, kind: "person_inactive", name: "Has not signed in for 90 days", check: "Signs in regularly", severity: "medium", category: "inactivity",
+		about: "The account of this person still works, but nobody has used it for 90 days or more.", risk: "Nobody would notice if somebody else used it.", fix: "Switch the account off", lvl: "low",
+		tags: []string{nist + " AC-2(3)", cis + " 5.3", iso + " A.5.18", pci + " 8.2.6"}, on: map[string][]string{"entra": {"person"}, "okta": {"person"}},
+		steps: []Step{{Title: "Ask their manager whether they still work here"}, {Title: "Switch the account off"}, {Title: "Name a new owner for the machine identities they own"}}},
+	{num: 702, kind: "person_admin", name: "Administrator all the time", check: "Administrator only when needed", severity: "medium", category: "admin_rights",
+		about: "The person holds administrator rights day and night, not only when a task needs them.", risk: "One stolen session is enough to control the directory.", fix: "Give the rights only when they are needed", lvl: "medium",
+		tags: []string{nist + " AC-6(2)", cis + " 5.4", iso + " A.8.2", soc + " CC6.3"}, on: map[string][]string{"entra": {"person"}, "okta": {"person"}},
+		steps: []Step{{Title: "Keep two emergency administrators, and count who else needs the role"}, {Title: "Change the assignment from permanent to on request", Detail: "In Entra with Privileged Identity Management, in Okta with Access Requests"}, {Title: "Remove the permanent assignment"}}},
+
 	{num: 600, kind: "default_account", name: "Default account with extra rights", check: "Default account has no rights", severity: "high", category: "defaults",
 		about: "Every pod that names no account gets this one, together with its rights.", risk: "A new or attacked pod has these rights without anyone deciding so.", fix: "Move the rights to an account of their own", lvl: "medium",
 		tags: []string{"CIS Kubernetes 5.1.5", nist + " AC-6"}, on: map[string][]string{"kubernetes": {"service_account"}},
@@ -422,8 +442,12 @@ var Rules = func() []Rule {
 			if steps == nil {
 				steps = b.steps
 			}
+			plain := b.steps
+			if plain == nil {
+				plain = steps
+			}
 			out = append(out, Rule{ID: fmt.Sprintf("%s-%d", prefix[p.Key], b.num), Platform: p.Key, Kind: b.kind, Name: b.name, Check: b.check, Severity: b.severity, Category: b.category,
-				About: b.about, Risk: b.risk, Fix: b.fix, RiskLevel: b.lvl, Types: types, Tags: b.tags, Steps: steps})
+				About: b.about, Risk: b.risk, Fix: b.fix, RiskLevel: b.lvl, Types: types, Tags: b.tags, Steps: steps, Plain: plain})
 		}
 	}
 	return out

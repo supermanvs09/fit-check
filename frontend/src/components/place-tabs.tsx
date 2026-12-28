@@ -1,0 +1,37 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { cn } from "@/lib/cn";
+import { useCan, useGet } from "@/lib/hooks";
+import type { Home } from "@/lib/types";
+import { itemOf, placeOf } from "./places";
+
+/** The place a page is a tab of, when the page is that tab itself and not something opened from it. */
+export function useTab() {
+  const path = usePathname(), place = placeOf(path), item = itemOf(path);
+  return place && item && item.href === path && place.items.length > 1 ? { place, item } : null;
+}
+/** The tabs of a place. Each one is a page with its own address, so it can be opened, shared and gone back to. */
+export function PlaceTabs() {
+  const at = useTab(), can = useCan(), row = useRef<HTMLUListElement>(null), waiting = useGet<Home>(at?.place.badge ? "/home" : null).data?.waiting, key = at?.item.href;
+  useEffect(() => { const el = row.current, on = el?.querySelector<HTMLElement>('[aria-current="page"]'); if (el && on) el.scrollLeft = on.offsetLeft - el.offsetLeft - 24; }, [key]);
+  if (!at) return null;
+  return (
+    <nav aria-label={at.place.label} className="mb-5 max-md:-mx-4">
+      <ul ref={row} className="flex gap-6 overflow-x-auto shadow-[inset_0_-1px_0_var(--line)] [scrollbar-width:none] max-md:px-4">
+        {at.place.items.filter((i) => !i.need || can(i.need)).map((i) => {
+          const on = i === at.item, n = i.badge && waiting ? waiting[i.badge] : 0;
+          return (
+            <li key={i.href} className="shrink-0">
+              <Link href={i.href} aria-current={on ? "page" : undefined} className={cn("group flex items-center gap-2 whitespace-nowrap border-b-2 px-0.5 pb-3 pt-1 font-medium transition-colors max-md:pt-2", on ? "border-brand text-brand-ink" : "border-transparent text-ink-2 hover:border-line-strong hover:text-ink")}>
+                <i.icon aria-hidden weight={on ? "fill" : "regular"} className="size-[18px]" />{i.label}
+                {n > 0 && <span className={cn("num rounded-full px-1.5 text-xs font-semibold leading-5", on ? "bg-brand text-on-brand" : "bg-sunken text-ink-2")}>{n > 99 ? "99+" : n}</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

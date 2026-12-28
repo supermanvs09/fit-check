@@ -46,7 +46,7 @@ var none = verdict{}
 
 // escalation lists the actions that let an identity widen its own rights.
 var escalation = map[string][]string{
-	"aws":        {"iam:CreatePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:AttachRolePolicy", "iam:AttachUserPolicy", "iam:PutRolePolicy", "iam:PutUserPolicy", "iam:AddUserToGroup", "iam:UpdateAssumeRolePolicy", "iam:CreateAccessKey", "iam:CreateLoginProfile", "iam:PassRole"},
+	"aws":        {"iam:CreatePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:AttachRolePolicy", "iam:AttachUserPolicy", "iam:PutRolePolicy", "iam:PutUserPolicy", "iam:AddUserToGroup", "iam:UpdateAssumeRolePolicy", "iam:CreateAccessKey", "iam:CreateLoginProfile"},
 	"entra":      {"RoleManagement.ReadWrite.Directory", "AppRoleAssignment.ReadWrite.All", "Application.ReadWrite.All", "Microsoft.Authorization/roleAssignments/write"},
 	"okta":       {"okta.roles.manage", "okta.apps.manage", "okta.apiTokens.manage"},
 	"ping":       {"permissions:assign:roles", "p1:update:roleAssignment"},
@@ -133,15 +133,53 @@ func (w *world) checkPrincipal(kind string, p *principal) verdict {
 			if g == nil {
 				continue
 			}
-			if a == "iam:PassRole" && !g.everywhere() { // passing one named role is normal
-				continue
-			}
 			what, where = append(what, a), append(where, g.Ref)
 		}
 		if len(what) > 0 {
 			return bad(map[string]any{"actions": what, "written_in": unique(where)}, "%s, in %s", some(what, 3), some(unique(where), 2))
 		}
 		return ok("It cannot change roles, policies or bindings")
+	case "pass_role":
+		return w.checkPassRole(p)
+	case "person_no_mfa":
+		v, okv := p.Facts["mfa"].(bool)
+		if !p.Enabled {
+			return none
+		}
+		if !okv {
+			return unknown("The directory does not say whether a second step is set up")
+		}
+		if v {
+			return ok("A second step is set up")
+		}
+		if len(p.admin) > 0 || p.Privileged {
+			return bad(nil, "No second step, and administrator rights").as("critical")
+		}
+		return bad(nil, "No second step is set up")
+	case "person_inactive":
+		since := p.FirstSeen
+		if p.Created != nil {
+			since = *p.Created
+		}
+		switch {
+		case !p.Enabled:
+			return none
+		case p.Active != nil && days(*p.Active, w.now) >= 90:
+			return bad(map[string]any{"last_active_at": p.Active}, "Last signed in %s ago", ago(days(*p.Active, w.now)))
+		case p.Active != nil:
+			return ok("Signed in %s ago", ago(days(*p.Active, w.now)))
+		case days(since, w.now) >= 90:
+			return bad(map[string]any{"created_at": since}, "Never signed in since the account was made %s ago", ago(days(since, w.now)))
+		}
+		return ok("The account is new")
+	case "person_admin":
+		if !p.Enabled {
+			return none
+		}
+		if len(p.admin) > 0 {
+			return bad(map[string]any{"comes_from": unique(p.admin)}, "Administrator all the time through %s", some(unique(p.admin), 2))
+		}
+		return ok("Not an administrator, or only when it is asked for")
 	case "all_secrets":
 		if len(p.admin) > 0 {
 			return none
@@ -335,6 +373,84 @@ func (w *world) checkPrincipal(kind string, p *principal) verdict {
 		return ok("The user guest cannot sign in")
 	}
 	return none
+}
+
+// createCompute are the actions that start something which can carry a role.
+var createCompute = []string{"lambda:CreateFunction", "lambda:UpdateFunctionConfiguration", "ec2:RunInstances", "autoscaling:CreateAutoScalingGroup", "ecs:RunTask", "ecs:CreateService", "codebuild:CreateProject", "cloudformation:CreateStack"}
+
+// computeServices may be named in the trust policy of a role.
+var computeServices = []string{"lambda.amazonaws.com", "ec2.amazonaws.com", "ecs-tasks.amazonaws.com", "codebuild.amazonaws.com", "cloudformation.amazonaws.com"}
+
+// checkPassRole looks for the way from one role to a stronger one: hand it to
+// a task or a function, and run code there.
+func (w *world) checkPassRole(p *principal) verdict {
+	if len(p.admin) > 0 {
+		return none
+	}
+	g := p.grantFor("iam:PassRole", true)
+	if g == nil {
+		if p.grantFor("iam:PassRole", false) != nil {
+			return ok("It passes only the roles that are named")
+		}
+		return ok("It cannot pass roles")
+	}
+	ev := map[string]any{"written_in": []string{g.Ref}}
+	var create, from, strong []string
+	for _, a := range createCompute {
+		if g := p.grantFor(a, false); g != nil {
+			create, from = append(create, a), append(from, g.Ref)
+		}
+	}
+	mine, others := rank(p), 0
+	for _, o := range w.principals {
+		if o.Conn != p.Conn || o.Type != "aws_iam_role" || o.ID == p.ID {
+			continue
+		}
+		services, known := o.Facts["trusted_services"].([]any)
+		if known && !slices.ContainsFunc(services, func(s any) bool { n, _ := s.(string); return slices.Contains(computeServices, n) }) {
+			others++ // no task or function can take it
+			continue
+		}
+		if !known && !slices.ContainsFunc(o.usedBy, func(b *binding) bool { return b.app != nil && b.app.Platform == "aws" }) {
+			continue // nobody said whether compute may take it, so nothing is claimed
+		}
+		if r := rank(o); r > mine {
+			strong = append(strong, fmt.Sprintf("%d%s", 9-r, o.Name))
+		}
+	}
+	sort.Strings(strong) // the strongest first
+	for i := range strong {
+		strong[i] = strong[i][1:]
+	}
+	if others > 0 {
+		ev["not_usable"] = others
+	}
+	if len(strong) > 0 {
+		ev["stronger"] = strong
+	}
+	if len(create) == 0 {
+		return bad(ev, "iam:PassRole on every role, in %s", g.Ref).as("high")
+	}
+	ev["create"], ev["create_in"] = create, unique(from)
+	return bad(ev, "iam:PassRole on every role, and it can create compute")
+}
+
+// rank says roughly how much somebody may do.
+func rank(p *principal) int {
+	if len(p.admin) > 0 || p.Privileged {
+		return 3
+	}
+	for _, a := range escalation[p.Platform] {
+		if p.grantFor(a, false) != nil {
+			return 2
+		}
+	}
+	for _, g := range p.grants {
+		if g.Effect == "allow" && g.everywhere() && slices.ContainsFunc(g.Actions, func(a string) bool { return strings.HasSuffix(a, ":*") }) {
+			return 1
+		}
+	}
+	return 0
 }
 
 func name(b *binding) string {
@@ -606,6 +722,12 @@ func (w *world) evaluate(enabled map[string]bool) []*subject {
 	for _, p := range w.principals {
 		if t := p.subjectType(); t != "" && p.Class != "human" {
 			all = append(all, &subject{table: "principal", conn: p.Conn, platform: p.Platform, typ: t, id: p.ID, native: p.Native, name: p.Name, nativeType: p.Type, nhi: true, p: p})
+		}
+	}
+	// People are looked at too, but get no score: the score is about machines.
+	for _, p := range w.principals {
+		if p.Class == "human" && p.subjectType() == "person" {
+			all = append(all, &subject{table: "principal", conn: p.Conn, platform: p.Platform, typ: "person", id: p.ID, native: p.Native, name: p.Name, nativeType: p.Type, p: p})
 		}
 	}
 	for _, c := range w.credentials {

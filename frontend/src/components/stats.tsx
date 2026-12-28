@@ -52,7 +52,7 @@ export function StatRow({ items, label, className }: { items: Stat[]; label: str
           <Name s={s} />
           {/* The line beside the number is left out where it has no room: it wraps, and what wraps is out of sight. */}
           <div className="mt-1.5 flex h-[3.25rem] flex-wrap items-end justify-between gap-3 overflow-hidden">
-            <div className="max-w-full"><div className="flex items-center gap-2"><span className="figure text-2xl">{show(s.value)}</span><span className="relative">{s.change}</span></div>{s.note && <div className="truncate text-sm text-ink-3">{s.note}</div>}</div>
+            <div className="max-w-full"><div className="flex items-center gap-2"><span className="figure text-2xl">{show(s.value)}</span><span className="relative">{s.change}</span></div><div className="truncate text-sm text-ink-3">{s.note || "\u00a0"}</div></div>
             {s.spark && <div className="mb-1">{s.spark}</div>}
           </div>
         </li>

@@ -6,6 +6,7 @@ import { Checkbox as RCheckbox, Dialog as RDialog, DropdownMenu, Popover as RPop
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { int, short } from "@/lib/format";
+import { PlaceTabs, useTab } from "./place-tabs";
 
 /* ---- actions ------------------------------------------------------------------------------- */
 type Look = "primary" | "plain" | "quiet" | "danger" | "wait" | "bare";
@@ -135,21 +136,23 @@ export function Note({ tone = "neutral", icon: Icon = Info, children, action, cl
 
 /* ---- layout -------------------------------------------------------------------------------- */
 export function Page({ title, about, actions, children, wide, back, face }: { face?: React.ReactNode; title: React.ReactNode; about?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; wide?: boolean; back?: { href: string; label: string } }) {
+  const tab = useTab();
   return (
     <div className={cn("mx-auto w-full px-4 pb-24 pt-5 md:px-8 md:pb-12 md:pt-7", wide ? "max-w-[1600px]" : "max-w-[1240px]")}>
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <header className={cn("flex flex-wrap items-start justify-between gap-x-6 gap-y-3", tab ? "mb-4" : "mb-5")}>
         <div className="min-w-0 flex-1 basis-72">
           {back && <Link href={back.href} className={cn("inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink", face ? "mb-3" : "mb-1")}><ChevronLeft aria-hidden className="size-3.5" />{back.label}</Link>}
           <div className="flex items-center gap-4">
             {face}
             <div className="min-w-0">
-              <h1 className="text-2xl max-md:text-[1.4rem] max-md:leading-8">{title}</h1>
+              <h1 className="text-2xl max-md:text-[1.4rem] max-md:leading-8">{tab ? <>{tab.place.label}<span className="sr-only">, {tab.item.label}</span></> : title}</h1>
               {about && <div className="mt-0.5 max-w-[110ch] text-ink-2">{about}</div>}
             </div>
           </div>
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
+      <PlaceTabs />
       {children}
     </div>
   );

@@ -51,7 +51,7 @@ var Platforms = []Platform{
 			{Title: "Register an application", Detail: "Entra admin centre, App registrations, New registration. Name it nhi-reader."},
 			{Title: "Give it read permissions", Detail: "API permissions, Microsoft Graph, Application permissions: Application.Read.All, Directory.Read.All, RoleManagement.Read.Directory, AuditLog.Read.All. Then grant admin consent."},
 			{Title: "Add a client secret", Detail: "Certificates & secrets, New client secret. Store it in your secret store as client_id:client_secret."}},
-		Types: map[string]string{"entra_service_principal": "Service principal", "entra_managed_identity": "Managed identity", "entra_app_registration": "App registration", "entra_app_role": "App role",
+		Types: map[string]string{"entra_service_principal": "Service principal", "entra_user": "Entra user", "entra_managed_identity": "Managed identity", "entra_app_registration": "App registration", "entra_app_role": "App role",
 			"entra_directory_role": "Directory role", "azure_rbac_role": "Azure role", "graph_permission": "Graph permission", "entra_client_secret": "Client secret", "entra_certificate": "Certificate",
 			"entra_federated_credential": "Federated credential", "keyvault_secret": "Key Vault secret", "keyvault_certificate": "Key Vault certificate", "entra_federated_identity": "Federated identity",
 			"entra_managed_identity_attach": "Managed identity use", "entra_app_permission": "App permission", "azure_key_vault": "Key vault", "azure_storage_account": "Storage account", "azure_sql_database": "SQL database", "azure_subscription": "Subscription"}},
@@ -61,7 +61,7 @@ var Platforms = []Platform{
 		Setup: []Step{
 			{Title: "Create a read-only administrator", Detail: "Security, Administrators, Add administrator. Choose Read-only administrator."},
 			{Title: "Create an API token as that person", Detail: "Security, API, Tokens, Create token. Limit it to the network of the reader."}},
-		Types: map[string]string{"okta_service_app": "Service app", "okta_api_service_integration": "API service integration", "okta_service_user": "Service user", "okta_admin_role": "Admin role",
+		Types: map[string]string{"okta_service_app": "Service app", "okta_api_service_integration": "API service integration", "okta_service_user": "Service user", "okta_user": "Okta user", "okta_admin_role": "Admin role",
 			"okta_custom_role": "Custom role", "okta_oauth_scope_grant": "Scope grant", "okta_api_token": "API token", "okta_client_secret": "Client secret", "okta_private_key_jwk": "Private key",
 			"okta_app_assignment": "App assignment", "okta_scope": "Okta scope", "okta_group": "Okta group", "okta_app": "Okta app"}},
 	{Key: "ping", Name: "PingOne", Short: "Ping", Group: "directory", ScopeType: "ping_environment", ScopeLabel: "Environment ID", ScopeHint: "b4d2a7c1-55f3-4f0a-8a77-6f0d5b1f9e23",
@@ -169,6 +169,8 @@ var SubjectTypes = func() []SubjectType {
 		st("entra", "certificate", "Certificates", "credential", true, 3, "entra_certificate", "keyvault_certificate"),
 		st("entra", "token", "Federated credentials", "credential", true, 3, "entra_federated_credential"),
 
+		st("entra", "person", "People", "principal", false, 6, "entra_user"),
+		st("okta", "person", "People", "principal", false, 6, "okta_user"),
 		st("okta", "application", "Service apps", "principal", true, 2, "okta_service_app", "okta_api_service_integration"),
 		st("okta", "service_account", "Service users", "principal", true, 1, "okta_service_user"),
 		st("okta", "token", "API tokens", "credential", true, 3, "okta_api_token"),
@@ -248,5 +250,5 @@ func TypeOf(platform, native string) string {
 var TypeName = map[string][2]string{
 	"role": {"Role", "Roles"}, "service_account": {"Service account", "Service accounts"}, "service_principal": {"Service principal", "Service principals"},
 	"managed_identity": {"Managed identity", "Managed identities"}, "application": {"Application", "Applications"}, "access_key": {"Key", "Keys"}, "token": {"Token", "Tokens"},
-	"secret": {"Secret", "Secrets"}, "certificate": {"Certificate", "Certificates"}, "access_role": {"Role", "Roles"}, "resource": {"Resource", "Resources"},
+	"secret": {"Secret", "Secrets"}, "certificate": {"Certificate", "Certificates"}, "access_role": {"Role", "Roles"}, "resource": {"Resource", "Resources"}, "person": {"Person", "People"},
 }

@@ -11,7 +11,7 @@ import { PlatformTile } from "@/components/brand";
 import { Score, Status, Thing, usePerson, Who } from "@/components/labels";
 import type { SignName } from "@/components/mark";
 import { FilterBar, ListTable, useList } from "@/components/lists";
-import { Avatar, Empty, LinkButton, Load, Page, Segmented, Tabs, Tip } from "@/components/ui";
+import { Avatar, Empty, LinkButton, Load, Page, Segmented, Tip } from "@/components/ui";
 
 type Counts = { by_status: Record<string, number> };
 const LANES: [title: string, statuses: string[], sign: SignName][] = [["Drafts", ["draft", "rejected"], "pencil"], ["To approve", ["in_review"], "eyes"], ["To carry out", ["approved", "not_fixed"], "target"], ["Done", ["applied", "verified"], "done"]];
@@ -19,16 +19,15 @@ const RISK: Record<string, string> = { low: "Low risk", medium: "Some risk", hig
 const late = (p: Plan) => p.due_at && new Date(p.due_at) < new Date() && ["draft", "in_review", "approved", "not_fixed"].includes(p.status);
 
 export default function Plans() {
-  const person = usePerson(), can = useCan(), [view, setView] = useParam("view", "board"), list = useList<Plan, Counts>("/plans", { every: 60_000, fields: [{ key: "status", label: "Status", options: [] }, { key: "mine", label: "Whose", options: [["1", "Written by or assigned to me"]], send: () => ({ mine: true }) }] }), by = list.counts?.by_status ?? {}, n = (s: string[]) => s.reduce((a, k) => a + (by[k] ?? 0), 0), tab = list.params.get("status") ?? "";
+  const person = usePerson(), can = useCan(), [view, setView] = useParam("view", "board"), list = useList<Plan, Counts>("/plans", { every: 60_000, tally: (c) => ({ status: c.by_status }), fields: [{ many: true, key: "status", label: "Status", options: [["draft", "Drafts"], ["in_review", "To approve"], ["approved", "To carry out"], ["applied", "Waiting for proof"], ["verified", "Proved fixed"], ["not_fixed", "Still there"], ["rejected", "Declined"]] }, { many: true, key: "risk", param: "risk_level", label: "Risk", options: Object.entries(RISK) }, { key: "late", label: "Due", options: [["1", "Overdue"]], send: () => ({ late: true }) }, { key: "mine", label: "Whose", options: [["1", "Written by or assigned to me"]], send: () => ({ mine: true }) }] }), by = list.counts?.by_status ?? {}, n = (s: string[]) => s.reduce((a, k) => a + (by[k] ?? 0), 0), tab = list.params.get("status") ?? "";
   const board = view === "board" && !tab;
   return (
     <Page wide title="Fixes" about="One person writes a fix, a second approves it, somebody carries it out, and the next read proves it."
       actions={<><Segmented label="View" value={board ? "board" : "list"} onChange={(v) => { if (tab) list.set({ status: "", view: v === "board" ? "" : v }); else setView(v); }} items={[{ key: "board", label: <span className="flex items-center gap-1.5"><LayoutGrid className="size-4" />Board</span> }, { key: "list", label: <span className="flex items-center gap-1.5"><List className="size-4" />List</span> }]} />{can("write") && <LinkButton look="primary" href="/findings"><Wrench />Choose what to fix</LinkButton>}</>}>
-      {!board && <Tabs label="Which fixes" value={tab} onChange={(v) => list.set({ status: v, view: "list" })} items={[{ key: "", label: "All", count: Object.values(by).reduce((a, b) => a + b, 0) }, { key: "in_review", label: "To approve", count: by.in_review }, { key: "approved", label: "To carry out", count: by.approved }, { key: "applied", label: "Waiting for proof", count: by.applied }, { key: "verified", label: "Proved fixed", count: by.verified }, { key: "not_fixed", label: "Still there", count: by.not_fixed }, { key: "draft", label: "Drafts", count: by.draft }]} />}
       <FilterBar list={list} placeholder="Title or identity" />
       {board ? (
         <Load q={list.q}>{(d) => d.data.length === 0 && !list.filtered ? <Empty icon={Wrench} title="No fixes yet" action={<LinkButton href="/findings">Open the findings</LinkButton>}>Choose a finding and make a fix from it. The steps are written for you.</Empty> : (
-          <Board>{LANES.map((lane) => <Lane key={lane[0]} lane={lane} count={n(lane[1])} filtered={list.filtered} query={{ search: list.params.get("q") ?? undefined, mine: list.params.get("mine") ? true : undefined }} />)}</Board>)}</Load>
+          <Board>{LANES.map((lane) => <Lane key={lane[0]} lane={lane} count={n(lane[1])} filtered={list.filtered} query={{ search: list.params.get("q") ?? undefined, mine: list.params.get("mine") ? true : undefined, late: list.params.get("late") ? true : undefined, risk_level: list.params.get("risk") ?? undefined }} />)}</Board>)}</Load>
       ) : (
         <ListTable<Plan> list={list} id={(p) => p.id} label="Fixes" head={["Fix", "Status", "For", "Score", { label: "Steps", cut: 1 }, { label: "Carried out by", cut: 3 }, { label: "Due", cut: 2 }]} empty={{ title: "None", text: "Nothing here yet.", icon: Wrench }}
           row={(p) => (

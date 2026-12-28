@@ -48,10 +48,11 @@ func (a *API) facets(c *web.Ctx, s scope) (any, error) {
 	one := func(name, col, extra string) string {
 		return "(SELECT coalesce(json_agg(x), '[]') FROM (SELECT " + col + " AS " + name + ", sum(n)::bigint AS count FROM g WHERE " + col + " IS NOT NULL" + extra + " GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200) x)"
 	}
-	return c.One(`WITH g AS MATERIALIZED (SELECT p.platform, p.connection_id, p.principal_type, p.identity_class, p.nhi_subtype, p.is_enabled, p.owner_team, p.environment, count(*) AS n FROM {principal} p WHERE `+pw+` GROUP BY 1, 2, 3, 4, 5, 6, 7, 8)
+	return c.One(`WITH g AS MATERIALIZED (SELECT p.platform, p.connection_id, p.principal_type, p.identity_class, p.nhi_subtype, p.is_enabled, p.owner_team, p.environment, p.region, count(*) AS n FROM {principal} p WHERE `+pw+` GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9)
 		SELECT `+one("type", "platform", "")+` AS platforms, `+one("type", "principal_type", "")+` AS principal_types, `+one("class", "identity_class", "")+` AS identity_classes,
 		`+one("type", "nhi_subtype", "")+` AS nhi_subtypes, `+one("status", "CASE WHEN is_enabled THEN 'active' ELSE 'disabled' END", "")+` AS statuses, `+one("type", "owner_team", "")+` AS owner_teams,
-		`+one("type", "environment", "")+` AS environments,
+		`+one("type", "environment", "")+` AS environments, `+one("type", "region", "")+` AS regions, `+one("type", "principal_type", " AND identity_class = 'human'")+` AS people_types, `+one("type", "owner_team", " AND identity_class = 'human'")+` AS people_teams, `+facet("type", "c.status", cw)+` AS credential_statuses,
+		`+facet("type", "o.owner_team", ow)+` AS resource_teams,
 		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT g.connection_id, pc.display_name, sum(g.n)::bigint AS count FROM g JOIN {platform_connection} pc ON pc.id = g.connection_id GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT 200) x) AS connections,
 		`+facet("type", "c.credential_type", cw)+` AS credential_types, `+facet("type", "c.secret_store", cw)+` AS secret_stores, `+facet("type", "l.role_type", lw)+` AS role_types, `+facet("type", "o.resource_type", ow)+` AS resource_types,
 		`+one("type", "principal_type", " AND identity_class <> 'human'")+` AS machine_types,
@@ -117,7 +118,7 @@ const statusOf = "CASE WHEN p.deleted_at IS NOT NULL THEN 'deleted' WHEN NOT p.i
 
 const identityCols = `p.id, p.display_name, p.platform, p.principal_type, p.identity_class, p.class_confidence, p.class_method, p.nhi_subtype, p.directory_source, p.resource_path, p.native_id, ` + statusOf + ` AS status,
 	p.is_enabled, p.is_privileged, p.owner_team, p.owner_contact, p.connection_id, p.first_seen, p.last_seen, p.last_active_at, floor(extract(epoch FROM now() - p.first_seen) / 86400)::int AS age_days,
-	floor(extract(epoch FROM now() - p.last_active_at) / 86400)::int AS idle_days, p.environment, p.region`
+	floor(extract(epoch FROM now() - p.last_active_at) / 86400)::int AS idle_days, p.environment, p.region, CASE WHEN p.identity_class = 'human' THEN (p.raw_payload->>'mfa')::boolean END AS mfa`
 
 func (a *API) identities(c *web.Ctx) (any, error) {
 	p := c.Params()
@@ -129,7 +130,8 @@ func (a *API) identities(c *web.Ctx) (any, error) {
 	types, classes, subs := p.CSV("principal_type"), p.CSVOf("identity_class", "non_human", "human", "unknown"), p.CSV("nhi_subtype")
 	status, teams, envs, bands := p.CSVOf("status", "active", "disabled", "deleted"), p.CSV("owner_team"), p.CSV("environment"), p.CSVOf("band", "healthy", "fair", "poor", "critical")
 	enabled, privileged, owned, deleted := p.Bool("is_enabled"), p.Bool("is_privileged"), p.Bool("has_owner"), p.Bool("include_deleted")
-	idle := p.Int("idle_days", 0, 3650)
+	idle, fresh, regions := p.Int("idle_days", 0, 3650), p.Int("new_days", 0, 3650), p.CSV("region")
+	mfa, failing, seen := p.Bool("mfa"), p.Bool("has_findings"), p.Bool("ever_used")
 	by, dir := p.Enum("sort_by", "last_seen", "display_name", "first_seen", "last_active_at", "score"), p.Enum("sort_order", "desc", "asc")
 	if err := p.Err(); err != nil {
 		return nil, err
@@ -141,7 +143,14 @@ func (a *API) identities(c *web.Ctx) (any, error) {
 	}
 	w += s.where(args, "p.platform", "p.connection_id") + search(args, q, "p.display_name", "p.resource_path", "p.native_id", "p.owner_team") + anyOf(args, "p.principal_type", types) + anyOf(args, "p.identity_class", classes) +
 		anyOf(args, "p.nhi_subtype", subs) + anyOf(args, statusOf, status) + anyOf(args, "p.owner_team", teams) + anyOf(args, "p.environment", envs) + isBool(args, "p.is_enabled", enabled) + isBool(args, "p.is_privileged", privileged) +
-		isBool(args, "(p.owner_team IS NOT NULL)", owned)
+		isBool(args, "(p.owner_team IS NOT NULL)", owned) +
+		anyOf(args, "p.region", regions) + isBool(args, "(p.raw_payload->>'mfa')::boolean", mfa) + isBool(args, "(p.last_active_at IS NOT NULL)", seen)
+	if failing != nil {
+		w += " AND " + map[bool]string{true: "", false: "NOT "}[*failing] + "EXISTS (SELECT 1 FROM {ispm_nhi_findings} f WHERE f.tenant_id = p.tenant_id AND f.subject_id = p.id AND f.status = 'open')"
+	}
+	if fresh > 0 {
+		w += " AND p.first_seen > now() - make_interval(days => " + args.Add(fresh) + ")"
+	}
 	if len(bands) > 0 {
 		w += " AND sp.band = ANY(" + args.Add(bands) + ")"
 	}
@@ -149,7 +158,7 @@ func (a *API) identities(c *web.Ctx) (any, error) {
 		w += " AND p.last_active_at < now() - make_interval(days => " + args.Add(idle) + ")"
 	}
 	sort := map[string]string{"last_seen": "p.last_seen " + dir, "first_seen": "p.first_seen " + dir, "display_name": "lower(p.display_name) " + dir, "last_active_at": "p.last_active_at " + dir + " NULLS LAST", "score": "sp.score " + dir + " NULLS LAST"}[by]
-	out, err := list(c, pg, "p.id", identityCols+`, pc.display_name AS connection_name, sp.score, sp.band, sp.checks_failed,
+	out, err := list(c, pg, "p.id", identityCols+`, pc.display_name AS connection_name, sp.score, sp.band, sp.checks_failed, (SELECT count(*) FROM {ispm_nhi_findings} f WHERE f.tenant_id = p.tenant_id AND f.subject_id = p.id AND f.status = 'open') AS open_findings,
 		(SELECT count(*) FROM {credential} k WHERE k.principal_id = p.id AND k.deleted_at IS NULL) AS credential_count, (SELECT count(*) FROM {binding} b WHERE b.principal_id = p.id AND b.deleted_at IS NULL) AS binding_count`,
 		"{principal} p JOIN {platform_connection} pc ON pc.id = p.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = p.tenant_id AND sp.subject_id = p.id WHERE "+w,
 		sort+", p.id", args)
@@ -158,7 +167,7 @@ func (a *API) identities(c *web.Ctx) (any, error) {
 	}
 	args = &store.Args{}
 	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE p.is_privileged) AS privileged, count(*) FILTER (WHERE p.owner_team IS NULL) AS unowned, count(*) FILTER (WHERE p.last_active_at < now() - interval '90 days') AS idle, count(*) FILTER (WHERE NOT p.is_enabled) AS disabled,
-			count(*) FILTER (WHERE p.first_seen > now() - interval '30 days') AS new_last_30d
+			count(*) FILTER (WHERE p.first_seen > now() - interval '30 days') AS new_last_30d, count(*) FILTER (WHERE p.identity_class = 'human' AND (p.raw_payload->>'mfa')::boolean = false) AS no_mfa
 		FROM {principal} p WHERE p.tenant_id = `+args.Add(c.Tenant.ID)+` AND p.deleted_at IS NULL`+anyOf(args, "p.identity_class", classes)+s.where(args, "p.platform", "p.connection_id"), args)
 }
 
@@ -260,12 +269,14 @@ func (a *API) roles(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	pg, q, types, admin := p.Page(), p.Text("search"), p.CSV("role_type"), p.Bool("is_admin")
+	held, failing := p.Bool("has_holders"), p.Bool("has_findings")
 	by, dir := p.Enum("sort_by", "holders", "display_name", "last_seen"), p.Enum("sort_order", "desc", "asc")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
-	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + " AND r.deleted_at IS NULL" + s.where(args, "r.platform", "r.connection_id") + search(args, q, "r.display_name", "r.native_id") + anyOf(args, "r.role_type", types) + isBool(args, "r.is_admin", admin)
+	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + " AND r.deleted_at IS NULL" + s.where(args, "r.platform", "r.connection_id") + search(args, q, "r.display_name", "r.native_id") + anyOf(args, "r.role_type", types) + isBool(args, "r.is_admin", admin) +
+		isBool(args, "(r.holders > 0)", held) + isBool(args, "EXISTS (SELECT 1 FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.subject_id = r.id AND f.status = 'open')", failing)
 	out, err := list(c, pg, "r.id", `r.id, r.display_name, r.platform, r.role_type, r.scope, r.is_builtin, r.is_admin, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen,
 		r.holders, r.entitlements,
 		(SELECT count(*) FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.subject_id = r.id AND f.status = 'open') AS open_findings`,
@@ -286,14 +297,15 @@ func (a *API) groups(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pg, q := p.Page(), p.Text("search")
+	pg, q, full, gives := p.Page(), p.Text("search"), p.Bool("has_members"), p.Bool("has_roles")
+	by, dir := p.Enum("sort_by", "members", "roles", "display_name"), p.Enum("sort_order", "desc", "asc")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
-	w := "g.tenant_id = " + args.Add(c.Tenant.ID) + " AND g.deleted_at IS NULL" + s.where(args, "g.platform", "g.connection_id") + search(args, q, "g.display_name", "g.native_id")
+	w := "g.tenant_id = " + args.Add(c.Tenant.ID) + " AND g.deleted_at IS NULL" + s.where(args, "g.platform", "g.connection_id") + search(args, q, "g.display_name", "g.native_id") + isBool(args, "(g.members > 0)", full) + isBool(args, "(g.roles > 0)", gives)
 	return list(c, pg, "g.id", `g.id, g.display_name, g.platform, g.native_id, g.connection_id, pc.display_name AS connection_name, g.first_seen, g.last_seen, g.members, g.roles`,
-		"{directory_group} g JOIN {platform_connection} pc ON pc.id = g.connection_id WHERE "+w, "g.members DESC, lower(g.display_name), g.id", args)
+		"{directory_group} g JOIN {platform_connection} pc ON pc.id = g.connection_id WHERE "+w, map[string]string{"members": "g.members", "roles": "g.roles", "display_name": "lower(g.display_name)"}[by]+" "+dir+", lower(g.display_name), g.id", args)
 }
 
 func (a *API) resources(c *web.Ctx) (any, error) {
@@ -303,12 +315,14 @@ func (a *API) resources(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	pg, q, types, sens, public := p.Page(), p.Text("search"), p.CSV("resource_type"), p.CSVOf("sensitivity", "restricted", "confidential", "internal", "public"), p.Bool("is_public")
+	teams, owned, reached := p.CSV("owner_team"), p.Bool("has_owner"), p.Bool("is_reached")
 	by, dir := p.Enum("sort_by", "sensitivity", "display_name", "reached_by"), p.Enum("sort_order", "desc", "asc")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
-	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + " AND r.deleted_at IS NULL" + s.where(args, "r.platform", "r.connection_id") + search(args, q, "r.display_name", "r.native_id") + anyOf(args, "r.resource_type", types) + anyOf(args, "r.sensitivity", sens) + isBool(args, "r.is_public", public)
+	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + " AND r.deleted_at IS NULL" + s.where(args, "r.platform", "r.connection_id") + search(args, q, "r.display_name", "r.native_id") + anyOf(args, "r.resource_type", types) + anyOf(args, "r.sensitivity", sens) + isBool(args, "r.is_public", public) +
+		anyOf(args, "r.owner_team", teams) + isBool(args, "(r.owner_team IS NOT NULL)", owned) + isBool(args, "(r.reached_by > 0)", reached)
 	out, err := list(c, pg, "r.id", `r.id, r.display_name, r.platform, r.resource_type, r.sensitivity, r.is_public, r.owner_team, r.region, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen, r.reached_by`,
 		"{resource} r JOIN {platform_connection} pc ON pc.id = r.connection_id WHERE "+w,
 		map[string]string{"sensitivity": "array_position(ARRAY['public','internal','confidential','restricted'], r.sensitivity::text)", "display_name": "lower(r.display_name)", "reached_by": "r.reached_by"}[by]+" "+dir+", lower(r.display_name), r.id", args)

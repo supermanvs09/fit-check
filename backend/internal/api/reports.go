@@ -209,7 +209,7 @@ func (a *API) tableReport(c *web.Ctx, s scope, d *report.Doc, kind string, limit
 	switch kind {
 	case "findings":
 		cols = []column{{Name: "Severity", Width: 9}, {Name: "Finding", Width: 26}, {Name: "Name", Width: 24}, {Name: "Platform", Width: 12}, {Name: "Owner", Width: 13}, {Name: "What was seen", Width: 34}, {Name: "Fix", Width: 26}, {Name: "Open since", Width: 13}, {Name: "Control", Width: 11}}
-		sel, from = "initcap(f.severity), f.rule_name, f.subject_name, f.platform, p.owner_team, f.evidence->>'detail', f.remediation, f.first_seen, f.rule_id", "{ispm_nhi_findings} f LEFT JOIN {ispm_subject_posture} p ON p.tenant_id = f.tenant_id AND p.subject_type = f.subject_type AND p.subject_id = f.subject_id WHERE f.tenant_id = "+t+" AND f.status = 'open'"+s.where(args, "f.platform", "f.connection_id")
+		sel, from = "initcap(f.severity), f.rule_name, f.subject_name, f.platform, p.owner_team, f.evidence->>'detail', (SELECT w.fix_label FROM {ispm_rule_weights} w WHERE w.rule_id = f.rule_id), f.first_seen, f.rule_id", "{ispm_nhi_findings} f LEFT JOIN {ispm_subject_posture} p ON p.tenant_id = f.tenant_id AND p.subject_type = f.subject_type AND p.subject_id = f.subject_id WHERE f.tenant_id = "+t+" AND f.status = 'open'"+s.where(args, "f.platform", "f.connection_id")
 		order, types = "f.risk_score DESC, f.finding_id", []int{3}
 	case "identities":
 		cols = []column{{Name: "Name", Width: 28}, {Name: "Platform", Width: 12}, {Name: "Type", Width: 16}, {Name: "Connection", Width: 20}, {Name: "Owner", Width: 14}, {Name: "Environment", Width: 12}, {Name: "Privileged", Width: 10}, {Name: "Last used", Width: 13}, {Name: "First seen", Width: 13}, {Name: "Score", Width: 8, Right: true}}

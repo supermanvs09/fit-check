@@ -47,6 +47,8 @@ Checks read these keys. A key that is missing means "not known": the check is le
 | On | Key | Meaning |
 |---|---|---|
 | any principal | `email`, `namespace` | shown on its page; used in the steps of a fix |
+| any person | `mfa` | true when a second step is set up. Without it nothing is said about sign-in |
+| `aws_iam_role` | `trusted_services` | list of services its trust policy names, such as `lambda.amazonaws.com`. It decides whether somebody with `iam:PassRole` can use the role |
 | `k8s_service_account`, `k8s_workload` | `automount_token` | its token is mounted by default |
 | `aws_ec2_instance` | `imds_v2_required`, `instance_id` | the metadata service asks for a session token |
 | `entra_app_registration` | `sign_in_audience` | who may sign in to it |

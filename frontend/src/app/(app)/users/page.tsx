@@ -1,6 +1,6 @@
 "use client";
 import { CrownIcon, DeviceMobileIcon, HourglassIcon, UsersIcon } from "@phosphor-icons/react";
-import { Check, KeyRound, LockOpen, MoreHorizontal, PencilLine, Plus, Smartphone, UserCheck, UserX } from "lucide-react";
+import { KeyRound, LockOpen, MoreHorizontal, PencilLine, Plus, Smartphone, UserCheck, UserX } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { ago, int } from "@/lib/format";
@@ -10,21 +10,17 @@ import type { User } from "@/lib/types";
 import { ROLE } from "@/components/labels";
 import { FilterBar, ListTable, useList } from "@/components/lists";
 import { StatRow } from "@/components/stats";
-import { Avatar, Badge, Button, Confirm, Dialog, Empty, Field, IconButton, Input, Menu, Page, Panel, Select, Table, Tabs, Tag } from "@/components/ui";
+import { Avatar, Badge, Button, Confirm, Dialog, Empty, Field, IconButton, Input, Menu, Page, Panel, Select, Tag } from "@/components/ui";
 
-const MAY: [string, string, string[]][] = [["See every page", "read", ["admin", "operator", "analyst", "viewer"]], ["Download reports and tables", "export", ["admin", "operator", "analyst", "viewer"]], ["Work on findings, alerts, fixes and investigations", "write", ["admin", "analyst"]], ["Start assessments and reads", "operate", ["admin", "analyst"]], ["Approve fixes of others", "approve", ["admin", "operator"]], ["Switch controls on and off, trust accounts", "policies", ["admin", "operator"]], ["See the audit log of everybody", "audit", ["admin", "operator"]], ["Connect platforms", "integrations", ["admin"]], ["See exposed secrets", "exposure", ["admin"]], ["Add people and set roles", "users", ["admin"]]];
 type Counts = { total: number; active: number; admins: number; second_step: number; quiet: number };
 const ROLES = ["admin", "operator", "analyst", "viewer"];
 export default function Users() {
-  const inside = useMe().data?.workspace.example, may = useCan()("users") && !inside, list = useList<User, Counts>(may ? "/users" : null, { fields: [{ key: "role", label: "Role", options: ROLES.map((r) => [r, ROLE[r][0]]) }, { key: "state", label: "Status", options: [["active", "Active"], ["off", "Switched off"], ["locked", "Locked"]] }] }), c = list.counts, me = useMe().data?.user, [tab, setTab] = useParam("tab", "people"), [add, setAdd] = useParam("new"), [edit, setEdit] = useState<User | null>(null), [pw, setPw] = useState<User | null>(null), [off, setOff] = useState<User | null>(null);
+  const inside = useMe().data?.workspace.example, may = useCan()("users") && !inside, list = useList<User, Counts>(may ? "/users" : null, { fields: [{ many: true, key: "role", label: "Role", options: ROLES.map((r) => [r, ROLE[r][0]]) }, { key: "state", label: "Status", options: [["active", "Active"], ["off", "Switched off"], ["locked", "Locked"]] }] }), c = list.counts, me = useMe().data?.user, [add, setAdd] = useParam("new"), [edit, setEdit] = useState<User | null>(null), [pw, setPw] = useState<User | null>(null), [off, setOff] = useState<User | null>(null);
   const act = useAct((v: { u: User; body: Record<string, unknown>; said: string }) => api.patch(`/users/${v.u.id}`, v.body), { done: (_, v) => v.said, then: () => setOff(null) });
   return (
-    <Page wide title="Users and roles" about="Who can sign in to this workspace, and what they may do." actions={may && <Button look="primary" onClick={() => setAdd("1")}><Plus />Add a person</Button>}>
+    <Page wide title="Users" about="Who can sign in to this workspace, and what they may do." actions={may && <Button look="primary" onClick={() => setAdd("1")}><Plus />Add a person</Button>}>
       {may && <StatRow label="People in numbers" items={[{ key: "p", label: "Can sign in", value: c ? int(c.active) : "–", icon: UsersIcon, note: c && c.total > c.active ? `${int(c.total - c.active)} switched off` : "Nobody is switched off" }, { key: "a", label: "Administrators", value: c ? int(c.admins) : "–", icon: CrownIcon, note: "Two are safer than one" }, { key: "m", label: "With a second step", value: c ? <>{int(c.second_step)}<span className="text-lg text-ink-3"> of {int(c.active)}</span></> : "–", icon: DeviceMobileIcon, note: "Company sign-in counts" }, { key: "q", label: "Quiet for 30 days", value: c ? int(c.quiet) : "–", icon: HourglassIcon, note: "Or never signed in" }]} />}
-      <Tabs label="People or roles" value={tab} onChange={setTab} className="mb-4" items={[{ key: "people", label: "People", count: c?.total }, { key: "roles", label: "What each role may do" }]} />
-      {tab === "roles" ? (
-        <Panel body="p-0"><Table keep label="What each role may do" head={["", ...ROLES.map((r) => ({ label: ROLE[r][0], className: "text-center" }))]}>{MAY.map(([what, k, who]) => <tr key={k}><td>{what}</td>{ROLES.map((r) => <td key={r} className="text-center">{who.includes(r) ? <><Check aria-hidden className="mx-auto size-4.5 text-good" /><span className="sr-only">Yes</span></> : <span className="text-ink-3"><span aria-hidden>–</span><span className="sr-only">No</span></span>}</td>)}</tr>)}</Table></Panel>
-      ) : !may ? <Panel><Empty title={inside ? "The example has nobody else" : "Only administrators see this"} icon={UserCheck}>{inside ? "People are added in your own workspace. Leave the example at the top of the page first." : "Ask one of them to add somebody or to change a role."}</Empty></Panel> : (
+      {!may ? <Panel><Empty title={inside ? "The example has nobody else" : "Only administrators see this"} icon={UserCheck}>{inside ? "People are added in your own workspace. Leave the example at the top of the page first." : "Ask one of them to add somebody or to change a role."}</Empty></Panel> : (
         <>
           <FilterBar list={list} placeholder="Name or email" />
           <ListTable<User> list={list} id={(u) => u.id} label="People" head={["Person", "Role", { label: "Signs in with", cut: 1 }, "Status", { label: "Last sign-in", cut: 2 }, { label: "", className: "w-14" }]} empty={{ title: "Nobody yet", text: "Add the first person." }}

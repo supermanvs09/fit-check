@@ -1,6 +1,6 @@
 "use client";
-import { ArrowSquareOutIcon, CalendarBlankIcon, ChartLineUpIcon, ClipboardTextIcon, CopyIcon, DotsThreeVerticalIcon, FolderSimpleIcon, IdentificationBadgeIcon, PlugsConnectedIcon, SealCheckIcon, ShieldCheckIcon, SpinnerIcon, UserIcon, UsersIcon, WarningIcon } from "@phosphor-icons/react";
-import { CalendarClock, Check, ShieldCheck, StickyNote, UserCheck, Wrench } from "lucide-react";
+import { ArrowSquareOutIcon, CalendarBlankIcon, ChartLineUpIcon, ClipboardTextIcon, CopyIcon, DotsThreeVerticalIcon, FolderSimpleIcon, SealCheckIcon, ShieldCheckIcon, UserIcon, UsersIcon } from "@phosphor-icons/react";
+import { ArrowRight, CalendarClock, Check, ShieldCheck, StickyNote, UserCheck, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -10,21 +10,14 @@ import { ago, date, dateTime, human, inDays, isoDay, plural } from "@/lib/format
 import { copyText, useAct, useCan, useDebounced, useGet, useNames } from "@/lib/hooks";
 import type { FindingFull, Person, Step } from "@/lib/types";
 import { PlatformTile } from "./brand";
+import { Command } from "./command";
 import { Owner, Score, Severity, Status, TypeTag, Who } from "./labels";
-import { Badge, Button, Checkbox, Dialog, Empty, Field, IconButton, Input, LinkButton, Loading, Menu, Problem, Rows, Select, Tabs, Textarea, type Row } from "./ui";
+import { ticket, Told } from "./told";
+import { Badge, Button, Checkbox, Dialog, Field, IconButton, Input, LinkButton, Loading, Menu, Problem, Rows, Select, Tabs, Textarea, type Row } from "./ui";
 
 /** Text about this one thing, on a pale ground. */
 export const Said = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn("mt-7 whitespace-pre-line rounded-lg border border-line/70 bg-soft px-4 py-3.5 leading-relaxed", className)}>{children}</div>;
 
-/** A command, ready to be copied. The program itself never runs it. */
-export function Command({ children, label = "command" }: { children: string; label?: string }) {
-  return (
-    <div className="mt-2 flex items-start rounded-md border border-line/70 bg-soft">
-      <pre tabIndex={0} aria-label={label} className="min-w-0 flex-1 overflow-x-auto py-2.5 pl-3.5 pr-2 text-sm leading-relaxed"><code>{children}</code></pre>
-      <IconButton label={`Copy the ${label}`} onClick={() => copyText(children, "Copied")} className="m-1 size-8 shrink-0"><CopyIcon className="!size-[18px]" /></IconButton>
-    </div>
-  );
-}
 /** What to do, in order. With `onDone` each step can be ticked. */
 export function Steps({ steps, onDone, busy }: { steps: Step[]; onDone?: (i: number, done: boolean) => void; busy?: boolean }) {
   if (!steps.length) return <p className="text-ink-2">Nobody has written steps for this yet.</p>;
@@ -90,40 +83,71 @@ export function FindingActDialog({ ids, act, now, onClose }: { ids: string[]; ac
   );
 }
 
-/** One finding: what is wrong, what it costs, and what to do. */
+/** Whose finding it is and how far it is with its controls, in one line. */
+export function FindingLine({ f }: { f: FindingFull }) {
+  const n = useNames(), c = f.controls;
+  return (
+    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+      <Badge tone="brand">{f.subject_type === "person" ? "Human" : `NHI · ${n.kind(f.subject_type)}`}</Badge>
+      <Link href={`/records/${f.subject_id}`} className="min-w-0 break-words font-medium text-ink hover:underline">{f.subject_name}</Link>
+      <Link href={`/integrations/${f.connection_id}`} className="hover:underline">{f.connection_name}</Link>
+      {c && c.of > 0 && <span>meets <b className="num font-medium text-ink">{c.met} of {c.of}</b> controls</span>}
+      {f.affected_count > 0 && <span>affects <b className="num font-medium text-ink">{f.affected_count}</b> more</span>}
+    </span>
+  );
+}
+export const Seen = ({ f }: { f: FindingFull }) => <Status value={f.status} label={f.status === "open" ? `Open, seen in ${plural(f.scan_count || 1, "read")}` : undefined} />;
+
+/** What can be done with a finding, in the drawer and on its page. */
+export function useFinding(f: FindingFull | undefined) {
+  const can = useCan(), [act, setAct] = useState<FindingAct | "plan" | "">(""), open = f?.status === "open", held = f?.status === "accepted" || f?.status === "suppressed", write = can("write");
+  return {
+    open, held,
+    main: f && (held ? write && <Button look="primary" onClick={() => setAct("reopen")}>Open again</Button> : open && (f.plan && f.plan.status !== "not_fixed" ? <LinkButton look="primary" href={`/plans/${f.plan.id}`}><Wrench />Open fix #{f.plan.number}</LinkButton> : write && <Button look="primary" onClick={() => setAct("plan")}>Start guided fix<ArrowRight /></Button>)),
+    copy: f && <Button onClick={() => copyText(ticket(f, `${location.origin}/findings/${f.id}`), "Copied, ready to paste into a ticket")}><CopyIcon />Copy<span className="max-sm:sr-only"> for a ticket</span></Button>,
+    menu: f && write && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[
+      { label: "Assign", icon: <UserCheck />, onSelect: () => setAct("assign") }, { label: "Write a note", icon: <StickyNote />, onSelect: () => setAct("note") },
+      ...(open ? [null, { label: "Pause until a date", icon: <CalendarClock />, onSelect: () => setAct("pause") }, { label: "Accept the risk", icon: <ShieldCheck />, onSelect: () => setAct("accept") }] : [])]} />,
+    planning: act === "plan" && f ? <PlanDialog ids={[f.id]} name={f.subject_name} subjects={1} onClose={() => setAct("")} /> : null,
+    asking: act && act !== "plan" && f ? <FindingActDialog ids={[f.id]} act={act} now={act === "note" ? f.notes : f.assigned_to} onClose={() => setAct("")} /> : null,
+  };
+}
+
+export function FindingFacts({ f, className }: { f: FindingFull; className?: string }) {
+  const open = f.status === "open", held = f.status === "accepted" || f.status === "suppressed";
+  return <Rows className={className} items={[
+    ["Kind", <TypeTag key="t" type={f.type} platform={f.platform} />, FolderSimpleIcon],
+    ...(f.score !== null && f.score_after !== null && open ? [["Score", <span key="g" className="flex flex-wrap items-center gap-2"><Score value={f.score} /><span className="text-ink-3" aria-hidden>→</span><Score value={f.score_after} /><span className="text-ink-2">once it is fixed</span></span>, ChartLineUpIcon] as Row] : []),
+    ["Owner", <Owner key="ow" team={f.owner_team} />, UsersIcon], ["Assigned to", <Who key="as" value={f.assigned_to} />, UserIcon], ["First seen", dateTime(f.first_seen), CalendarBlankIcon],
+    ...(f.suppressed_until && f.status === "suppressed" ? [["Paused until", date(f.suppressed_until), CalendarBlankIcon] as Row] : []), ...(f.accepted_reason && held ? [["Reason", f.accepted_reason, ShieldCheckIcon] as Row] : []), ...(f.notes ? [["Note", f.notes, ClipboardTextIcon] as Row] : []),
+  ]} />;
+}
+export function FindingHit({ f }: { f: FindingFull }) {
+  const n = useNames();
+  return f.affected_subjects.length ? <ul className="space-y-3">{f.affected_subjects.map((x) => <li key={x.id} className="flex items-center gap-3"><PlatformTile name={x.platform} type={x.type} className="size-7" /><Link href={`/records/${x.id}`} className="min-w-0 truncate font-medium hover:underline">{x.name}</Link><span className="ml-auto shrink-0 text-sm text-ink-2">{n.kind(x.type)}</span></li>)}</ul> : <p className="text-ink-2">Only this one is affected.</p>;
+}
+export const FindingStandards = ({ f }: { f: FindingFull }) => <><p className="text-ink-2">Fixing this counts towards:</p><ul className="mt-3 flex flex-wrap gap-2">{f.compliance_tags.map((t) => <li key={t}><Badge>{t}</Badge></li>)}</ul></>;
+export const FindingLog = ({ f }: { f: FindingFull }) => <ul className="space-y-4">{f.history.map((h) => <li key={h.id} className="flex gap-3"><SealCheckIcon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" /><div className="min-w-0"><p className="font-medium">{!h.old_status ? "Found" : h.new_status === "open" ? "Open again" : h.new_status === "resolved" ? "Fixed" : h.new_status === "accepted" ? "Risk accepted" : h.new_status === "suppressed" ? "Paused" : human(h.new_status)}</p>{h.reason && <p className="text-ink-2">{h.reason}</p>}<p className="text-sm text-ink-3"><Who value={h.changed_by} bare />, {dateTime(h.created_at)}</p></div></li>)}</ul>;
+
+/** One finding: what is wrong, why it matters, how to fix it. */
 export function FindingDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const q = useGet<FindingFull>(`/posture/findings/${id}`, undefined, { keep: false }), f = q.data, n = useNames(), can = useCan(), [tab, setTab] = useState("fix"), [act, setAct] = useState<FindingAct | "plan" | "">("");
-  if (act === "plan" && f) return <PlanDialog ids={[f.id]} name={f.subject_name} subjects={1} onClose={() => setAct("")} />;
-  const open = f?.status === "open", held = f?.status === "accepted" || f?.status === "suppressed";
+  const q = useGet<FindingFull>(`/posture/findings/${id}`, undefined, { keep: false }), f = q.data, [tab, setTab] = useState("facts"), x = useFinding(f);
+  if (x.planning) return x.planning;
   return (
     <>
-      <Dialog open side onClose={onClose} face={f && <PlatformTile name={f.platform} type={f.type} className="size-12" />} title={f?.rule_name ?? "Finding"}
-        tools={f && <><LinkButton size="sm" look="quiet" href={`/controls/${f.rule_id}`}><ArrowSquareOutIcon />Open the control</LinkButton>{can("write") && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[
-          { label: "Assign", icon: <UserCheck />, onSelect: () => setAct("assign") }, { label: "Write a note", icon: <StickyNote />, onSelect: () => setAct("note") },
-          ...(open ? [null, { label: "Pause until a date", icon: <CalendarClock />, onSelect: () => setAct("pause") }, { label: "Accept the risk", icon: <ShieldCheck />, onSelect: () => setAct("accept") }] : [])]} />}</>}
-        footer={f && (held ? can("write") && <Button look="primary" onClick={() => setAct("reopen")}>Open again</Button> : open && (f.plan && f.plan.status !== "not_fixed" ? <LinkButton look="primary" href={`/plans/${f.plan.id}`}><Wrench />Open fix #{f.plan.number}</LinkButton> : can("write") && <Button look="primary" onClick={() => setAct("plan")}><Wrench />Make a fix</Button>))}>
+      <Dialog open side onClose={onClose} title={f?.title ?? "Finding"}
+        tools={f && <><LinkButton size="sm" look="quiet" href={`/findings/${f.id}`}><ArrowSquareOutIcon />Open the full page</LinkButton>{x.menu}</>} footer={f && <>{x.copy}{x.main}</>}>
         {q.error ? <Problem error={q.error} retry={() => q.refetch()} className="mx-0" /> : !f ? <Loading rows={6} className="p-0" /> : (
           <>
-            <Rows className="gap-y-5 sm:grid-cols-[11rem_1fr]" items={[
-              ["Severity", <Severity key="s" value={f.severity} />, WarningIcon], ["Status", <span key="st" className="flex flex-wrap items-center gap-2"><Status value={f.status} />{f.suppressed_until && f.status === "suppressed" && <span className="text-ink-2">until {date(f.suppressed_until)}</span>}</span>, SpinnerIcon],
-              ["Found on", <span key="o" className="flex items-center gap-2.5"><PlatformTile name={f.platform} type={f.type} className="size-7" /><Link href={`/records/${f.subject_id}`} className="min-w-0 break-words font-medium hover:underline">{f.subject_name}</Link></span>, IdentificationBadgeIcon],
-              ["Kind", <TypeTag key="t" type={f.type} platform={f.platform} />, FolderSimpleIcon], ["Connection", <Link key="c" href={`/integrations/${f.connection_id}`} className="hover:underline">{f.connection_name}</Link>, PlugsConnectedIcon],
-              ...(f.score !== null && f.score_after !== null && open ? [["Score", <span key="g" className="flex flex-wrap items-center gap-2"><Score value={f.score} /><span className="text-ink-3" aria-hidden>→</span><Score value={f.score_after} /><span className="text-ink-2">once it is fixed</span></span>, ChartLineUpIcon] as Row] : []),
-              ["Owner", <Owner key="ow" team={f.owner_team} />, UsersIcon], ["Assigned to", <Who key="as" value={f.assigned_to} />, UserIcon], ["First seen", dateTime(f.first_seen), CalendarBlankIcon],
-              ...(f.accepted_reason && held ? [["Reason", f.accepted_reason, ShieldCheckIcon] as Row] : []), ...(f.notes ? [["Note", f.notes, ClipboardTextIcon] as Row] : []),
-            ]} />
-            {f.detail && <Said><b className="font-medium">{f.detail}</b>{"\n"}{f.risk}</Said>}
-            <Tabs label="More about this finding" value={tab} onChange={setTab} className="-mx-4 mt-8 px-4 sm:-mx-7 sm:px-7" items={[{ key: "fix", label: "How to fix it" }, { key: "hit", label: "Also affects", count: f.affected_subjects.length }, { key: "std", label: "Standards", count: f.compliance_tags.length }, { key: "log", label: "History" }]} />
-            <div className="mt-5">
-              {tab === "fix" && <><p className="mb-5 font-medium">{f.fix}</p><Steps steps={f.steps} /></>}
-              {tab === "hit" && (f.affected_subjects.length ? <ul className="space-y-3">{f.affected_subjects.map((x) => <li key={x.id} className="flex items-center gap-3"><PlatformTile name={x.platform} type={x.type} className="size-7" /><Link href={`/records/${x.id}`} className="truncate font-medium hover:underline">{x.name}</Link><span className="ml-auto shrink-0 text-sm text-ink-2">{n.kind(x.type)}</span></li>)}</ul> : <Empty title="Nothing else" className="py-6">Only this one is affected.</Empty>)}
-              {tab === "std" && <><p className="text-ink-2">Fixing this counts towards:</p><ul className="mt-3 flex flex-wrap gap-2">{f.compliance_tags.map((t) => <li key={t}><Badge>{t}</Badge></li>)}</ul></>}
-              {tab === "log" && <ul className="space-y-4">{f.history.map((h) => <li key={h.id} className="flex gap-3"><SealCheckIcon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" /><div className="min-w-0"><p className="font-medium">{!h.old_status ? "Found" : h.new_status === "open" ? "Open again" : h.new_status === "resolved" ? "Fixed" : h.new_status === "accepted" ? "Risk accepted" : h.new_status === "suppressed" ? "Paused" : human(h.new_status)}</p>{h.reason && <p className="text-ink-2">{h.reason}</p>}<p className="text-sm text-ink-3"><Who value={h.changed_by} bare />, {dateTime(h.created_at)}</p></div></li>)}</ul>}
-            </div>
+            <div className="-mt-3 mb-4 text-ink-2"><FindingLine f={f} /></div>
+            <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2"><Severity value={f.severity} /><Seen f={f} /><Link href={`/controls/${f.rule_id}`} className="text-ink-2 hover:underline"><span className="num">{f.rule_id}</span> {f.rule_name}</Link></div>
+            <Told f={f} />
+            <Tabs label="More about this finding" value={tab} onChange={setTab} className="-mx-4 mt-8 px-4 sm:-mx-7 sm:px-7" items={[{ key: "facts", label: "Details" }, { key: "hit", label: "Also affects", count: f.affected_subjects.length }, { key: "std", label: "Standards", count: f.compliance_tags.length }, { key: "log", label: "History" }]} />
+            <div className="mt-5">{tab === "facts" ? <FindingFacts f={f} className="gap-y-4 sm:grid-cols-[11rem_1fr]" /> : tab === "hit" ? <FindingHit f={f} /> : tab === "std" ? <FindingStandards f={f} /> : <FindingLog f={f} />}</div>
           </>
         )}
       </Dialog>
-      {act && act !== "plan" && f && <FindingActDialog ids={[f.id]} act={act} now={act === "note" ? f.notes : f.assigned_to} onClose={() => setAct("")} />}
+      {x.asking}
     </>
   );
 }

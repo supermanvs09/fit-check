@@ -6,38 +6,37 @@ import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { ago, dateTime, human, plural } from "@/lib/format";
-import { HOST, useAct, useCan, useParam } from "@/lib/hooks";
+import { HOST, useAct, useCan, useParam, useSetParams } from "@/lib/hooks";
 import type { Leak, Repo } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { Said, Steps } from "@/components/finding";
 import { Severity, Status, usePerson, Who } from "@/components/labels";
 import { FilterBar, ListTable, PickBar, useList, usePicked } from "@/components/lists";
 import { StatRow } from "@/components/stats";
-import { Badge, Button, Dialog, Empty, LinkButton, Note, Page, Panel, Rows, Tabs, type Row } from "@/components/ui";
+import { Badge, Button, Dialog, Empty, LinkButton, Note, Page, Panel, Rows, Segmented, type Row } from "@/components/ui";
 
 type Counts = { review: number; confirmed: number; fixed: number; dismissed: number; live: number };
 const WORKS: Record<string, [string, "bad" | "good" | "neutral"]> = { live: ["Still works", "bad"], dead: ["No longer works", "good"], unknown: ["Not known if it works", "neutral"] };
 const Works = ({ value }: { value: string }) => <Badge tone={WORKS[value]?.[1] ?? "neutral"}>{WORKS[value]?.[0] ?? human(value)}</Badge>;
 
 export default function Exposure() {
-  const [view, setTab] = useParam("view", "review"), can = useCan(), tab = ["review", "confirmed", "fixed", "dismissed", "code"].includes(view) ? view : "review";
+  const [show, setShow] = useParam("show", "secrets"), set = useSetParams(), can = useCan();
+  const view = <Segmented label="Secrets or repositories" value={show} onChange={(v) => { if (v === "secrets") setShow(v); else set({ show: v, q: "", view: "", works: "", history: "", host: "" }); }} items={[{ key: "secrets", label: "Secrets" }, { key: "code", label: "Repositories" }]} />;
   if (!can("exposure")) return <Page title="Exposed secrets"><Panel><Empty title="Only administrators see this" icon={ShieldCheck}>This list says where working secrets are, so it stays with the people who can revoke them.</Empty></Panel></Page>;
   return (
     <Page wide title="Exposed secrets" about="Keys, tokens and passwords that a scanner found in source code. Only a short piece of each is kept, never the secret.">
-      {tab === "code" ? <><LeakTabs tab={tab} set={setTab} /><Repos /></> : <Leaks tab={tab} set={setTab} />}
+      {show === "code" ? <Repos view={view} /> : <Leaks view={view} />}
     </Page>
   );
 }
-const LeakTabs = ({ tab, set, c }: { tab: string; set: (v: string) => void; c?: Counts }) => <Tabs label="Which secrets" value={tab} onChange={set} items={[{ key: "review", label: "To look at", count: c?.review }, { key: "confirmed", label: "Real", count: c?.confirmed }, { key: "fixed", label: "Fixed", count: c?.fixed }, { key: "dismissed", label: "Put aside", count: c?.dismissed }, { key: "code", label: "Repositories" }]} />;
-function Leaks({ tab, set }: { tab: string; set: (v: string) => void }) {
-  const list = useList<Leak, Counts>("/exposure", { fixed: { view: tab }, fields: [{ key: "works", param: "verification", label: "Does it work", options: [["live", "Yes"], ["dead", "No"], ["unknown", "Not known"]] }, { key: "history", label: "Where", options: [["0", "In the code now"], ["1", "Only in the history"]], send: (v) => ({ in_history: v === "1" }) }] }), c = list.counts;
+function Leaks({ view }: { view: React.ReactNode }) {
+  const list = useList<Leak, Counts>("/exposure", { fixed: { view: "review" }, tally: (c) => ({ view: { "": c.review, confirmed: c.confirmed, fixed: c.fixed, dismissed: c.dismissed } }), fields: [{ key: "view", label: "Status", first: "To look at", options: [["confirmed", "Real"], ["fixed", "Fixed"], ["dismissed", "Put aside"]] }, { many: true, key: "works", param: "verification", label: "Does it work", options: [["live", "Yes"], ["dead", "No"], ["unknown", "Not known"]] }, { key: "history", label: "Where", options: [["0", "In the code now"], ["1", "Only in the history"]], send: (v) => ({ in_history: v === "1" }) }, { many: true, key: "host", param: "code_host", label: "Code on", options: Object.entries(HOST) }] }), c = list.counts, tab = list.params.get("view") || "review";
   const [picked, setPicked] = usePicked(list.key), [open, setOpen] = useState<Leak | null>(null), [ask, setAsk] = useState<{ ids: string[]; action: Do } | null>(null);
   return (
     <>
-      <StatRow label="Exposed secrets in numbers" items={[{ key: "r", label: "To look at", value: c?.review ?? "–", icon: WarningDiamondIcon, note: "Nobody has decided yet" }, { key: "l", label: "Still work", value: c?.live ?? "–", icon: SirenIcon, note: "Anybody with the code can use them" }, { key: "c", label: "Confirmed as real", value: c?.confirmed ?? "–", icon: KeyIcon, note: "Waiting to be replaced" }, { key: "f", label: "Fixed", value: c?.fixed ?? "–", icon: CheckCircleIcon, note: "Replaced and revoked" }]} />
-      <LeakTabs tab={tab} set={set} c={c} />
-      {tab === "review" && Boolean(c?.live) && <Note tone="bad" icon={OctagonAlert} className="mt-4">{plural(c!.live, "secret")} in your code {c!.live === 1 ? "still works" : "still work"}. Replace {c!.live === 1 ? "it" : "them"} before anything else.</Note>}
-      <FilterBar list={list} placeholder="Repository, file or type" />
+      <StatRow label="Exposed secrets in numbers" items={[{ key: "r", label: "To look at", value: c?.review ?? "–", icon: WarningDiamondIcon, note: "Nobody has decided yet", href: "/exposure" }, { key: "l", label: "Still work", value: c?.live ?? "–", icon: SirenIcon, note: "Anybody with the code can use them", href: "/exposure?works=live" }, { key: "c", label: "Confirmed as real", value: c?.confirmed ?? "–", icon: KeyIcon, note: "Waiting to be replaced", href: "/exposure?view=confirmed" }, { key: "f", label: "Fixed", value: c?.fixed ?? "–", icon: CheckCircleIcon, note: "Replaced and revoked", href: "/exposure?view=fixed" }]} />
+      {tab === "review" && Boolean(c?.live) && <Note tone="bad" icon={OctagonAlert} className="mb-4">{plural(c!.live, "secret")} in your code {c!.live === 1 ? "still works" : "still work"}. Replace {c!.live === 1 ? "it" : "them"} before anything else.</Note>}
+      <FilterBar list={list} placeholder="Repository, file or type" extra={view} />
       <ListTable<Leak> list={list} id={(r) => r.id} name={(r) => r.secret_type} label="Exposed secrets" picked={picked} onPick={setPicked} head={["Secret", "Severity", "Works", "Where", { label: "Belongs to", cut: 2 }, { label: "Found", cut: 1 }]} empty={{ title: tab === "review" ? "Nothing to look at" : "None", text: tab === "review" ? "Every secret that was found has been decided on." : "Nothing here yet.", icon: ShieldCheck }}
         row={(r) => (
           <>
@@ -69,12 +68,12 @@ function LeakDrawer({ r, onClose, ask }: { r: Leak; onClose: () => void; ask: (a
     </Dialog>
   );
 }
-function Repos() {
-  const list = useList<Repo, unknown>("/repositories"), scan = useAct((r: Repo) => api.post(`/repositories/${r.id}/history`, {}), { done: "Asked for. The scanner takes it with its next run." });
+function Repos({ view }: { view: React.ReactNode }) {
+  const list = useList<Repo, unknown>("/repositories", { fields: [{ many: true, key: "host", param: "code_host", label: "Code on", options: Object.entries(HOST) }] }), scan = useAct((r: Repo) => api.post(`/repositories/${r.id}/history`, {}), { done: "Asked for. The scanner takes it with its next run." });
   return (
-    <div className="mt-4 space-y-4">
-      <Note>Your scanner delivers what it finds. Asking for the whole history puts a repository in its queue.</Note>
-      <FilterBar list={list} placeholder="Name of a repository" />
+    <div>
+      <Note className="mb-4">Your scanner delivers what it finds. Asking for the whole history puts a repository in its queue.</Note>
+      <FilterBar list={list} placeholder="Name of a repository" extra={view} />
       <ListTable<Repo> list={list} id={(r) => r.id} label="Repositories" head={["Repository", "Open", "Found in all", "Last scanned", "History", { label: "", className: "w-40" }]} empty={{ title: "No repositories yet", text: "They appear when the scanner reports for the first time.", icon: FolderGit2 }}
         row={(r) => <><td><div className="flex items-center gap-3"><PlatformTile name={r.code_host} tip /><div className="min-w-0"><p className="truncate font-medium">{r.path}</p><p className="text-sm text-ink-2">{r.default_branch}, {r.is_private ? "private" : "public"}</p></div></div></td><td className="num">{r.open || <span className="text-ink-3">–</span>}</td><td className="num text-ink-2">{r.total || "–"}</td><td className="whitespace-nowrap text-ink-2">{r.last_scanned_at ? ago(r.last_scanned_at) : "Never"}</td><td className="text-ink-2">{r.history_status === "done" ? `Searched ${ago(r.history_at)}` : r.history_status === "queued" ? "In the queue" : r.history_status === "running" ? "Searching now" : r.history_status === "failed" ? "Failed" : "Not searched"}</td><td className="text-right">{!["queued", "running"].includes(r.history_status ?? "") && <Button size="sm" busy={scan.isPending && scan.variables?.id === r.id} onClick={() => scan.mutate(r)}><History />{r.history_status === "done" ? "Search again" : "Search history"}</Button>}</td></>} />
     </div>

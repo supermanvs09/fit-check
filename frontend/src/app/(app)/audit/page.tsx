@@ -26,7 +26,7 @@ const fold = (rows: Line[]) => rows.reduce<Line[]>((out, r) => {
 
 export default function Audit() {
   const people = useGet<Person[]>("/people").data ?? [], all = useCan()("audit.all"), person = usePerson(), [open, setOpen] = useState<Line | null>(null);
-  const list = useList<Entry>("/audit", { fields: [{ key: "area", label: "About", options: AREA }, ...(all ? [{ key: "actor", label: "Person", options: people.map((p) => [p.email, p.full_name || p.email] as [string, string]) }] : []), { key: "outcome", label: "Result", options: [["success", "Worked"], ["failure", "Failed"]] }] });
+  const list = useList<Entry>("/audit", { fields: [{ many: true, key: "area", label: "About", options: AREA }, ...(all ? [{ many: true, key: "actor", label: "Person", options: people.map((p) => [p.email, p.full_name || p.email] as [string, string]) }] : []), { key: "outcome", label: "Result", options: [["success", "Worked"], ["failure", "Failed"]] }, { key: "days", label: "Within", options: [["1", "24 hours"], ["7", "7 days"], ["30", "30 days"], ["90", "90 days"]] }] });
   return (
     <Page wide title="Audit log" about="Who did what in this product. Entries cannot be changed or deleted here.">
       {!all && <Note icon={Info}>You see what you did yourself. Administrators and operators see everybody.</Note>}
