@@ -172,7 +172,8 @@ func (a *API) behaviours(c *web.Ctx) (any, error) {
 		w += " AND (x.n IS NOT NULL) = " + args.Add(*odd)
 	}
 	out, err := list(c, pg, "p.id", `p.id, p.display_name AS name, p.platform, p.principal_type AS type, p.owner_team, n.display_name AS connection_name, b.status, b.days_seen, b.days_needed, b.events, b.daily_mean, b.daily_stddev, b.error_rate, b.updated_at, p.last_active_at,
-		coalesce(x.n, 0) AS anomalies, (SELECT coalesce(json_agg(x->>'name'), '[]') FROM (SELECT x FROM jsonb_array_elements(b.actions) WITH ORDINALITY t(x, o) ORDER BY o LIMIT 3) y) AS top_actions, b.countries,
+		coalesce(x.n, 0) AS anomalies, (SELECT coalesce(json_agg(x->>'name'), '[]') FROM (SELECT x FROM jsonb_array_elements(b.actions) WITH ORDINALITY t(x, o) ORDER BY o LIMIT 3) y) AS top_actions, jsonb_path_query_array(b.actions, '$[0]') AS actions, jsonb_path_query_array(b.resources, '$[0]') AS resources, jsonb_path_query_array(b.networks, '$[0]') AS networks, jsonb_path_query_array(b.countries, '$[0 to 2]') AS countries,
+		(SELECT coalesce(json_agg(DISTINCT y.kind), '[]') FROM {behaviour_anomaly} y WHERE x.n IS NOT NULL AND y.principal_id = p.id AND y.status <> 'expected' AND y.last_at > now() - interval '30 days') AS odd,
 		(SELECT json_agg(n ORDER BY h) FROM (SELECT (o - 1) % 24 AS h, sum(v::int) AS n FROM jsonb_array_elements_text(b.hours) WITH ORDINALITY t(v, o) GROUP BY 1) z) AS by_hour`,
 		from+" LEFT JOIN {platform_connection} n ON n.id = p.connection_id WHERE "+w, "coalesce(x.n, 0) DESC, b.events DESC, p.id", args)
 	if m, ok := out.(obj); ok {

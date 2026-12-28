@@ -1,25 +1,30 @@
 "use client";
-import { CheckIcon, MapPinIcon, QuestionMarkIcon, TerminalWindowIcon, WarningIcon } from "@phosphor-icons/react";
-import { ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
+import { ArrowFatLinesUpIcon, DatabaseIcon, DoorOpenIcon, EyeSlashIcon, HourglassMediumIcon, LifebuoyIcon, MapPinIcon, PauseCircleIcon, PowerIcon, SealCheckIcon, ShareNetworkIcon, ShieldCheckIcon, WarningIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowDown, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { plural } from "@/lib/format";
+import { date, dateTime, plural } from "@/lib/format";
+import { useNames } from "@/lib/hooks";
 import type { FindingFull } from "@/lib/types";
+import { PlatformTile } from "./brand";
 import { Command } from "./command";
+import { bandOf, usePerson } from "./labels";
+import { Panel, Ring, Segmented, Tile } from "./ui";
 
 /* A finding is told in three texts, and one line is one item:
      description        "LABEL: what was seen"       the label turns grey
-     risk_explanation   "Tag: what it can lead to"   the first word turns into a coloured tag
+     risk_explanation   "Tag: what it can lead to"   the first word becomes a heading with its own sign
      remediation        one action per line; a line that starts with "Where:" is the way there
    `code` stands in backticks and **names** in double stars. Lines without a label are shown as they are,
    so text that somebody else's worker wrote is readable too. */
 type Line = { head?: string; text: string };
 const lines = (s?: string | null) => (s ?? "").split(/\r?\n/).map((l) => l.trim().replace(/^[-•*]\s+/, "")).filter(Boolean);
-const TAGS: Record<string, string> = { escalation: "bg-bad-soft text-bad-ink", data: "bg-bad-soft text-bad-ink", access: "bg-wait-soft text-wait-ink", outage: "bg-wait-soft text-wait-ink", risk: "bg-wait-soft text-wait-ink", future: "bg-brand-soft text-brand-ink", reach: "bg-brand-soft text-brand-ink", logs: "bg-sunken text-ink-2", response: "bg-sunken text-ink-2" };
+const TAGS = ["escalation", "data", "access", "outage", "risk", "future", "reach", "logs", "response"];
 export const readWrong = (s?: string | null): Line[] => lines(s).map((l) => { const m = /^([^:`*.]{2,32}):\s+(.+)$/.exec(l); return m ? { head: m[1], text: m[2] } : { text: l }; });
 export const readWhy = (s?: string | null): Line[] => lines(s).map((l) => {
   const m = /^([A-Za-z][A-Za-z -]{1,20}):\s+(.+)$/.exec(l) ?? /^([A-Za-z]+)\s+(.+)$/.exec(l);
-  if (!m || (!l.startsWith(`${m[1]}:`) && !TAGS[m[1].toLowerCase()])) return { text: l };
+  if (!m || (!l.startsWith(`${m[1]}:`) && !TAGS.includes(m[1].toLowerCase()))) return { text: l };
   return { head: m[1], text: m[2].replace(/^./, (x) => x.toUpperCase()) };
 });
 export function readFix(s?: string | null) {
@@ -35,39 +40,75 @@ export function Rich({ children, tone = "bad" }: { children: string; tone?: "bad
 }
 export const flat = (s: string) => s.replace(/`([^`]+)`|\*\*([^*]+)\*\*/g, "$1$2");
 
-function Part({ sign, tone, title, more, children, wide, last }: { sign: React.ReactNode; tone: string; title: string; more?: React.ReactNode; children: React.ReactNode; wide?: boolean; last?: boolean }) {
+/** The way there, as the path a person clicks on the platform: IAM, Users, svc-terraform. */
+function Trail({ where }: { where: string }) {
+  const stops = where.split(/\s*(?:→|->|›|»)\s*/).filter(Boolean);
   return (
-    <section className={cn("min-w-0 p-5", !last && "border-b", wide && "md:grid md:grid-cols-[12.5rem_minmax(0,1fr)] md:gap-x-6 xl:block xl:border-b-0 xl:p-6", wide && !last && "xl:border-r")}>
-      <div className={cn("mb-4 flex items-center gap-2.5", wide && "md:mb-0 md:block md:space-y-2.5 xl:mb-5 xl:flex xl:space-y-0")}>
-        <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-md text-white [&_svg]:size-4", tone)}>{sign}</span>
-        <div className="min-w-0 flex-1 xl:flex xl:items-center xl:justify-between xl:gap-3"><h3 className="text-md">{title}</h3>{more && <p className="text-sm text-ink-2">{more}</p>}</div>
-      </div>
-      <div className="min-w-0">{children}</div>
-    </section>
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 border-b bg-soft px-5 py-3 text-sm text-ink-2"><MapPinIcon aria-hidden className="mr-1 size-4 shrink-0 text-ink-3" /><span className="sr-only">Where: </span>
+      {stops.map((x, i) => <span key={i} className="flex min-w-0 items-center gap-1.5">{i > 0 && <ChevronRight aria-hidden className="size-3.5 shrink-0 text-ink-3" />}<span className={cn("min-w-0 [overflow-wrap:anywhere]", i === stops.length - 1 && "text-ink")}><Rich tone="plain">{x}</Rich></span></span>)}
+    </p>
   );
 }
-/** What is wrong, why it matters, how to fix it. Side by side on a wide page, one below the other in a drawer. */
-export function Told({ f, wide, foot }: { f: Pick<FindingFull, "description" | "risk" | "remediation" | "fix" | "steps">; wide?: boolean; foot?: React.ReactNode }) {
-  const wrong = readWrong(f.description), why = readWhy(f.risk), { actions, where } = readFix(f.remediation || f.fix), [show, setShow] = useState(false), id = useId(), cmds = f.steps.filter((s) => s.command);
+const Stop = ({ face, label, name, line, href, bad }: { face: React.ReactNode; label: string; name: string; line?: string | null; href?: string; bad?: boolean }) => (
+  <li className={cn("relative flex min-w-0 flex-1 items-center gap-3 rounded-lg border px-4 py-3.5", bad ? "border-bad/35 bg-bad-soft" : "bg-surface")}>
+    {face}
+    <span className="min-w-0 flex-1"><span className={cn("block text-xs", bad ? "text-bad-ink" : "text-ink-3")}>{label}</span>{href ? <Link href={href} title={name} className="line-clamp-2 font-medium [overflow-wrap:anywhere] hover:underline">{name}</Link> : <span title={name} className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{name}</span>}{line && <span className="block truncate text-sm text-ink-2" title={line}>{line}</span>}</span>
+  </li>
+);
+const Arrow = ({ down }: { down?: boolean }) => <li aria-hidden className={cn("grid shrink-0 place-items-center self-center text-ink-3", !down && "lg:rotate-[-90deg]")}><ArrowDown className="size-4" /></li>;
+/** Who it is about, what is wrong with it, and what that puts at risk: read from one side to the other. */
+export function Chain({ f, down }: { f: FindingFull; down?: boolean }) {
+  const n = useNames(), more = Math.max(f.affected_count, f.affected_subjects.length), first = f.affected_subjects[0];
   return (
-    <div className={cn("overflow-hidden rounded-lg border bg-surface", wide && "panel xl:grid xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.1fr)]")}>
-      <Part wide={wide} sign={<WarningIcon weight="bold" />} tone="bg-[#c62f1b] dark:bg-[#b63a26]" title="What is wrong">
-        <dl className="space-y-4">{wrong.map((l, i) => <div key={i}>{l.head && <dt className="mb-1 text-sm text-ink-3">{l.head}</dt>}<dd className="leading-[1.7]"><Rich>{l.text}</Rich></dd></div>)}</dl>
-      </Part>
-      <Part wide={wide} sign={<QuestionMarkIcon weight="bold" />} tone="bg-[#a86400]" title="Why it matters">
-        <ul className="space-y-4">{why.map((l, i) => <li key={i}>{l.head && <span className={cn("mb-1.5 inline-flex rounded-sm px-1.5 py-0.5 text-xs font-medium", TAGS[l.head.toLowerCase()] ?? "bg-sunken text-ink-2")}>{l.head}</span>}<p className="leading-[1.7]"><Rich>{l.text}</Rich></p></li>)}</ul>
-      </Part>
-      <Part wide={wide} last sign={<CheckIcon weight="bold" />} tone="bg-[#17804a]" title="How to fix it" more={actions.length > 1 ? plural(actions.length, "action") : undefined}>
-        {actions.length === 1 ? <p className="rounded-md border border-line/70 bg-soft px-3.5 py-3 leading-[1.7]"><Rich tone="good">{actions[0]}</Rich></p>
-          : <ol className="space-y-3.5">{actions.map((a, i) => <li key={i} className="flex gap-3"><span aria-hidden className="num mt-px grid size-6 shrink-0 place-items-center rounded-full bg-good-soft text-sm font-medium text-good-ink">{i + 1}</span><p className="min-w-0 flex-1 leading-[1.7]"><Rich tone="good">{a}</Rich></p></li>)}</ol>}
-        {where && <p className="mt-4 flex gap-2.5 rounded-md border border-line/70 bg-soft px-3.5 py-3 text-sm leading-relaxed text-ink-2"><MapPinIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-3" /><span className="min-w-0"><span className="sr-only">Where: </span><Rich tone="plain">{where}</Rich></span></p>}
-        {cmds.length > 0 && <div className="mt-4"><button type="button" aria-expanded={show} aria-controls={id} onClick={() => setShow(!show)} className="inline-flex min-h-8 items-center gap-2 text-sm text-ink-2 hover:text-ink"><TerminalWindowIcon aria-hidden className="size-4" />{show ? "Hide the commands" : "Show the commands"}<ChevronDown aria-hidden className={cn("size-3.5 transition-transform", show && "rotate-180")} /></button>
-          {show && <div id={id} className="mt-1 space-y-3">{cmds.map((s, i) => <div key={i}><p className="text-sm text-ink-2">{s.title}</p><Command>{s.command!}</Command></div>)}</div>}</div>}
-        {foot && <div className="mt-5 flex flex-wrap gap-2">{foot}</div>}
-      </Part>
+    <ol aria-label="How it hangs together" className={cn("flex flex-col gap-1.5", !down && "lg:flex-row lg:items-stretch")}>
+      <Stop face={<PlatformTile name={f.platform} type={f.type} />} label={f.subject_type === "person" ? "Person" : n.kind(f.subject_type)} name={f.subject_name} line={f.owner_team ? `Owned by ${f.owner_team}` : "Nobody owns it"} href={`/records/${f.subject_id}`} />
+      <Arrow down={down} />
+      <Stop bad face={<span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-md bg-[#c62f1b] text-white dark:bg-[#b63a26]"><WarningIcon weight="bold" className="size-[18px]" /></span>} label="Problem" name={f.rule_name} line={f.detail} href={`/controls/${f.rule_id}`} />
+      <Arrow down={down} />
+      {first ? <Stop face={<PlatformTile name={first.platform} type={first.type} />} label="Acts through it" name={first.name} line={more > 1 ? `and ${plural(more - 1, "other")}` : n.kind(first.type)} href={`/records/${first.id}`} /> : <Stop face={<PlatformTile name={f.platform} />} label="At risk" name={f.connection_name} line={n.platform(f.platform)} href={`/integrations/${f.connection_id}`} />}
+    </ol>
+  );
+}
+/** What was seen, one fact in a row. Text of another worker without labels is shown as sentences. */
+export function Facts({ f, className }: { f: FindingFull; className?: string }) {
+  const wrong = readWrong(f.description || f.detail);
+  if (!wrong.length) return <p className={cn("text-ink-2", className)}>Nothing more was recorded about it.</p>;
+  return <dl className={cn("divide-y", className)}>{wrong.map((l, i) => <div key={i} className={cn("grid gap-x-6 gap-y-0.5 py-3 first:pt-0 last:pb-0", l.head && "sm:grid-cols-[9rem_minmax(0,1fr)]")}>{l.head ? <dt className="text-ink-2">{l.head}</dt> : <dt className="sr-only">Seen</dt>}<dd className="min-w-0 leading-[1.7]"><Rich tone="plain">{l.text}</Rich></dd></div>)}</dl>;
+}
+const HARM: Record<string, [icon: Icon, hue: number]> = { escalation: [ArrowFatLinesUpIcon, 25], access: [DoorOpenIcon, 25], data: [DatabaseIcon, 300], outage: [PowerIcon, 62], future: [HourglassMediumIcon, 62], reach: [ShareNetworkIcon, 262], logs: [EyeSlashIcon, 232], response: [LifebuoyIcon, 185] };
+/** What it can lead to. Each consequence has its own sign. */
+export function Harm({ f, one }: { f: FindingFull; one?: boolean }) {
+  const why = readWhy(f.risk);
+  if (!why.length) return <p className="text-ink-2">The control says nothing about the consequences.</p>;
+  return <ul className={cn("grid gap-x-8 gap-y-5", !one && why.length > 1 && "md:grid-cols-2")}>{why.map((l, i) => { const [icon, hue] = HARM[l.head?.toLowerCase() ?? ""] ?? [WarningIcon, 62]; return <li key={i} className="flex min-w-0 gap-3.5"><Tile icon={icon} hue={hue} /><div className="min-w-0"><p className="font-medium">{l.head ?? "Risk"}</p><p className="mt-0.5 leading-[1.65] text-ink-2"><Rich tone="plain">{l.text}</Rich></p></div></li>; })}</ul>;
+}
+/** What to do, in order, or the commands that do it. */
+export function Repair({ f, bare }: { f: Pick<FindingFull, "remediation" | "fix" | "steps">; bare?: boolean }) {
+  const { actions, where } = readFix(f.remediation || f.fix), cmds = f.steps.filter((s) => s.command), [view, setView] = useState("steps"), commands = view === "commands" && cmds.length > 0;
+  const body = commands ? <ol className="space-y-5 p-5">{cmds.map((s, i) => <li key={i}><p className="font-medium">{s.title}</p>{s.detail && <p className="text-sm text-ink-2">{s.detail}</p>}<Command>{s.command!}</Command></li>)}</ol>
+    : actions.length ? <ol className="p-5">{actions.map((a, i) => <li key={i} className="group/s relative flex gap-4 pb-5 last:pb-0"><span aria-hidden className="absolute bottom-0 left-[13px] top-8 w-px bg-line group-last/s:hidden" /><span aria-hidden className="num grid size-7 shrink-0 place-items-center rounded-full border bg-surface text-sm font-medium">{i + 1}</span><p className="min-w-0 flex-1 pt-0.5 leading-[1.7]"><Rich tone="plain">{a}</Rich></p></li>)}</ol>
+    : <p className="p-5 text-ink-2">Nobody has written steps for this yet. A fix can still be made, with steps of your own.</p>;
+  const pick = cmds.length > 0 && <Segmented label="How to fix it, as" value={view} onChange={setView} items={[{ key: "steps", label: "Steps" }, { key: "commands", label: "Commands" }]} />;
+  if (bare) return <div className="-mx-5 -my-1">{pick && <div className="mb-3 px-5">{pick}</div>}<div className="mx-5 overflow-hidden rounded-lg border">{where && <Trail where={where} />}{body}</div></div>;
+  return <Panel title="How to fix it" about={actions.length > 0 && `${plural(actions.length, "step")}, carried out by a person`} actions={pick} body="p-0"><div className="border-t">{where && <Trail where={where} />}{body}</div></Panel>;
+}
+const PLAN: Record<string, [at: number, say: string]> = { draft: [0, "Written, not sent for approval yet"], in_review: [1, "Waits for approval"], approved: [2, "Approved, to be carried out"], applied: [3, "Carried out, the next read proves it"], verified: [4, "Proved fixed"], not_fixed: [2, "Carried out, but it is still there"], rejected: [0, "Sent back to the writer"] };
+/** What the fix brings and how far it is, or how the finding ended. */
+export function Outcome({ f, className }: { f: FindingFull; className?: string }) {
+  const by = f.score !== null && f.score_after !== null ? Math.round(f.score_after) - Math.round(f.score) : 0, plan = f.plan && PLAN[f.plan.status], person = usePerson();
+  if (f.status !== "open") {
+    const fixed = f.status === "resolved", held = f.status === "accepted";
+    return <div className={cn("flex gap-3.5", className)}><Tile icon={fixed ? SealCheckIcon : held ? ShieldCheckIcon : PauseCircleIcon} hue={fixed ? 145 : 232} className="size-11" /><div className="min-w-0"><p className="text-md font-medium">{fixed ? "Fixed" : held ? "Risk accepted" : "Paused"}</p><p className="text-ink-2">{fixed ? `A complete read showed that it is gone${f.resolved_at ? `, ${dateTime(f.resolved_at)}` : ""}.` : held ? "It does not lower the score any more." : f.suppressed_until ? `It comes back on ${date(f.suppressed_until)}.` : "It comes back when somebody opens it again."}</p>{f.accepted_reason && !fixed && <p className="mt-3 rounded-md bg-soft px-3.5 py-2.5 [overflow-wrap:anywhere]">{f.accepted_reason}</p>}</div></div>;
+  }
+  return (
+    <div className={className}>
+      {f.score !== null ? <div className="flex items-center gap-4"><Dial value={f.score} label="Now" />{by > 0 && <><span aria-hidden className="flex flex-1 items-center"><span className="h-px flex-1 bg-line-strong" /><span className="num rounded-sm bg-good-soft px-2 py-0.5 text-sm font-medium text-good-ink">+{by}</span><span className="h-px flex-1 bg-line-strong" /></span><Dial value={f.score_after!} label="Fixed" /></>}</div> : <p className="text-ink-2">It has no score yet. One comes with the next assessment.</p>}
+      {plan && f.plan && <Link href={`/plans/${f.plan.id}`} className="group mt-5 block border-t pt-4"><span className="flex items-baseline justify-between gap-3"><span className="font-medium group-hover:underline">Fix #{f.plan.number}</span><span className="num text-sm text-ink-2">{plan[0]} of 4</span></span><span aria-hidden className="mt-2.5 grid grid-cols-4 gap-1">{[0, 1, 2, 3].map((i) => <span key={i} className={cn("h-1.5 rounded-full", i < plan[0] ? (f.plan!.status === "not_fixed" ? "bg-bad" : "bg-good") : "bg-[var(--track)]")} />)}</span><span className={cn("mt-2 block text-sm", f.plan.status === "not_fixed" ? "text-bad-ink" : "text-ink-2")}>{plan[1]}</span></Link>}
+      {!plan && <p className="mt-5 border-t pt-4 text-sm text-ink-2">{f.assigned_to ? `Assigned to ${person(f.assigned_to)}. ` : ""}No fix has been started.</p>}
     </div>
   );
 }
+const Dial = ({ value, label }: { value: number; label: string }) => <span className="shrink-0 text-center"><span className="relative grid size-[4.75rem] place-items-center"><Ring value={value} color={`var(--band-${bandOf(value)})`} className="absolute inset-0 !size-full" /><span className="figure text-xl">{Math.round(value)}</span></span><span className="mt-1.5 block text-sm text-ink-2">{label}</span></span>;
 
 /** The same as plain text, for the ticket system of the company. */
 export function ticket(f: FindingFull, link: string) {

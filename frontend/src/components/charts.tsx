@@ -183,3 +183,25 @@ export function Shares({ items, label, max = 6 }: { items: { key: string; name: 
     </ul>
   );
 }
+
+export type Spoke = { key: string; label: string; /** From 0 to 1. */ value: number; /** What the number means, in words. */ said: string; /** Something here did not fit lately. */ odd?: boolean };
+/** Several traits of one thing on a common centre. The rings are quarters; the further out, the steadier. */
+export function Radar({ spokes, label, className }: { spokes: Spoke[]; label: string; className?: string }) {
+  const [at, setAt] = useState<number | null>(null), R = 78, C = { x: 150, y: 104 }, on = at === null ? null : spokes[at];
+  const p = (i: number, r: number): [number, number] => { const a = (i / spokes.length) * 2 * Math.PI - Math.PI / 2; return [Math.round((C.x + Math.cos(a) * r) * 10) / 10, Math.round((C.y + Math.sin(a) * r) * 10) / 10]; };
+  const ring = (r: number) => spokes.map((_, i) => p(i, r).join()).join(" "), dots = spokes.map((s, i) => p(i, Math.max(0.04, Math.min(1, s.value)) * R));
+  if (spokes.length < 3) return <p className={cn("grid min-h-40 place-items-center rounded-md bg-soft px-6 text-center text-sm text-ink-2", className)}>Too little is known yet to draw a shape.</p>;
+  const near = (e: React.PointerEvent<SVGSVGElement>) => { const b = e.currentTarget.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * 300 - C.x, y = ((e.clientY - b.top) / b.height) * 208 - C.y; if (Math.hypot(x, y) > R + 22) return setAt(null); const turn = 2 * Math.PI, a = (Math.atan2(y, x) + Math.PI / 2 + turn) % turn; setAt(Math.round((a / turn) * spokes.length) % spokes.length); };
+  return (
+    <div className={cn("relative mx-auto max-w-[22rem]", className)}>
+      <svg role="img" aria-label={`${label}: ${spokes.map((s) => `${s.label} ${Math.round(s.value * 100)}%`).join(", ")}`} viewBox="0 0 300 208" className="still block w-full overflow-visible" onPointerMove={near} onPointerLeave={() => setAt(null)}>
+        {[1, 0.75, 0.5, 0.25].map((k) => <polygon key={k} points={ring(R * k)} fill={k === 1 ? "var(--soft)" : "none"} stroke="var(--line)" />)}
+        {spokes.map((s, i) => { const [x, y] = p(i, R); return <line key={s.key} x1={C.x} y1={C.y} x2={x} y2={y} stroke={at === i ? "var(--line-strong)" : "var(--line)"} />; })}
+        <polygon points={dots.map((d) => d.join()).join(" ")} fill="var(--series-1)" fillOpacity={0.18} stroke="var(--series-1)" strokeWidth={1.75} strokeLinejoin="round" />
+        {dots.map(([x, y], i) => <circle key={spokes[i].key} cx={x} cy={y} r={at === i ? 5 : spokes[i].odd ? 4.5 : 3} fill={spokes[i].odd ? "var(--series-2)" : "var(--series-1)"} stroke="var(--surface)" strokeWidth={spokes[i].odd || at === i ? 2 : 1.25} />)}
+        {spokes.map((s, i) => { const [x, y] = p(i, R + 13), side = Math.abs(x - C.x) < 4 ? "middle" : x > C.x ? "start" : "end"; return <text key={s.key} x={x} y={y + (side === "middle" ? (y < C.y ? 0 : 7) : 4)} textAnchor={side} fontSize="11.5" fill={at === i ? "var(--ink)" : "var(--ink-2)"}>{s.label}</text>; })}
+      </svg>
+      {on && at !== null && <div role="status" className="pointer-events-none absolute z-20 w-max max-w-[13rem] -translate-x-1/2 -translate-y-full rounded-md border bg-surface px-3 py-2 text-left text-sm shadow-pop" style={{ left: `${(dots[at][0] / 300) * 100}%`, top: `calc(${(dots[at][1] / 208) * 100}% - 10px)` }}><b className="block font-medium">{on.label}</b><span className="block text-ink-2 [overflow-wrap:anywhere]">{on.said}</span>{on.odd && <span className="block text-bad-ink">Did not fit lately</span>}</div>}
+    </div>
+  );
+}

@@ -42,7 +42,7 @@ func (a *API) home(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := obj{"posture": posture, "wins": cur["wins"], "weakest": weakest, "platforms": cur["native_types"]}
+	out := obj{"posture": posture, "wins": cur["wins"], "weakest": weakest}
 
 	args := &store.Args{}
 	t := args.Add(c.Tenant.ID)
@@ -66,7 +66,7 @@ func (a *API) home(c *web.Ctx) (any, error) {
 	args = &store.Args{}
 	t, me := args.Add(c.Tenant.ID), args.Add(c.User.Email)
 	// One list, sorted by how much each thing matters. rank: what waits for
-	// this person comes before what anybody could do. Two of each kind are
+	// this person comes before what anybody could do. Three of each kind are
 	// always there, however many alerts there are.
 
 	out["todo"], err = c.List(`SELECT kind, id, title, detail, severity, platform, at, rank, type, subject_id, what, ref FROM (SELECT *, row_number() OVER (PARTITION BY kind ORDER BY array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC, id) AS nth FROM (
@@ -78,7 +78,7 @@ func (a *API) home(c *web.Ctx) (any, error) {
 				AND NOT EXISTS (SELECT 1 FROM {alert} l WHERE l.kind = 'exposed_secret' AND l.ref_id = f.id AND l.status = 'open')`+see(c.Can(authz.Exposure) && s.empty())+` ORDER BY f.detected_at DESC LIMIT 4)
 			UNION ALL (SELECT 'anomaly', x.id, x.title, x.observed, x.severity, x.platform, x.last_at, 2, p.principal_type, p.id, x.kind, '' FROM {behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = `+t+` AND x.status = 'new'
 				AND NOT EXISTS (SELECT 1 FROM {alert} l WHERE l.kind = 'anomaly' AND l.subject_id = x.principal_id AND l.status = 'open')`+see(c.Can(authz.Write))+on("p.platform", "p.connection_id")+` ORDER BY x.last_at DESC LIMIT 4)
-		) x) x ORDER BY (nth > 2 AND severity <> 'critical'), (kind IN ('alert','leak','anomaly') AND severity <> 'critical'), rank, array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC, id LIMIT 16`, args.List...)
+		) x) x ORDER BY (nth > 3 AND severity <> 'critical'), (kind IN ('alert','leak','anomaly') AND severity <> 'critical'), rank, array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC, id LIMIT 20`, args.List...)
 	if err != nil {
 		return nil, err
 	}
@@ -115,9 +115,6 @@ func (a *API) home(c *web.Ctx) (any, error) {
 			return `SELECT o.id, o.change_type, o.object_class, o.object_id, o.display_name AS name, o.platform, o.actor, o.detected_at AS at, (SELECT i.type FROM {object_index} i WHERE i.id = o.object_id LIMIT 1) AS type, (SELECT json_agg(f->>'field') FROM jsonb_array_elements(o.fields) f) AS fields
 				FROM {object_change} o WHERE o.tenant_id = ` + args.Add(c.Tenant.ID) + s.where(args, "o.platform", "o.connection_id") + ` AND o.object_class IN ('principal','credential','access_role') ORDER BY o.detected_at DESC, o.id DESC LIMIT 7`
 		},
-		"calls": func(args *store.Args) string {
-			return `SELECT d::date AS date, coalesce(sum(e.total), 0)::bigint AS total, coalesce(sum(e.denied), 0)::bigint AS denied FROM generate_series(current_date - 13, current_date, interval '1 day') d LEFT JOIN {activity_daily} e ON e.tenant_id = ` + args.Add(c.Tenant.ID) + ` AND e.kind = 'all' AND e.day = d::date` + s.where(args, "e.platform", "e.connection_id") + ` GROUP BY 1 ORDER BY 1`
-		},
 	}
 	var jobs []func() error
 	var mu sync.Mutex
@@ -132,7 +129,31 @@ func (a *API) home(c *web.Ctx) (any, error) {
 			return err
 		})
 	}
+	jobs = append(jobs, func() error {
+		rows, err := a.keep(c, []any{"apps", s.key()}, func(c *web.Ctx) (any, error) { return a.sideBySide(c, s) })
+		mu.Lock()
+		out["apps"] = rows
+		mu.Unlock()
+		return err
+	})
 	return out, together(jobs...)
+}
+
+// sideBySide is one row per connected platform with the few numbers that tell
+// them apart, the weakest first. Calls are counted per day for two weeks, the
+// quiet days included, so that every row has the same length.
+func (a *API) sideBySide(c *web.Ctx, s scope) (any, error) {
+	args := &store.Args{}
+	t := args.Add(c.Tenant.ID)
+	return c.List(`WITH n AS (SELECT n.platform, count(*) AS connections, count(*) FILTER (WHERE n.status IN ('auth_failed','unreachable','error')) AS trouble FROM {platform_connection} n WHERE n.tenant_id = `+t+` AND n.deleted_at IS NULL`+s.where(args, "n.platform", "n.id")+` GROUP BY 1),
+			p AS (SELECT p.platform, count(*) AS identities, count(*) FILTER (WHERE p.is_privileged) AS privileged, count(*) FILTER (WHERE p.owner_team IS NULL) AS unowned FROM {principal} p WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL AND p.identity_class <> 'human'`+s.where(args, "p.platform", "p.connection_id")+` GROUP BY 1),
+			f AS (SELECT f.platform, count(*) FILTER (WHERE f.severity = 'critical') AS critical, count(*) FILTER (WHERE f.severity = 'high') AS high, count(*) FILTER (WHERE f.severity = 'medium') AS medium, count(*) FILTER (WHERE f.severity = 'low') AS low FROM {ispm_nhi_findings} f WHERE f.tenant_id = `+t+` AND f.status = 'open'`+s.where(args, "f.platform", "f.connection_id")+` GROUP BY 1),
+			s AS (SELECT s.platform, round(avg(s.score), 1) AS score FROM {ispm_subject_posture} s WHERE s.tenant_id = `+t+s.where(args, "s.platform", "s.connection_id")+` GROUP BY 1),
+			d AS (SELECT e.platform, e.day, sum(e.total)::bigint AS n FROM {activity_daily} e WHERE e.tenant_id = `+t+` AND e.kind = 'all' AND e.day > current_date - 14`+s.where(args, "e.platform", "e.connection_id")+` GROUP BY 1, 2)
+		SELECT n.platform, n.connections, n.trouble, coalesce(p.identities, 0) AS identities, coalesce(p.privileged, 0) AS privileged, coalesce(p.unowned, 0) AS unowned, s.score,
+			json_build_object('critical', coalesce(f.critical, 0), 'high', coalesce(f.high, 0), 'medium', coalesce(f.medium, 0), 'low', coalesce(f.low, 0)) AS open,
+			(SELECT json_agg(coalesce(d.n, 0) ORDER BY g.day) FROM generate_series(current_date - 13, current_date, interval '1 day') g(day) LEFT JOIN d ON d.platform = n.platform AND d.day = g.day::date) AS calls
+		FROM n LEFT JOIN p USING (platform) LEFT JOIN f USING (platform) LEFT JOIN s USING (platform) ORDER BY s.score NULLS LAST, n.platform`, args.List...)
 }
 
 // named adds what the platform itself calls each of these things: the stored

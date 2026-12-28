@@ -19,8 +19,8 @@ export function OddRows({ groups, action }: { groups: Anomaly[][]; action?: (id:
   return (
     <ul className="divide-y border-t">{groups.map((items) => { const a = items[0], what = [...new Set(items.map((x) => bare(x).replace(/^./, (c) => c.toLowerCase())))]; return (
       <li key={a.principal_id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-5 py-3.5"><PlatformTile name={a.platform} type={a.type} />
-        <div className="min-w-0 flex-1 basis-52"><p className="truncate"><Link href={`/genome/${a.principal_id}`} className="font-medium hover:underline">{a.principal_name}</Link>{a.type && <span className="ml-2 text-sm text-ink-3">{n.type(a.type)}</span>}</p><p className="truncate text-sm text-ink-2" title={what.join(", ")}>{what.join(", ")}</p></div>
-        <Severity value={worst(items)} className="w-24" />{action?.(a.principal_id)}
+        <div className="min-w-0 flex-1 basis-52 max-sm:basis-[calc(100%-52px)]"><p className="truncate"><Link href={`/genome/${a.principal_id}`} className="font-medium hover:underline">{a.principal_name}</Link>{a.type && <span className="ml-2 text-sm text-ink-3">{n.type(a.type)}</span>}</p><p className="truncate text-sm text-ink-2" title={what.join(", ")}>{what.join(", ")}</p></div>
+        <Severity value={worst(items)} className="w-24 max-sm:w-auto max-sm:flex-1 max-sm:pl-[52px]" />{action?.(a.principal_id)}
       </li>); })}</ul>
   );
 }

@@ -35,13 +35,14 @@ export type Day = { date: string; identities: number; people: number; credential
 export type Sample = { state: "none" | "preparing" | "ready" | "failed"; done?: number; days?: number; made_at?: string; open: boolean; home: string };
 export type Home = {
   posture: { score: number | null; grade: string | null; band: Band | null; bands: Bands; open: Counts; pillars: Pillar[]; trend: TrendPoint[]; new_last_7d: number; resolved_last_7d: number; total_findings: number; subjects: number; computed_at: string | null };
-  wins: Win[]; weakest: Weak[]; platforms: TypeScore[];
+  wins: Win[]; weakest: Weak[];
+  /** One row per connected platform, the weakest first. calls: the last 14 days. */
+  apps: { platform: string; connections: number; trouble: number; identities: number; privileged: number; unowned: number; score: number | null; open: Counts; calls: number[] }[];
   counts: Record<"identities" | "identities_new" | "people" | "privileged" | "unowned" | "idle" | "credentials" | "expiring" | "events_24h", number>;
   todo: Todo[]; waiting: Record<"alerts" | "critical_alerts" | "plans_review" | "plans_apply" | "plans_open" | "anomalies" | "leaks" | "investigations", number>;
   expiring: { id: string; name: string; platform: string; type: string; expires_at: string; holder_id: string | null; holder: string | null; owner_team: string | null }[];
   connections: { id: string; name: string; platform: string; status: string; last_full_sync: string | null; last_error: string | null; score: number | null; identities: number; of: number; trouble: number }[];
   changes: { id: number; change_type: string; object_class: string; object_id: string; name: string; platform: string; actor: string | null; at: string; type: string | null; fields: string[] | null }[];
-  calls: { date: string; total: number; denied: number }[];
 };
 export type Run = { id: string; status: string; run_type: string; started_at: string | null; finished_at: string | null; objects_seen: number; objects_written: number; objects_deleted: number; error: string | null; requested_by: string };
 /** A connection as every choice in the console knows it. */
@@ -88,7 +89,7 @@ export type Scan = { scan_id: string; started_at: string; completed_at: string |
 export type Alert = { id: string; kind: string; severity: Sev; platform: string; connection_id: string | null; connection_name: string | null; subject_type: string; subject_id: string | null; subject_name: string; title: string; detail: string | null; ref_type: string | null; ref_id: string | null; status: string; assigned_to: string | null; created_at: string; closed_by: string | null; closed_at: string | null; type: string | null; score: number | null; owner_team: string | null };
 export type AlertCounts = { open: number; acknowledged: number; closed: number; critical: number; high: number; last_7d: number; kinds: Record<string, number> };
 export type Part = { name: string; count: number; share: number };
-export type Behave = { id: string; name: string; platform: string; type: string; owner_team: string | null; connection_name: string; status: string; days_seen: number; days_needed: number; events: number; daily_mean: number; daily_stddev: number; error_rate: number; last_active_at: string | null; anomalies: number; top_actions: string[]; countries: Part[]; by_hour: number[] | null };
+export type Behave = { id: string; name: string; platform: string; type: string; owner_team: string | null; connection_name: string; status: string; days_seen: number; days_needed: number; events: number; daily_mean: number; daily_stddev: number; error_rate: number; last_active_at: string | null; anomalies: number; top_actions: string[]; actions: Part[]; resources: Part[]; networks: Part[]; countries: Part[]; odd: string[]; by_hour: number[] | null };
 export type Anomaly = { id: string; principal_id: string; principal_name?: string; type?: string; platform: string; kind: string; severity: Sev; title: string; observed: string; expected: string; score: number; first_at: string; last_at: string; event_count: number; status: string; decided_by: string | null; decided_at: string | null; note: string };
 export type BehaveFull = Omit<Behave, "countries" | "by_hour" | "top_actions" | "anomalies"> & { learned_from: string; learned_to: string; actions: Part[]; resources: Part[]; networks: Part[]; countries: Part[]; hours: number[]; daily: { date: string; count: number }[]; anomalies: Anomaly[]; updated_at: string };
 export type Summary = { total: number; denied: number; errors: number; writes: number; identities: number; addresses: number; step: "day" | "hour"; series: { at: string; total: number; denied: number; errors: number; writes: number }[]; services: { name: string; platform: string; count: number; denied: number }[]; actions: { name: string; service: string; is_write: boolean; count: number; denied: number }[]; identities_top: { id: string; name: string; platform: string; type: string | null; connection_name: string | null; count: number; denied: number }[]; countries: { name: string; count: number; denied: number }[] };

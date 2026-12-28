@@ -1,11 +1,23 @@
-import { Shape } from "./charts";
+import { country, int } from "@/lib/format";
+import type { Part } from "@/lib/types";
+import type { Spoke } from "./charts";
 
 const two = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
-/** A normal day from midnight to midnight as one small shape: office hours, the night, or all day. */
-export function DayHours({ hours }: { hours: number[] | null }) {
-  const none = !hours || !hours.some(Boolean);
-  return none ? <span className="text-ink-3">Not known yet</span> : <Shape data={hours} label={`Works ${span(hours)}`} title={`${span(hours).replace(/^./, (c) => c.toUpperCase())}, UTC`} />;
+type Habit = { actions: Part[]; resources: Part[]; networks: Part[]; countries: Part[]; day: number[] | null; mean: number; spread: number; odd: string[] };
+/** How steady an identity is, trait by trait: how often it does the same thing, from the same place, at the same time, as much as usual. */
+export function spokes(h: Habit): Spoke[] {
+  const top = (key: string, label: string, v: Part[], kind: string, say = (x: string) => x): Spoke => ({ key, label, value: v[0]?.share ?? 0, said: v[0] ? `${say(v[0].name)}, ${Math.round(v[0].share * 100)}% of its calls` : "Not known yet", odd: h.odd.includes(kind) });
+  const day = h.day ?? [], all = day.reduce((a, b) => a + b, 0), busy = [...day].sort((a, b) => b - a).slice(0, 10).reduce((a, b) => a + b, 0), even = h.mean > 0 ? Math.max(0, 1 - h.spread / h.mean) : 0;
+  // What a platform does not tell, such as the resource of a sign-in, has no spoke: nothing known is not the same as unsteady.
+  return [
+    top("a", "Actions", h.actions, "new_action"), top("r", "Resources", h.resources, "new_resource"),
+    { key: "h", label: "Hours", value: all ? busy / all : 0, said: all ? `${Math.round((busy / all) * 100)}% of its calls in its 10 busiest hours` : "Not known yet", odd: h.odd.includes("unusual_hour") },
+    { key: "v", label: "Volume", value: even, said: `${int(Math.round(h.mean))} calls a day, give or take ${int(Math.round(h.spread))}`, odd: h.odd.includes("volume") },
+    top("n", "Network", h.networks, "new_network"), top("c", "Country", h.countries, "new_country", country),
+  ].filter((s) => s.said !== "Not known yet");
 }
+/** The shape in words: what it is steadiest at and what varies most. */
+export function steady(v: Spoke[]) { const s = [...v].sort((a, b) => b.value - a.value); return { most: s[0], least: s[s.length - 1] }; }
 /** The hours of a day in words: the shortest stretch that holds nearly all the calls. */
 export function span(day: number[]) {
   const all = day.reduce((a, b) => a + b, 0);

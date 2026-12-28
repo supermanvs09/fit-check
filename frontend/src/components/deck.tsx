@@ -1,12 +1,13 @@
 "use client";
 import { Check, ChevronLeft, ChevronRight, CircleCheck, Clock3, OctagonAlert, Undo2, Wrench, X } from "lucide-react";
+import { DnaIcon, KeyIcon, SirenIcon, StampIcon, WrenchIcon, type Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ago, int, plural } from "@/lib/format";
 import { useAct, useCan, useGet, useNames } from "@/lib/hooks";
-import type { Anomaly, FindingFull, Home, Leak, PageOf, PlanFull, Todo } from "@/lib/types";
+import type { Anomaly, Can, FindingFull, Home, Leak, PageOf, PlanFull, Todo } from "@/lib/types";
 import { land, useDecide } from "./anomaly";
 import { PlatformTile } from "./brand";
 import { PlanDialog, Steps } from "./finding";
@@ -129,43 +130,54 @@ function LeakCard({ t, onDone, extra }: Card) {
 }
 const CARDS = { plan_review: Review, plan_apply: Apply, alert: AlertCard, anomaly: AnomalyCard, leak: LeakCard };
 
-/** Everything that waits for a person, one at a time, decided without leaving the page. */
-export function Deck({ items, waiting, calm }: { items: Home["todo"]; waiting: number; /** What stands here when nothing waits from the start. */ calm?: React.ReactNode }) {
-  const [gone, setGone] = useState<string[]>([]), [later, setLater] = useState<string[]>([]), [at, setAt] = useState(""), box = useRef<HTMLElement>(null), row = useRef<HTMLUListElement>(null);
-  const open = items.filter((x) => !gone.includes(key(x))), queue = [...open.filter((x) => !later.includes(key(x))), ...open.filter((x) => later.includes(key(x)))];
-  const now = queue.find((x) => key(x) === at) ?? queue[0], i = now ? queue.indexOf(now) : -1, total = Math.max(queue.length, waiting);
-  const go = (n: number) => { const x = queue[(n + queue.length) % queue.length]; if (x) setAt(key(x)); }, next = () => { const x = queue[i + 1] ?? queue[0]; return x && x !== now ? key(x) : ""; };
-  const done = () => { const to = next(); setGone((g) => [...g, key(now)]); setAt(to); box.current?.scrollIntoView({ block: "nearest" }); };
-  const putOff = () => { const to = next(); setLater((l) => [...l.filter((k) => k !== key(now)), key(now)]); setAt(to); };
-  useEffect(() => { const el = row.current, on = el?.querySelector<HTMLElement>("[aria-current]"); if (el && on) el.scrollLeft = on.offsetLeft - 24; }, [at]);
+type Kind = Todo["kind"];
+/** The kinds of work, each with the list behind it. What a person has no right to is not shown. */
+const QUEUES: { kind: Kind; name: string; one: string; icon: Icon; all: string; count: keyof Home["waiting"]; need?: Can }[] = [
+  { kind: "alert", name: "Alerts", one: "alert", icon: SirenIcon, all: "/notifications/alerts", count: "alerts" },
+  { kind: "plan_review", name: "To approve", one: "fix to approve", icon: StampIcon, all: "/approvals", count: "plans_review", need: "approve" },
+  { kind: "plan_apply", name: "To carry out", one: "fix to carry out", icon: WrenchIcon, all: "/plans?status=approved", count: "plans_apply", need: "write" },
+  { kind: "anomaly", name: "Unusual", one: "unusual thing", icon: DnaIcon, all: "/genome/unusual", count: "anomalies", need: "write" },
+  { kind: "leak", name: "Exposed", one: "exposed secret", icon: KeyIcon, all: "/exposure", count: "leaks", need: "exposure" },
+];
+
+/** Everything that waits for a person: the kinds of work with their numbers, and below them one thing at a time, decided without leaving the page. */
+export function Deck({ h, title, about, calm }: { h: Home; title: string; about: React.ReactNode; /** What stands here when nothing waits from the start. */ calm?: React.ReactNode }) {
+  const can = useCan(), [gone, setGone] = useState<string[]>([]), [later, setLater] = useState<string[]>([]), [at, setAt] = useState(""), [pick, setPick] = useState<Kind | "">(""), box = useRef<HTMLElement>(null);
+  const open = h.todo.filter((x) => !gone.includes(key(x))), queue = [...open.filter((x) => !later.includes(key(x))), ...open.filter((x) => later.includes(key(x)))];
+  const left = (k: Kind, n: number) => Math.max(n - gone.filter((g) => g.startsWith(k + ":")).length, open.filter((x) => x.kind === k).length, 0), rows = QUEUES.filter((q) => !q.need || can(q.need)).map((q) => ({ ...q, n: left(q.kind, h.waiting[q.count]) }));
+  const now = queue.find((x) => key(x) === at) ?? queue.find((x) => x.kind === (pick || (h.waiting.critical_alerts ? "alert" : ""))) ?? queue[0], mine = now ? queue.filter((x) => x.kind === now.kind) : [], i = now ? mine.indexOf(now) : -1, here = rows.find((r) => r.kind === now?.kind);
+  const after = mine.filter((x) => x !== now).slice(0, 2);
+  const go = (n: number) => { const x = mine[(n + mine.length) % mine.length]; if (x) setAt(key(x)); };
+  const next = () => { setPick(now.kind); const x = mine[i + 1] ?? mine[0]; setAt(x && x !== now ? key(x) : ""); };
+  const done = () => { next(); setGone((g) => [...g, key(now)]); box.current?.scrollIntoView({ block: "nearest" }); };
+  const putOff = () => { next(); setLater((l) => [...l.filter((k) => k !== key(now)), key(now)]); };
   const move = useRef<(n: number) => void>(() => {});
-  useEffect(() => { move.current = (n) => queue.length > 1 && go(i + n); });
+  useEffect(() => { move.current = (n) => mine.length > 1 && go(i + n); });
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input,textarea,select,[role=dialog]")) return; if (e.key === "j") move.current(1); if (e.key === "k") move.current(-1); };
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);
   }, []);
   if (!now && !gone.length && calm) return calm;
-  if (!now) return (
-    <section aria-label="Your decisions" className="rounded-lg border bg-surface">
-      <Empty icon={CircleCheck} title={gone.length ? `All done, ${plural(gone.length, "decision")} made` : "Nothing needs you right now"} className="py-14" action={<LinkButton href="/findings">See open findings</LinkButton>}>New alerts, fixes to approve and unusual behaviour show up here.</Empty>
-    </section>
-  );
-  const One = CARDS[now.kind], skip = queue.length > 1 && <Button look="quiet" className="max-sm:hidden" onClick={putOff}><Clock3 />Later</Button>;
+  const One = now ? CARDS[now.kind] : null, skip = mine.length > 1 && <Button look="quiet" className="max-sm:hidden" onClick={putOff}><Clock3 />Later</Button>;
   return (
-    <section ref={box} aria-label="Your decisions" className="min-w-0 scroll-mt-20 rounded-lg border bg-surface">
-      <div className="flex items-center gap-3 border-b py-3 pl-5 pr-3 md:pl-6">
-        <span className="size-2 shrink-0 rounded-full bg-wait" aria-hidden />
-        <span className="min-w-0 flex-1 truncate font-medium">{what(now)}<span className="font-normal text-ink-2 max-sm:hidden">, {ago(now.at)}</span></span>
-        <span className="num text-sm text-ink-2" aria-live="polite">{i + 1} of {int(total)}</span>
-        {queue.length > 1 && <span className="flex"><IconButton label="Previous (K)" onClick={() => go(i - 1)}><ChevronLeft /></IconButton><IconButton label="Next (J)" onClick={() => go(i + 1)}><ChevronRight /></IconButton></span>}
-      </div>
-      <div key={key(now)} className="fade-in"><One t={now} onDone={done} extra={skip} /></div>
-      {queue.length > 1 && (
-        <ul ref={row} className="relative flex gap-1.5 overflow-x-auto border-t p-3 md:px-4 [scrollbar-width:thin]" aria-label="Up next">
-          {queue.map((x) => <li key={key(x)} className="shrink-0"><button type="button" aria-current={x === now || undefined} onClick={() => setAt(key(x))} className={cn("item flex w-56 items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors", x === now ? "bg-active" : "hover:bg-sunken")}><PlatformTile name={x.platform} type={x.type} className="size-8" /><span className="min-w-0"><span className="block truncate font-medium">{x.title}</span><span className="block truncate text-sm text-ink-2">{later.includes(key(x)) ? "Later" : what(x)}</span></span></button></li>)}
-        </ul>
-      )}
+    <section ref={box} aria-label="What needs you" className="flex min-w-0 scroll-mt-20 flex-col overflow-hidden rounded-lg border bg-surface">
+      <header className="px-5 pb-5 pt-5 md:px-6 md:pt-6"><h2 className="text-[1.5rem] font-medium leading-[2rem] tracking-[-0.016em] text-balance max-md:text-[1.3rem] max-md:leading-[1.7rem]">{now ? title : `All done, ${plural(gone.length, "decision")} made`}</h2><p className="mt-1 text-ink-2">{about}</p></header>
+      <ul aria-label="Kinds of work" className="flex gap-px overflow-x-auto border-y bg-line [scrollbar-width:none]">
+        {rows.map((r) => { const on = Boolean(now) && r.kind === now?.kind, has = queue.find((x) => x.kind === r.kind); return (
+          <li key={r.kind} className="min-w-[7.5rem] flex-1 bg-surface"><button type="button" aria-pressed={on} disabled={!has} onClick={() => { setPick(r.kind); setAt(has ? key(has) : ""); }} className={cn("icon relative flex h-full w-full flex-col items-start px-4 py-3.5 text-left transition-colors md:first:pl-6", on ? "bg-brand-soft" : has ? "hover:bg-soft" : "cursor-default")}>
+            <span className={cn("flex items-center gap-2 whitespace-nowrap text-sm", on ? "text-brand-ink" : "text-ink-2")}><r.icon weight={on ? "fill" : "regular"} className="size-[18px]" />{r.name}</span>
+            <span className={cn("figure mt-1.5 flex items-center text-[1.375rem] leading-7", !r.n && "text-ink-3")}>{r.n ? int(r.n) : <Check className="size-5 text-good-ink" aria-label="Nothing waits" />}</span>
+            {on && <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-brand" />}
+          </button></li>); })}
+      </ul>
+      {now && One !== null && here ? (
+        <>
+          <div key={key(now)} className="fade-in flex-1"><One t={now} onDone={done} extra={skip} /></div>
+          {after.length > 0 && <ul aria-label="Next in line" className="border-t px-2.5 py-2 md:px-3.5">{after.map((x) => <li key={key(x)}><button type="button" onClick={() => setAt(key(x))} className="item flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-sunken"><PlatformTile name={x.platform} type={x.type} className="size-8" /><span className="min-w-0 flex-1 truncate">{x.title}</span><Severity value={x.severity} className="text-sm text-ink-2" /></button></li>)}</ul>}
+          <footer className="flex items-center gap-2 border-t py-2 pl-5 pr-3 text-sm text-ink-2 md:pl-6"><span className="min-w-0 flex-1 truncate" aria-live="polite">{what(now)} <span className="num">{i + 1}</span> of <span className="num">{int(here.n)}</span>, {ago(now.at)}</span><LinkButton size="sm" look="quiet" href={here.all}>Open the list</LinkButton>{mine.length > 1 && <span className="flex"><IconButton label="Previous (K)" onClick={() => go(i - 1)}><ChevronLeft /></IconButton><IconButton label="Next (J)" onClick={() => go(i + 1)}><ChevronRight /></IconButton></span>}</footer>
+        </>
+      ) : <Empty icon={CircleCheck} title="Nothing waits any more" className="py-14" action={<LinkButton href="/findings">See open findings</LinkButton>}>New alerts, fixes to approve and unusual behaviour show up here.</Empty>}
     </section>
   );
 }
