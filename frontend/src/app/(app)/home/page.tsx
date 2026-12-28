@@ -40,13 +40,13 @@ const ASK: [string, string][] = [["Administrators nobody owns", "/identities?pri
 /** Where things stand, in one sentence and a few facts, and the way to anything else. */
 function Brief({ h }: { h: Home }) {
   const c = h.counts, can = useCan(), bad = h.connections.filter(troubled), inTrouble = h.connections[0]?.trouble ?? 0, all = h.connections[0]?.of ?? 0, link = "hover:underline", w = h.waiting;
-  const scan = useAct(() => api.post<{ new_findings: number; resolved_findings: number }>("/posture/scan", {}), { done: (r) => `Checked. ${int(r?.new_findings ?? 0)} new, ${int(r?.resolved_findings ?? 0)} fixed` });
+  const scan = useAct(() => api.post<{ new_findings: number; resolved_findings: number }>("/posture/scan", {}), { done: (r) => `Assessed. ${int(r?.new_findings ?? 0)} new, ${int(r?.resolved_findings ?? 0)} fixed` });
   return (
     <section aria-label="Where things stand" className="flex flex-col rounded-lg border bg-surface p-5 md:p-6">
       <div className="flex items-center gap-3">
         <span aria-hidden className="relative grid size-11 shrink-0 place-items-center rounded-[28%] bg-[#1c1c1c] text-white dark:ring-1 dark:ring-line-strong"><ShieldCheckIcon weight="fill" className="size-6" /><span className={cn("absolute -bottom-[3px] -right-[3px] size-3.5 rounded-full border-2 border-surface", bad.length ? "bg-bad" : "bg-good")} /></span>
-        <div className="min-w-0 flex-1"><p className="text-md font-medium">Your identities</p><p className="truncate text-sm text-ink-2">{h.posture.computed_at ? `${int(h.posture.subjects)} checked, ${ago(h.posture.computed_at)}` : "Not checked yet"}</p></div>
-        {can("operate") && <Button busy={scan.isPending} onClick={() => scan.mutate()}><RefreshCw />Check now</Button>}
+        <div className="min-w-0 flex-1"><p className="text-md font-medium">Your identities</p><p className="truncate text-sm text-ink-2">{h.posture.computed_at ? `${int(h.posture.subjects)} assessed, ${ago(h.posture.computed_at)}` : "Not assessed yet"}</p></div>
+        {can("operate") && <Button busy={scan.isPending} onClick={() => scan.mutate()}><RefreshCw />Assess now</Button>}
       </div>
       <p className="mt-6 text-[1.5rem] font-medium leading-[2rem] tracking-[-0.016em] text-balance max-md:text-[1.3rem] max-md:leading-[1.7rem]">{say(h)}</p>
       <Rows className="mb-6 mt-5 gap-y-4 sm:grid-cols-[11rem_1fr]" items={[
@@ -55,7 +55,7 @@ function Brief({ h }: { h: Home }) {
         ["Activity", `${short(c.events_24h)} calls in the last 24 hours`, PulseIcon],
       ] as Row[]} />
       <span className="flex-1" />
-      <button type="button" onClick={() => dispatchEvent(new Event("find"))} className="flex h-[52px] w-full items-center gap-3 rounded-md border border-line-strong pl-4 pr-1.5 text-left text-md text-ink-3 transition-colors hover:border-ink-3"><MagnifyingGlassIcon className="size-5 shrink-0 text-ink-2" /><span className="min-w-0 flex-1 truncate">Find an identity, a key, a check or a page</span><span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-[8px] bg-sunken text-ink-2"><ArrowRight className="size-4" /></span></button>
+      <button type="button" onClick={() => dispatchEvent(new Event("find"))} className="flex h-[52px] w-full items-center gap-3 rounded-md border border-line-strong pl-4 pr-1.5 text-left text-md text-ink-3 transition-colors hover:border-ink-3"><MagnifyingGlassIcon className="size-5 shrink-0 text-ink-2" /><span className="min-w-0 flex-1 truncate">Find an identity, a key, a control or a page</span><span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-[8px] bg-sunken text-ink-2"><ArrowRight className="size-4" /></span></button>
       <ul className="mt-3 flex flex-wrap gap-2">{ASK.map(([label, to]) => <li key={to}><Link href={to} className="block rounded-sm bg-sunken px-2.5 py-1.5 text-sm text-ink-2 transition-colors hover:bg-active hover:text-ink">{label}</Link></li>)}</ul>
     </section>
   );
@@ -109,7 +109,7 @@ function Everything({ h }: { h: Home }) {
           { key: "o", label: "No owner", icon: UserMinusIcon, value: int(c.unowned), note: "Nobody to ask", href: "/identities?unowned=1", ...move("unowned", "down", "var(--good)") },
           { key: "k", label: "Credentials", icon: KeyIcon, value: int(c.credentials), note: c.expiring ? `${c.expiring} expire in 30 days` : "None expire soon", href: "/credentials", ...move("credentials") },
         ]} />
-        <Panel title="Biggest gains" about="What raises the score most for the least work" actions={<LinkButton size="sm" look="quiet" href="/checks">All checks</LinkButton>} body="pt-3 pb-3"><Wins items={h.wins.slice(0, 4)} /></Panel>
+        <Panel title="Biggest gains" about="What raises the score most for the least work" actions={<LinkButton size="sm" look="quiet" href="/posture">Posture</LinkButton>} body="pt-3 pb-3"><Wins items={h.wins.slice(0, 4)} /></Panel>
         <Panel title="Score over 30 days" actions={<LinkButton size="sm" look="quiet" href="/posture">Posture</LinkButton>}><Lines height={220} min={floor} max={100} label="Posture score per day" data={trend} series={[{ key: "score", label: "Score", color: "var(--series-1)" }]} band={[80, 100, "Healthy"]} /></Panel>
         <Panel title="Calls by these identities" about="Per day" actions={<LinkButton size="sm" look="quiet" href="/activity">Activity</LinkButton>}>{h.calls.every((d) => !d.total) ? <p className="text-ink-2">No activity has been read yet.</p> : <Columns height={200} label="Calls per day" data={h.calls.map((d) => ({ date: d.date, ok: d.total - d.denied, denied: d.denied }))} series={[{ key: "ok", label: "Allowed", color: "var(--progress)" }, { key: "denied", label: "Refused", color: "var(--series-2)" }]} />}</Panel>
       </div>

@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
   },
+  // Addresses from before, still in mails and bookmarks.
+  async redirects() {
+    return [{ source: "/checks", destination: "/controls", permanent: true }, { source: "/checks/:id", destination: "/controls/:id", permanent: true }];
+  },
   async headers() {
     const csp = [
       "default-src 'self'",

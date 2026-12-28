@@ -103,7 +103,7 @@ func (w *world) checkPrincipal(kind string, p *principal) verdict {
 		if len(p.admin) > 0 {
 			return bad(map[string]any{"comes_from": unique(p.admin)}, "Administrator through %s", some(unique(p.admin), 2))
 		}
-		return ok("None of its %s is an administrator right", plural(len(p.grants), "rule", "rules"))
+		return ok("None of its %s is an administrator right", plural(len(p.grants), "permission", "permissions"))
 	case "wildcard":
 		if len(p.admin) > 0 {
 			return none // said once, by the administrator check
@@ -122,7 +122,7 @@ func (w *world) checkPrincipal(kind string, p *principal) verdict {
 		if len(what) > 0 {
 			return bad(map[string]any{"actions": unique(what), "written_in": unique(where)}, "%s on everything, in %s", some(unique(what), 3), some(unique(where), 2))
 		}
-		return ok("No rule allows all actions on all resources")
+		return ok("No permission allows all actions on all resources")
 	case "escalate":
 		if len(p.admin) > 0 {
 			return none
@@ -380,9 +380,9 @@ func (w *world) checkTrust(kind string, p *principal) verdict {
 	switch kind {
 	case "open_trust":
 		if len(hits) > 0 {
-			return bad(nil, "The trust rule names nobody, so everyone may use it")
+			return bad(nil, "The trust policy names nobody, so everyone may use it")
 		}
-		return ok("Its trust rules name who may use it")
+		return ok("Its trust policies name who may use it")
 	case "unknown_outside":
 		if len(hits) > 0 {
 			return bad(map[string]any{"accounts": hits}, "Trusts %s, which is not on your list", some(hits, 3))

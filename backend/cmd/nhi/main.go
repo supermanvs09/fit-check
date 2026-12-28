@@ -175,7 +175,7 @@ func migrate(ctx context.Context, db *store.DB, out io.Writer) error {
 		if err := catalog.Seed(ctx, db, t.Schema); err != nil {
 			return fmt.Errorf("%s: %w", t.Slug, err)
 		}
-		fmt.Fprintf(out, "%s: %d files applied, %d checks\n", t.Schema, len(done), len(catalog.Rules))
+		fmt.Fprintf(out, "%s: %d files applied, %d controls\n", t.Schema, len(done), len(catalog.Rules))
 	}
 	return nil
 }

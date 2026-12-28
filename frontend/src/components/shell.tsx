@@ -81,7 +81,7 @@ function Finder({ open, onClose }: { open: boolean; onClose: () => void }) {
     const mark = (p: string) => <PlatformMark name={p} className="size-3.5" />;
     return [
       ...(hits.data?.objects ?? []).map((o) => ({ key: o.id, label: o.name, sub: [n.type(o.type), o.connection_name].filter(Boolean).join(", "), icon: o.kind === "principal" || o.platform ? mark(o.platform) : <FingerprintIcon />, to: `/records/${o.id}`, tile: true })),
-      ...(hits.data?.checks ?? []).map((c) => ({ key: c.rule_id, label: c.name, sub: `Check ${c.rule_id}`, icon: <ListChecksIcon className="size-[18px]" />, to: `/checks/${c.rule_id}` })),
+      ...(hits.data?.checks ?? []).map((c) => ({ key: c.rule_id, label: c.name, sub: `Control ${c.rule_id}`, icon: <ListChecksIcon className="size-[18px]" />, to: `/controls/${c.rule_id}` })),
       ...pages,
     ];
   }, [low, hits.data, n, can]);
@@ -94,7 +94,7 @@ function Finder({ open, onClose }: { open: boolean; onClose: () => void }) {
           <RDialog.Title className="sr-only">Search</RDialog.Title>
           <div className="flex items-center gap-2.5 border-b px-4">
             <MagnifyingGlassIcon className="size-5 text-ink-3" aria-hidden />
-            <input autoFocus role="combobox" aria-expanded aria-controls="find" aria-label="Search identities, credentials, checks and pages" value={text} placeholder="Search identities, credentials, checks and pages" className="h-14 flex-1 bg-transparent text-md outline-none max-md:text-[16px]"
+            <input autoFocus role="combobox" aria-expanded aria-controls="find" aria-label="Search identities, credentials, controls and pages" value={text} placeholder="Search identities, credentials, controls and pages" className="h-14 flex-1 bg-transparent text-md outline-none max-md:text-[16px]"
               onChange={(e) => { setText(e.target.value); setAt(0); }}
               onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setAt((a) => Math.min(found.length - 1, a + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setAt((a) => Math.max(0, a - 1)); } else if (e.key === "Enter") { e.preventDefault(); pick(at); } }} />
           </div>

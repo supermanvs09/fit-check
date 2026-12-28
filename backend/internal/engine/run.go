@@ -348,7 +348,7 @@ func (r *runner) findings() error {
 			return err
 		}
 		b.Queue(r.sql(`UPDATE {ispm_nhi_findings} SET status = 'resolved', resolved_at = $2, updated_at = $2, last_scan_id = $3 WHERE finding_id = $1`), f.id, r.now, r.scan)
-		r.history(b, f.id, f.status, "resolved", "The check passes now, or the object is gone")
+		r.history(b, f.id, f.status, "resolved", "It is fixed now, or the object is gone")
 		b.Queue(r.sql(`UPDATE {alert} SET status = 'closed', closed_by = 'posture engine', closed_at = $3, updated_at = $3 WHERE tenant_id = $1 AND ref_type = 'finding' AND ref_id = $2 AND status <> 'closed'`), r.tenant, f.id, r.now)
 		if c := r.w.conns[f.conn]; c != nil {
 			r.stats(c.Platform).resolved++
@@ -521,9 +521,9 @@ func (r *runner) checksAndPosture() error {
 		sort.SliceStable(losses, func(i, j int) bool { return losses[i].points > losses[j].points })
 		switch {
 		case sc.evaluated == 0:
-			sc.why = "Nothing could be checked yet."
+			sc.why = "Nothing could be assessed yet."
 		case len(losses) == 0:
-			sc.why = fmt.Sprintf("All %d checks pass.", sc.evaluated)
+			sc.why = fmt.Sprintf("All %d controls are met.", sc.evaluated)
 		default:
 			var parts []string
 			for i, l := range losses {

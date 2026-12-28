@@ -17,7 +17,7 @@ type Draft = { platform: string; scope_id: string; scope_type: string; scope_nam
 export default function Trusted() {
   const list = useList<Known, { known: number }>("/trusted"), q = list.q as { data?: PageOf<Known> & { unknown: Unknown[] }; error: Error | null; refetch: () => unknown }, can = useCan()("policies"), n = useNames(), [edit, setEdit] = useState<Draft | null>(null), [drop, setDrop] = useState<Known | null>(null), del = useAct((k: Known) => api.del(`/trusted/${k.platform}/${encodeURIComponent(k.scope_id)}`), { done: "Removed", then: () => setDrop(null) });
   return (
-    <Page wide title="Trusted accounts" about="Accounts of other companies that may use your identities. A check fails for every one that is not on this list." actions={can && <Button look="primary" onClick={() => setEdit({ platform: "aws", scope_id: "", scope_type: "vendor", scope_name: "", notes: "" })}><Plus />Add an account</Button>}>
+    <Page wide title="Trusted accounts" about="Accounts of other companies that may use your identities. Every one that is not on this list becomes a finding." actions={can && <Button look="primary" onClick={() => setEdit({ platform: "aws", scope_id: "", scope_type: "vendor", scope_name: "", notes: "" })}><Plus />Add an account</Button>}>
       <Load q={q}>{(d) => (
         <div className="space-y-5">
           <StatRow className="mb-5" label="Accounts in numbers" items={[{ key: "u", label: "Unknown", value: int(d.unknown[0]?.of ?? 0), icon: QuestionIcon, note: d.unknown.length ? "Find out who they are" : "Nobody unknown has access" }, { key: "k", label: "Known", value: int(d.pagination.total_count), icon: HandshakeIcon, note: "On the list below" }]} />
@@ -27,13 +27,13 @@ export default function Trusted() {
               row={(k) => <><td><span className="flex items-center gap-3"><VendorTile name={k.scope_name} platform={k.platform} /><span className="min-w-0"><span className="block truncate font-medium">{k.scope_name}</span><span className="block max-w-72 truncate text-sm text-ink-2">{k.notes || n.short(k.platform)}</span></span></span></td><td className="num text-ink-2">{k.scope_id}</td><td><Tag hue={KIND[k.scope_type]?.[2]}>{KIND[k.scope_type]?.[0] ?? k.scope_type}</Tag></td><td className="text-ink-2">{k.used_by ? plural(k.used_by, "identity", "identities") : "Nothing"}</td><td className="whitespace-nowrap text-ink-2">{ago(k.updated_at)}</td><td className="text-right">{can && <Menu trigger={<IconButton label={`More for ${k.scope_name}`}><MoreHorizontal /></IconButton>} items={[{ label: "Edit", icon: <PencilLine />, onSelect: () => setEdit({ ...k, notes: k.notes ?? "", old: true }) }, { label: "Remove", icon: <Trash2 />, danger: true, onSelect: () => setDrop(k) }]} />}</td></>} /></section>
         </div>)}</Load>
       {edit && <Edit d={edit} onClose={() => setEdit(null)} />}
-      <Confirm open={Boolean(drop)} onClose={() => setDrop(null)} onYes={() => drop && del.mutate(drop)} busy={del.isPending} danger title={`Remove ${drop?.scope_name ?? ""}`} yes="Remove">The check for unknown accounts fails again for everything it can use. Its access itself does not change.</Confirm>
+      <Confirm open={Boolean(drop)} onClose={() => setDrop(null)} onYes={() => drop && del.mutate(drop)} busy={del.isPending} danger title={`Remove ${drop?.scope_name ?? ""}`} yes="Remove">Everything it can use becomes a finding again. Its access itself does not change.</Confirm>
     </Page>
   );
 }
 function Edit({ d, onClose }: { d: Draft; onClose: () => void }) {
   const n = useNames(), [v, setV] = useState(d), put = (k: keyof Draft) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value }), p = n.of(v.platform);
-  const save = useAct(() => api.put("/trusted", { platform: v.platform, scope_id: v.scope_id, scope_type: v.scope_type, scope_name: v.scope_name, notes: v.notes }), { done: "Saved. The next check run takes it into account.", then: onClose });
+  const save = useAct(() => api.put("/trusted", { platform: v.platform, scope_id: v.scope_id, scope_type: v.scope_type, scope_name: v.scope_name, notes: v.notes }), { done: "Saved. The next assessment takes it into account.", then: onClose });
   return (
     <Dialog open onClose={onClose} title={d.old ? `Edit ${d.scope_name}` : "Add a trusted account"}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

@@ -98,7 +98,7 @@ export function FindingDrawer({ id, onClose }: { id: string; onClose: () => void
   return (
     <>
       <Dialog open side onClose={onClose} face={f && <PlatformTile name={f.platform} type={f.type} className="size-12" />} title={f?.rule_name ?? "Finding"}
-        tools={f && <><LinkButton size="sm" look="quiet" href={`/checks/${f.rule_id}`}><ArrowSquareOutIcon />Open the check</LinkButton>{can("write") && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[
+        tools={f && <><LinkButton size="sm" look="quiet" href={`/controls/${f.rule_id}`}><ArrowSquareOutIcon />Open the control</LinkButton>{can("write") && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[
           { label: "Assign", icon: <UserCheck />, onSelect: () => setAct("assign") }, { label: "Write a note", icon: <StickyNote />, onSelect: () => setAct("note") },
           ...(open ? [null, { label: "Pause until a date", icon: <CalendarClock />, onSelect: () => setAct("pause") }, { label: "Accept the risk", icon: <ShieldCheck />, onSelect: () => setAct("accept") }] : [])]} />}</>}
         footer={f && (held ? can("write") && <Button look="primary" onClick={() => setAct("reopen")}>Open again</Button> : open && (f.plan && f.plan.status !== "not_fixed" ? <LinkButton look="primary" href={`/plans/${f.plan.id}`}><Wrench />Open fix #{f.plan.number}</LinkButton> : can("write") && <Button look="primary" onClick={() => setAct("plan")}><Wrench />Make a fix</Button>))}>

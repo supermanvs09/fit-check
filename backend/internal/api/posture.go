@@ -247,7 +247,7 @@ func (a *API) check(c *web.Ctx) (any, error) {
 				WHERE f.tenant_id = $1 AND f.rule_id = w.rule_id AND f.status <> 'resolved' ORDER BY f.status = 'open' DESC, f.risk_score DESC, f.first_seen LIMIT 200) x) AS findings
 		FROM {ispm_rule_weights} w JOIN {ispm_categories} cat USING (category_code) LEFT JOIN {remediation_guides} g ON g.rule_id = w.rule_id WHERE w.rule_id = $2`, c.Tenant.ID, id)
 	if err == nil && raw == nil {
-		return nil, web.Missing("CHECK_NOT_FOUND", "There is no check %s", id)
+		return nil, web.Missing("CHECK_NOT_FOUND", "There is no control %s", id)
 	}
 	return raw, err
 }
@@ -262,13 +262,13 @@ func (a *API) changeCheck(c *web.Ctx) (any, error) {
 	}
 	rule := catalog.RuleByID(c.R.PathValue("id"))
 	if rule == nil {
-		return nil, web.Missing("CHECK_NOT_FOUND", "There is no such check")
+		return nil, web.Missing("CHECK_NOT_FOUND", "There is no such control")
 	}
 	if in.Enabled == nil {
 		return nil, web.Bad("enabled is needed")
 	}
 	if !*in.Enabled && strings.TrimSpace(in.Reason) == "" {
-		return nil, web.Bad("Say why this check is switched off")
+		return nil, web.Bad("Say why this control is switched off")
 	}
 	err := change(c, map[bool]string{true: "check.switched_on", false: "check.switched_off"}[*in.Enabled], "check", rule.ID, rule.Name, obj{"reason": in.Reason}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(c, c.SQL("UPDATE {ispm_rule_weights} SET enabled = $2, updated_by = $3, updated_at = now() WHERE rule_id = $1"), rule.ID, *in.Enabled, c.User.Email)
@@ -583,7 +583,7 @@ func (a *API) scanNow(c *web.Ctx) (any, error) {
 	defer cancel()
 	sum, err := engine.Run(ctx, c.DB, c.Tenant, c.User.Email, time.Now())
 	if errors.Is(err, engine.ErrBusy) {
-		return nil, web.Refuse(409, "SCAN_RUNNING", "The checks are running already")
+		return nil, web.Refuse(409, "SCAN_RUNNING", "An assessment is running already")
 	}
 	if err != nil {
 		return nil, err

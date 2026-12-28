@@ -50,10 +50,10 @@ function ShieldIcon({ className }: { className?: string }) { return <WarningOcta
 /** Checks of one thing: what fails first, with the way to its fix, and on request what passes too. */
 export function Checks({ items, compact }: { items: CheckRow[]; compact?: boolean }) {
   const [open, setOpen] = useState<string | null>(null), [all, setAll] = useState(false), bad = items.filter((c) => c.status === "fail"), rest = items.filter((c) => c.status !== "fail"), n = useNames();
-  if (!items.length) return <Empty icon={ShieldCheck} title="No checks" className="py-8">Only machine identities and what they use are checked, not people.</Empty>;
+  if (!items.length) return <Empty icon={ShieldCheck} title="Not assessed" className="py-8">Only machine identities and what they use get a score, not people.</Empty>;
   return (
     <>
-      {bad.length === 0 && <p className="flex items-center gap-2 text-good-ink"><Check aria-hidden className="size-4" />Passes every check that applies.</p>}
+      {bad.length === 0 && <p className="flex items-center gap-2 text-good-ink"><Check aria-hidden className="size-4" />Nothing to fix. Every control that applies is met.</p>}
       <ul className="divide-y">
         {bad.map((c, i) => (
           <li key={c.rule_id + i} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5 first:pt-0 last:pb-0">
@@ -144,11 +144,11 @@ const SOURCE: Record<string, string> = { aws_managed_policy: "Policy by AWS", aw
 /** What it is allowed to do, rule by rule. Everything that is a star is pointed at. */
 export function Rules({ items }: { items: Entitlement[] }) {
   const [all, setAll] = useState(false), shown = all ? items : items.slice(0, 12);
-  if (!items.length) return <Empty title="No rules of its own" className="py-8">What it may do comes from its roles and groups.</Empty>;
+  if (!items.length) return <Empty title="No permissions of its own" className="py-8">What it may do comes from its roles and groups.</Empty>;
   const List = ({ v }: { v: string[] }) => <span className="flex flex-wrap gap-1.5">{v.slice(0, 6).map((x) => <span key={x} title={x} className={cn("max-w-72 truncate rounded-sm px-1.5 py-0.5 text-sm", x === "*" || x.endsWith(":*") ? "bg-bad-soft text-bad-ink" : "bg-sunken")}>{x === "*" ? "Everything (*)" : x}</span>)}{v.length > 6 && <Tip text={v.slice(6, 40).join(", ")}><span tabIndex={0} className="py-0.5 text-sm text-ink-2">+{v.length - 6}</span></Tip>}</span>;
   return (
     <>
-      <Table label="Rules" head={["Rule", "May", "On", "Last used"]}>
+      <Table label="Permissions" head={["Permission", "May", "On", "Last used"]}>
         {shown.map((e) => (
           <tr key={e.id} className="align-top">
             <td><p className="max-w-56 truncate font-medium" title={e.source_ref}>{e.source_ref}</p><p className="text-sm text-ink-2">{e.effect === "deny" ? "Forbids" : e.role_name ? `Role ${e.role_name}` : SOURCE[e.source_type] ?? human(e.source_type)}</p>{e.is_admin_grant && <Badge tone="bad" className="mt-1">Administrator</Badge>}</td>

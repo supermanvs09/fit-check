@@ -14,10 +14,10 @@ const QA: [string, [string, React.ReactNode][]][] = [
     ["What is a non-human identity?", "Anything that signs in without being a person: a service account, a cloud role, an application, a pipeline, a bot, and the keys, tokens, secrets and certificates they use."],
   ]],
   ["The score", [
-    ["How is the score worked out?", "Each identity and each credential starts at 100. A failed check takes points away: 30 if it is critical, 16 if high, 9 if medium, 4 if low. The score of a platform, a type or the whole company is the average over what is in it. People are listed, but they get no score."],
+    ["How is the score worked out?", "Each identity and each credential starts at 100. A control that is not met takes points away: 30 if it is critical, 16 if high, 9 if medium, 4 if low. The score of a platform, a type or the whole company is the average over what is in it. People are listed, but they get no score."],
     ["What do the words mean?", "Healthy is 80 and above, fair is 60 to 79, poor is 40 to 59, and critical is below 40."],
-    ["Why did a score change?", <>Each record says so under Score. For the whole company, open <A href="/posture?tab=moved">Posture</A>, then What moved.</>],
-    ["A check does not fit us", <>Administrators and operators can switch it off under <A href="/checks">Checks</A>, with a reason. For a single case, open the finding and accept the risk or pause it until a day you choose.</>],
+    ["Why did a score change?", <>Each record says so under Score. For the whole company, <A href="/posture#moved">Posture</A> lists what went down and what went up.</>],
+    ["A control does not fit us", <>Administrators and operators can switch it off under <A href="/controls">Controls</A>, which opens from Posture, with a reason. For a single case, open the finding and accept the risk or pause it until a day you choose.</>],
   ]],
   ["Fixing", [
     ["Does this product change anything on our platforms?", "No. It reads. A fix holds the steps and commands, and a person carries them out."],
@@ -51,7 +51,7 @@ export default function Help() {
         </div>
         <div className="space-y-5 lg:sticky lg:top-0">
           <Panel title="The score"><dl className="space-y-3">{BANDS.map(([b, n]) => <div key={b} className="flex justify-between gap-3"><dt><BandBadge value={b} /></dt><dd className="num text-ink-2">{n}</dd></div>)}</dl></Panel>
-          <Panel title="What a failed check costs"><dl className="space-y-3">{COST.map(([s, n]) => <div key={s} className="flex justify-between gap-3"><dt><Severity value={s} /></dt><dd className="num text-ink-2">{n} points</dd></div>)}</dl></Panel>
+          <Panel title="What a finding costs"><dl className="space-y-3">{COST.map(([s, n]) => <div key={s} className="flex justify-between gap-3"><dt><Severity value={s} /></dt><dd className="num text-ink-2">{n} points</dd></div>)}</dl></Panel>
           <Panel title="Keys"><dl className="space-y-3">{KEYS.map(([w, k]) => <div key={w} className="flex justify-between gap-3"><dt>{w}</dt><dd className="flex gap-1">{k.map((x) => <Key key={x}>{x}</Key>)}</dd></div>)}</dl></Panel>
         </div>
       </div>

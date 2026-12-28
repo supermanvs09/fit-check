@@ -60,7 +60,7 @@ const named = (list: { type: string }[], n: ReturnType<typeof useNames>) => (new
 /** An approved fix with its steps, ticked here while the work is done on the platform. */
 function Apply({ t, onDone, extra }: Card) {
   const q = useGet<PlanFull>(`/plans/${t.id}`, undefined, { keep: false }), p = q.data;
-  const act = useAct((v: Record<string, unknown>) => api.post(`/plans/${t.id}/actions`, v), { done: (_, v) => (v.action === "applied" ? "Marked as carried out. The next read checks it." : null), then: (_, v) => { if (v.action === "applied") onDone(); } });
+  const act = useAct((v: Record<string, unknown>) => api.post(`/plans/${t.id}/actions`, v), { done: (_, v) => (v.action === "applied" ? "Marked as carried out. The next read proves it." : null), then: (_, v) => { if (v.action === "applied") onDone(); } });
   if (q.error) return <Problem error={q.error} retry={() => q.refetch()} />;
   if (!p) return <Loading rows={6} className="p-5 md:p-6" />;
   const left = p.steps.filter((s) => !s.done_at).length;

@@ -73,7 +73,7 @@ export type FindingFull = Finding & { description: string; risk: string; risk_le
 export type FindingCounts = { open: number; suppressed: number; accepted: number; resolved: number; critical: number; high: number; new_last_7d: number; resolved_last_7d: number };
 export type Posture = {
   score: number | null; grade: string | null; band: Band | null; bands: Bands; open: Counts; total_findings: number; new_last_7d: number; resolved_last_7d: number; subjects: number; window: string; computed_at: string | null; pillars: Pillar[]; trend: TrendPoint[]; wins: Win[];
-  by_type: Record<string, TypeScore>; native_types: TypeScore[]; connections: { connection_id: string; name: string; platform: string; score: number; subjects: number; failed_checks: number; bands: Partial<Bands> }[];
+  by_type: Record<string, TypeScore>; native_types: TypeScore[]; connections: { connection_id: string; name: string; platform: string; score: number; subjects: number; failed_checks: number; bands: Partial<Bands> }[]; more_connections?: number;
   frameworks: { framework: string; passed: number; evaluated: number; percent: number }[]; rose: Moved[]; fell: Moved[]; flow: { date: string; found: number; fixed: number }[];
   last_scan: null | { scan_id: string; started_at: string; status: string; subjects_scanned: number; rules_evaluated: number; new_findings: number; resolved_findings: number; connections_failed: number }; with: { disabled: number; expiring_30d: number; inactive_90d: number; no_owner: number; privileged: number };
 };

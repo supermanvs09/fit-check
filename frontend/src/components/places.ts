@@ -1,4 +1,4 @@
-import { BinocularsIcon, ChartLineUpIcon, ClockCounterClockwiseIcon, FileTextIcon, FingerprintIcon, GaugeIcon, GearSixIcon, GraphIcon, HouseIcon, KeyIcon, ListChecksIcon, PlugsConnectedIcon, PulseIcon, ScrollIcon, SirenIcon, SlidersHorizontalIcon, StackIcon, UserGearIcon, UsersThreeIcon, WarningDiamondIcon, WrenchIcon, EyeSlashIcon, UsersIcon, type Icon } from "@phosphor-icons/react";
+import { BinocularsIcon, ChartLineUpIcon, ClockCounterClockwiseIcon, FileTextIcon, FingerprintIcon, GaugeIcon, GearSixIcon, GraphIcon, HouseIcon, KeyIcon, PlugsConnectedIcon, PulseIcon, ScrollIcon, SirenIcon, SlidersHorizontalIcon, StackIcon, UserGearIcon, UsersThreeIcon, WarningDiamondIcon, WrenchIcon, EyeSlashIcon, UsersIcon, type Icon } from "@phosphor-icons/react";
 import type { Can, Home } from "@/lib/types";
 
 export type Badges = Home["waiting"];
@@ -15,11 +15,7 @@ export const PLACES: Place[] = [
     { href: "/resources", empty: "Buckets, databases, topics and repositories, and what can reach them.", label: "Resources", icon: StackIcon, words: "buckets databases queues repositories" },
     { href: "/changes", empty: "What was added, changed or removed between two reads, and by whom.", label: "Changes", icon: ClockCounterClockwiseIcon, words: "added removed modified history" },
   ] },
-  { label: "Posture", icon: GaugeIcon, items: [
-    { href: "/posture", empty: "One score from 0 to 100, what it is made of, and what raises it most.", label: "Score", icon: GaugeIcon, words: "ispm posture score trend frameworks compliance" },
-    { href: "/checks", label: "Checks", icon: ListChecksIcon, words: "rules policies" },
-    { href: "/findings", empty: "Every check that fails, on what, and the steps that fix it.", label: "Findings", icon: WarningDiamondIcon, words: "issues problems failed" },
-  ] },
+  { label: "Posture", icon: GaugeIcon, items: [{ href: "/posture", also: ["/controls"], empty: "One score from 0 to 100, what it is made of, and what raises it most.", label: "Posture", icon: GaugeIcon, words: "ispm posture score trend frameworks standards compliance controls assessment" }] },
   { label: "Threats", icon: SirenIcon, badge: "alerts", items: [
     { href: "/alerts", empty: "What changed for the worse, as it happens.", label: "Alerts", icon: SirenIcon, badge: "alerts", words: "notifications critical" },
     { href: "/behaviour", empty: "What each identity usually does, and what is unusual for it.", label: "Behaviour", icon: PulseIcon, badge: "anomalies", words: "genome baseline anomalies unusual" },
@@ -27,7 +23,10 @@ export const PLACES: Place[] = [
     { href: "/exposure", empty: "Working secrets that a scanner found in source code.", label: "Exposed secrets", icon: EyeSlashIcon, badge: "leaks", words: "leaks credential exposure repositories code scanning", need: "exposure" },
     { href: "/investigations", label: "Investigations", icon: BinocularsIcon, words: "incident threat case timeline" },
   ] },
-  { label: "Fixes", icon: WrenchIcon, badge: "plans_review", items: [{ href: "/plans", empty: "Fixes for findings: written here, approved by a second person, carried out by hand and proved by the next read.", label: "Fixes", icon: WrenchIcon, badge: "plans_review", words: "remediation plans approvals" }] },
+  { label: "Remediation", icon: WrenchIcon, badge: "plans_review", items: [
+    { href: "/findings", empty: "Everything that should be fixed, on what, and the steps that fix it.", label: "Findings", icon: WarningDiamondIcon, words: "issues problems failed posture" },
+    { href: "/plans", empty: "Fixes for findings: written here, approved by a second person, carried out by hand and proved by the next read.", label: "Fixes", icon: WrenchIcon, badge: "plans_review", words: "remediation plans approvals" },
+  ] },
   { label: "Access graph", icon: GraphIcon, items: [{ href: "/graph", empty: "Who can become what, and what can reach your data.", label: "Access graph", icon: GraphIcon, words: "relationships who can reach blast radius" }] },
   { label: "Reports", icon: FileTextIcon, items: [{ href: "/reports", label: "Reports", icon: FileTextIcon, words: "pdf excel csv export" }] },
   { label: "Settings", icon: GearSixIcon, low: true, items: [

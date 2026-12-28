@@ -11,7 +11,7 @@ import { ChangeKind, Diff } from "@/components/record";
 import { StatRow } from "@/components/stats";
 import { Page, Tabs } from "@/components/ui";
 
-const CLASS: Record<string, string> = { principal: "Identity", credential: "Credential", access_role: "Role", directory_group: "Group", role_assignment: "Role given", entitlement: "Rule", binding: "Trust or workload", resource: "Resource" };
+const CLASS: Record<string, string> = { principal: "Identity", credential: "Credential", access_role: "Role", directory_group: "Group", role_assignment: "Role given", entitlement: "Permission", binding: "Trust or workload", resource: "Resource" };
 export default function Changes() {
   const n = useNames(), list = useList<Change>("/changes", { fields: [{ key: "class", param: "object_class", label: "What", options: Object.entries(CLASS) }, { key: "days", label: "Within", options: [["1", "24 hours"], ["7", "7 days"], ["30", "30 days"], ["90", "90 days"]] }] }), kind = list.params.get("kind") ?? "";
   const shown = useList<Change, { total: number; created: number; modified: number; deleted: number; access: number }>("/changes", { fields: [...list.fields, { key: "kind", param: "change_type", label: "Kind", options: [] }] }), c = shown.counts;

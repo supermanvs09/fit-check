@@ -45,16 +45,17 @@ function Spot({ p, badges, open, rail, onGo }: { p: Place; badges?: Badges; open
   );
 }
 
-function Create({ rail }: { rail: boolean }) {
+/** Shortcuts to what people start most often. Each opens its form on the page it belongs to, and only what the role allows is listed. */
+function QuickActions({ rail }: { rail: boolean }) {
   const can = useCan();
   const items = [
-    ...(can("integrations") ? [{ label: "Connection to a platform", icon: <PlugsConnectedIcon />, href: "/integrations?add=1" }] : []),
-    ...(can("write") ? [{ label: "Fix for a finding", icon: <WrenchIcon />, href: "/findings?fix=1" }, { label: "Investigation", icon: <BinocularsIcon />, href: "/investigations?new=1" }] : []),
-    ...(can("export") ? [{ label: "Report", icon: <FileTextIcon />, href: "/reports?new=1" }] : []),
-    ...(can("users") ? [{ label: "User", icon: <UserPlusIcon />, href: "/users?new=1" }] : []),
+    ...(can("integrations") ? [{ label: "Connect a platform", icon: <PlugsConnectedIcon />, href: "/integrations?add=1" }] : []),
+    ...(can("write") ? [{ label: "Fix a finding", icon: <WrenchIcon />, href: "/findings?fix=1" }, { label: "Open an investigation", icon: <BinocularsIcon />, href: "/investigations?new=1" }] : []),
+    ...(can("export") ? [{ label: "Make a report", icon: <FileTextIcon />, href: "/reports?new=1" }] : []),
+    ...(can("users") ? [{ label: "Add a user", icon: <UserPlusIcon />, href: "/users?new=1" }] : []),
   ];
   if (!items.length) return null;
-  return <Menu align="start" trigger={<button type="button" aria-label="Create" title={rail ? "Create" : undefined} className="btn btn-up group flex h-11 w-full items-center gap-3 rounded-md border bg-surface px-3 text-md font-medium shadow-btn hover:border-line-strong rail:justify-center rail:px-0"><PlusCircleIcon className="size-5 shrink-0 group-hover:rotate-90" /><span className="rail:hidden">Create</span></button>} items={items} />;
+  return <Menu align="start" trigger={<button type="button" aria-label="Quick actions" title={rail ? "Quick actions" : undefined} className="btn btn-up group flex h-11 w-full items-center gap-3 rounded-md border bg-surface px-3 text-md font-medium shadow-btn hover:border-line-strong rail:justify-center rail:px-0"><PlusCircleIcon className="size-5 shrink-0 group-hover:rotate-90" /><span className="rail:hidden">Quick actions</span></button>} items={items} />;
 }
 
 export const troubled = (c: { status: string }) => ["auth_failed", "unreachable", "error"].includes(c.status);
@@ -103,7 +104,7 @@ export function Side({ badges, onGo, rail = false }: { badges?: Badges; onGo?: (
     <>
       <div className="space-y-3.5 px-3 pb-1 pt-4">
         <Link href="/home" onClick={onGo} aria-label="Deep Algorithms, home" className="flex h-11 items-center rounded-md px-3 transition-opacity hover:opacity-80 rail:justify-center rail:px-0">{rail ? <Mark className="size-9" /> : <Logo />}</Link>
-        <Create rail={rail} />
+        <QuickActions rail={rail} />
       </div>
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col max-md:overflow-y-auto">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-4 [scrollbar-width:none] max-md:flex-none max-md:overflow-visible">

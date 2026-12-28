@@ -4,6 +4,7 @@ import { Filter, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, type Query } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import { useAct, useCan, useConnections, useDebounced, useFilters, useFor, useGet, useSetParams } from "@/lib/hooks";
 import type { PageOf } from "@/lib/types";
@@ -30,13 +31,13 @@ const LINKED: [key: string, param: string, paths: string[]][] = [["connection", 
 type List = ReturnType<typeof useList<never>>;
 
 /** Search, filters and order, in one row above the list. */
-export function FilterBar({ list: raw, placeholder, extra }: { list: unknown; placeholder: string; extra?: React.ReactNode }) {
+export function FilterBar({ list: raw, placeholder, extra, className }: { list: unknown; placeholder: string; extra?: React.ReactNode; className?: string }) {
   const list = raw as List, { params, set } = list, [text, setText] = useState(params.get("q") ?? ""), typed = useDebounced(text.trim(), 300), [more, setMore] = useState(false), sent = useRef(params.get("q") ?? "");
   useEffect(() => { if (typed !== sent.current) { sent.current = typed; set({ q: typed }); } }, [typed, set]);
   const shown = list.fields.filter((f) => f.options.length > 0), places = useConnections().data;
   return (
     <>
-      <div className="my-4 flex flex-wrap items-center gap-2">
+      <div className={cn("my-4 flex flex-wrap items-center gap-2", className)}>
         <Input type="search" aria-label={placeholder} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} className="w-full sm:w-80" />
         {shown.length > 0 && <Button onClick={() => setMore(!more)} aria-expanded={more}><Filter />Filter{list.on.length > 0 && <Badge tone="brand">{list.on.length}</Badge>}</Button>}
         {list.filtered && <Button look="quiet" onClick={() => { setText(""); sent.current = ""; list.clear(); }}><X />Clear</Button>}
@@ -54,7 +55,7 @@ export function FilterBar({ list: raw, placeholder, extra }: { list: unknown; pl
 
 type Head = React.ComponentProps<typeof Table>["head"];
 /** The list itself, with ticks when something can be done to many at once, and a quick look at the end of each row. */
-export function ListTable<T>({ list, id, label, head, row, look, picked, onPick, empty, name, flat, fold }: { list: ReturnType<typeof useList<T, unknown>> | unknown; id: (r: T) => string; name?: (r: T) => string; label: string; head: Head; row: (r: T) => React.ReactNode; look?: (r: T) => React.ReactNode; picked?: string[]; onPick?: (v: string[]) => void; empty: { title: string; text: React.ReactNode; icon?: React.ComponentType<{ className?: string }>; action?: React.ReactNode }; flat?: boolean; fold?: (rows: T[]) => T[] }) {
+export function ListTable<T>({ list, id, label, head, row, look, picked, onPick, empty, name, flat, fold, top }: { list: ReturnType<typeof useList<T, unknown>> | unknown; id: (r: T) => string; name?: (r: T) => string; label: string; head: Head; row: (r: T) => React.ReactNode; look?: (r: T) => React.ReactNode; picked?: string[]; onPick?: (v: string[]) => void; empty: { title: string; text: React.ReactNode; icon?: React.ComponentType<{ className?: string }>; action?: React.ReactNode }; flat?: boolean; fold?: (rows: T[]) => T[]; /** Where a new page starts, when the list is not the first thing on its page. */ top?: string }) {
   const l = list as { q: { data?: PageOf<T, unknown>; error: { message: string } | null; refetch: () => unknown; isPlaceholderData?: boolean }; filtered: boolean; set: (v: Record<string, string>) => void }, ids = (l.q.data?.data ?? []).map(id);
   const ticks = picked && onPick, some = ticks ? ids.filter((x) => picked.includes(x)).length : 0;
   const body = (
@@ -69,7 +70,7 @@ export function ListTable<T>({ list, id, label, head, row, look, picked, onPick,
                 {look && <td className="sticky right-0 bg-inherit text-right">{look(r)}</td>}
               </tr>); })}
           </Table>
-          <Pager at={d.pagination} onChange={(p) => { l.set({ page: p > 1 ? String(p) : "" }); document.getElementById("main")?.scrollTo({ top: 0 }); }} />
+          <Pager at={d.pagination} onChange={(p) => { l.set({ page: p > 1 ? String(p) : "" }); if (top) document.getElementById(top)?.scrollIntoView(); else document.getElementById("main")?.scrollTo({ top: 0 }); }} />
         </>
       )}
     </Load>

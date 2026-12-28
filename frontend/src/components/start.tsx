@@ -20,7 +20,7 @@ function Progress({ done, days }: { done: number; days: number }) {
     <div className="w-full" role="status">
       <p className="flex justify-between gap-3"><span className="font-medium">Setting it up</span><span className="num text-ink-2">Day {Math.min(done, days)} of {days}</span></p>
       <span aria-hidden className="mt-2 block h-2 overflow-hidden rounded-full bg-[var(--track)]"><span className="block h-full rounded-full bg-progress transition-[width] duration-700" style={{ width: `${part}%` }} /></span>
-      <p className="mt-2 text-sm text-ink-2">Three months of reads and checks are played for real. You can leave this page.</p>
+      <p className="mt-2 text-sm text-ink-2">Three months of reads and assessments are played for real. You can leave this page.</p>
     </div>
   );
 }

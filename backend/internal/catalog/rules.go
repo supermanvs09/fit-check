@@ -186,7 +186,7 @@ var bases = []base{
 			"kafka":      {{Title: "Add access to its own topics", Command: "kafka-acls.sh --bootstrap-server BROKER --add --allow-principal User:{name} --operation Read --operation Write --topic {name}. --resource-pattern-type prefixed"}, {Title: "Take it out of super.users on every broker and restart them one by one"}},
 		}},
 	{num: 101, kind: "wildcard", name: "Can do everything in a service", check: "Rights name the actions and resources", severity: "high", category: "broad_rights",
-		about: "A rule allows all actions of a service, on all of its resources.", risk: "A mistake or a leak reaches every object of the service, not only the ones the application works with.", fix: "Name the actions and resources it needs", lvl: "medium",
+		about: "A permission allows all actions of a service, on all of its resources.", risk: "A mistake or a leak reaches every object of the service, not only the ones the application works with.", fix: "Name the actions and resources it needs", lvl: "medium",
 		tags: []string{nist + " AC-6", cis + " 6.8", iso + " A.8.3"}, on: every(holders, "okta", "ping", "github", "entra"),
 		steps: []Step{{Title: "Look up which actions it has used", Detail: "The Activity tab lists them."}, {Title: "Replace the wildcard with those actions and the names of the resources"}, {Title: "Watch for denied calls for a week"}},
 		cmd: map[string][]Step{
@@ -215,7 +215,7 @@ var bases = []base{
 	{num: 104, kind: "unused_rights", name: "Holds rights it has not used for 90 days", check: "Uses the rights it holds", severity: "medium", category: "unused_rights",
 		about: "The identity is active, but some of its rights have not been used for 90 days or more.", risk: "Unused rights help nobody except an attacker.", fix: "Remove the unused rights", lvl: "low",
 		tags: []string{nist + " AC-6(7)", cis + " 6.8", pci + " 7.2.4"}, on: every(holders, "jenkins", "rabbitmq", "ping"),
-		steps: []Step{{Title: "Check the list of unused rights with the owner"}, {Title: "Remove them, and keep the old rule for a week in case something breaks"}},
+		steps: []Step{{Title: "Check the list of unused rights with the owner"}, {Title: "Remove them, and keep the old policy for a week in case something breaks"}},
 		cmd:   map[string][]Step{"aws": one("Detach the unused policy", "aws iam detach-role-policy --role-name {name} --policy-arn POLICY_ARN")}},
 
 	{num: 200, kind: "rotation", name: "Not rotated for more than 90 days", check: "Rotated in the last 90 days", severity: "medium", category: "rotation",
@@ -296,10 +296,10 @@ var bases = []base{
 	{num: 300, kind: "unknown_outside", name: "Trusts an unknown outside account", check: "Trusts only known accounts", severity: "high", category: "outside_trust",
 		about: "An account outside your company, and not on your list of partners, can act as this identity.", risk: "You cannot say who is on the other side.", fix: "Remove the account, or add it to your trusted list", lvl: "medium",
 		tags: []string{nist + " AC-3", cis + " 15.1", soc + " CC9.2"}, on: map[string][]string{"aws": {"role"}, "entra": {"service_principal", "application"}, "vault": {"application"}},
-		steps: []Step{{Title: "Find out who the account belongs to"}, {Title: "If it is a partner, add it under Settings, Trusted accounts"}, {Title: "If not, remove it from the trust rule"}},
+		steps: []Step{{Title: "Find out who the account belongs to"}, {Title: "If it is a partner, add it under Settings, Trusted accounts"}, {Title: "If not, remove it from the trust policy"}},
 		cmd:   map[string][]Step{"aws": one("Write a trust policy without the account", "aws iam update-assume-role-policy --role-name {name} --policy-document file://trust.json")}},
 	{num: 301, kind: "open_trust", name: "Anyone can act as it", check: "Only named systems can act as it", severity: "critical", category: "outside_trust",
-		about: "The trust rule has no limit on who may use the identity.", risk: "Any account in the world can take it over.", fix: "Name who may use it", lvl: "high",
+		about: "The trust policy has no limit on who may use the identity.", risk: "Any account in the world can take it over.", fix: "Name who may use it", lvl: "high",
 		tags: []string{nist + " AC-3", cis + " 6.8", soc + " CC6.1"}, on: map[string][]string{"aws": {"role"}, "kubernetes": {"service_account"}, "vault": {"application"}, "kafka": {"service_account"}},
 		steps: []Step{{Title: "Replace the wildcard with the names of the systems that need it"}},
 		cmd: map[string][]Step{
