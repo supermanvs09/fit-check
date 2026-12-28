@@ -20,13 +20,15 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 
 ## The way in
 
-`components/gate.tsx` is two cards, used by every step before the workspace: sign in, choose a workspace, the code, adding a second step, single sign-on, choosing your own password. The left card holds the logo, a short title and the form. The right card says in one sentence what the product is for, shows the rack, and names three numbers.
+`components/gate.tsx` is one dark page for every step before the workspace: sign in, choose a workspace, the code, adding a second step, single sign-on, choosing a password. It is dark in both themes, a little bluer than the app; its tokens are `html:has(.door)` in `globals.css`, so the dialogs opened from it match.
 
-The rack (`components/rack.tsx`) is a drawing: one key for each platform, with the platform's real logo, in flat colours and one ink line. A new platform gets a key there. A key swings when the pointer passes, and not for people who asked for less motion. The rack takes the room that is left, so the page does not scroll on a small laptop. Under 1024 px one row of keys lies above the form; on very short screens it goes.
+On the left stands one idea: every machine has an identity. A very large fingerprint (`components/print.tsx`) lies behind the sentence. Its ridges are close to the colour of the page, and a few thin lights run along them. The ridges near the pointer light up and go out slowly. With less motion asked for, it stands still. The print is invented: `scripts/print.py` grows it from noise and writes `print-lines.ts`. It is nobody's finger.
 
-The three numbers are counted in the catalogue of the service. `TestSignInPageCountsRight` fails when the page says something else. Never put a number here that nobody can check, and no customer names or quotes without their consent.
+On the right is the form, on the page itself, without a card. Under 1024 px the print becomes a band above the form.
 
-The form keeps its place from step to step. After the first step the account stays in view, with a button to change it. "Remember my email" keeps the address in this browser only, and only when it is ticked. The foot of the card asks the service every minute whether it is well.
+The page names no numbers (platforms, checks, standards), no certificates, and no customer names or quotes without their consent.
+
+After the first step the account stays in view, with a button to change it. "Remember my email" keeps the address in this browser only, and only when it is ticked. The foot of the page asks the service every minute whether it is well.
 
 Messages never say whether an account or a workspace exists. When company sign-in fails, the page gets a code in its address and shows its own sentence for it, never the text of the address.
 

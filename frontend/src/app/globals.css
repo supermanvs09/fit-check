@@ -2,7 +2,7 @@
 @import "@fontsource-variable/wix-madefor-display";
 @import "@xyflow/react/dist/style.css";
 
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, html:has(.door) *));
 @custom-variant rail (&:where([data-rail] *));
 
 /*
@@ -48,7 +48,7 @@
   --grid: #ececec;
   --tag-l: 0.957; --tag-c: 0.032; --tag-il: 0.485; --tag-ic: 0.17;
 }
-[data-theme="dark"] {
+[data-theme="dark"], html:has(.door) {
   color-scheme: dark;
   --frame: #0f0f0f;
   --side: #161616;
@@ -198,10 +198,13 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 .btn svg, .icon svg, .nav svg, .item svg, .cell svg:not(.still), .face, summary svg, tbody svg { transition: scale 200ms var(--ease-out), translate 200ms var(--ease-out), rotate 240ms var(--ease-out), color 150ms; }
 .btn:active:not(:disabled) { translate: 0 0; scale: 0.975; } .icon:active:not(:disabled) { scale: 0.92; }
 .panel { transition: border-color 180ms; }
-.door { --rail: #24384a; --door-2: #a9bac8; background: #0b1722; color: #fff; }
-.key-swing { transform-box: view-box; transform-origin: 50px 20px; rotate: var(--lean); transition: rotate 700ms cubic-bezier(0.3, 2.4, 0.5, 0.8); animation: hang 1100ms var(--turn) cubic-bezier(0.3, 1.9, 0.5, 0.9) backwards; }
-@keyframes hang { from { rotate: 14deg; opacity: 0; } 30% { opacity: 1; } }
-@media (hover: hover) { .key:hover .key-swing { rotate: calc(var(--lean) * -2.6); } }
+/* The way in is always dark, in both themes, and a little bluer than the app. */
+html:has(.door) { --frame: #0f141d; --surface: #19202c; --soft: #1f2836; --sunken: #232d3d; --active: #2b3648; --line: #263042; --line-strong: #35425a; --ink: #f4f6f9; --ink-2: #a8b3c4; --ink-3: #8996a9; --accent: #5bc8ee; --ridge: #1b2432; }
+.ridge { stroke: var(--ridge); stroke-width: 13; transition: stroke 1500ms ease-out; animation: fade-in 700ms var(--turn) backwards; }
+.ridge.lit { stroke: #1f6f94; transition-duration: 90ms; }
+.run { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 90 1910; stroke-dashoffset: 90; animation: run 9s var(--turn) linear infinite; }
+@keyframes run { to { stroke-dashoffset: -1910; } }
+.end { fill: var(--frame); stroke: #33435a; stroke-width: 2.5; }
 .lift { transition: border-color 180ms, box-shadow 220ms var(--ease-out), translate 220ms var(--ease-out); }
 .icon { transition: background-color 150ms, color 150ms, scale 120ms var(--ease-out); }
 .dim { transition: opacity 180ms; } .gauge, .dial circle, .trail circle, .line { transition: stroke-width 200ms var(--ease-out), r 200ms var(--ease-out); }
@@ -267,4 +270,4 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 
 /* How bad something is. Always beside the word. */
 :root { --sev-critical: #cf3a16; --sev-high: #ee8433; --sev-medium: #e6b93b; --sev-low: #9aa7b5; --band-healthy: #35a468; --band-fair: #4eaeea; --band-poor: #ee8433; --band-critical: #cf3a16; }
-[data-theme="dark"] { --sev-critical: #e65a37; --sev-high: #ee8f45; --sev-medium: #e3ba48; --sev-low: #7e8b99; --band-healthy: #47b276; --band-poor: #ee8f45; --band-critical: #e65a37; }
+[data-theme="dark"], html:has(.door) { --sev-critical: #e65a37; --sev-high: #ee8f45; --sev-medium: #e3ba48; --sev-low: #7e8b99; --band-healthy: #47b276; --band-poor: #ee8f45; --band-critical: #e65a37; }

@@ -139,7 +139,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [path]);
   if (me.error && me.error.status !== 401) return <div className="mx-auto max-w-lg pt-24"><Problem error={me.error} retry={() => me.refetch()} /></div>;
   if (!me.data) return <div className="flex min-h-dvh items-center justify-center" role="status" aria-label="Loading"><Mark className="size-12 animate-pulse" /></div>;
-  if (me.data.user.must_change_password) return <Gate title="Choose your own password" about="Somebody else made the one you signed in with." who={me.data.user.full_name || me.data.user.email}><PasswordForm wide onDone={() => location.assign("/home")} /><Button look="quiet" className="mt-2 w-full" onClick={out}><SignOutIcon />Sign out</Button></Gate>;
+  if (me.data.user.must_change_password) return <Gate title="Choose your password" about="Somebody else made the one you signed in with." who={me.data.user.full_name || me.data.user.email}><PasswordForm wide onDone={() => location.assign("/home")} /><Button look="quiet" className="mt-2 w-full" onClick={out}><SignOutIcon />Sign out</Button></Gate>;
   const { user, workspace } = me.data, b = home.data?.waiting, waiting = b ? b.alerts + b.plans_review : 0, here = placeOf(path);
   return (
     <div className="min-h-dvh max-md:bg-surface md:flex md:h-dvh md:gap-3 md:overflow-hidden md:p-2.5 print:block print:h-auto print:overflow-visible print:p-0">

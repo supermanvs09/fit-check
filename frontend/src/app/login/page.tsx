@@ -1,6 +1,6 @@
 "use client";
 import { ShieldCheckIcon } from "@phosphor-icons/react";
-import { AlertCircle, ChevronRight, Copy, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowRight, ChevronRight, Copy, Loader2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { CodeInput, SetupCode, type Setup } from "@/components/account";
@@ -95,7 +95,7 @@ function Login() {
   );
   const typed = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value); setError(""); };
   return (
-    <Gate title="Sign in to your account" foot="No account yet? Ask your administrator.">
+    <Gate title="Welcome" about="Sign in to access the platform" foot="No account yet? Ask your administrator.">
       <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <Field label="Email"><Input type="email" placeholder="name@company.com" autoComplete="username" autoFocus required value={email} onChange={typed(setEmail)} aria-invalid={Boolean(error) || undefined} className="h-11" /></Field>
         <div className="relative">
@@ -104,7 +104,7 @@ function Login() {
         </div>
         <Checkbox checked={stay} onChange={setStay} label="Remember my email" />
         <Problem>{error}</Problem>
-        <Button type="submit" look="primary" busy={busy} className="h-11 w-full">Sign in</Button>
+        <Button type="submit" look="primary" busy={busy} className="group h-11 w-full">Sign in<ArrowRight aria-hidden className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" /></Button>
       </form>
       <div className="my-5 flex items-center gap-3 text-sm text-ink-2"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
       <Button className="h-11 w-full" onClick={() => { setError(""); setSlug(last.get()); setStep("sso"); }}><ShieldCheckIcon />Continue with SSO</Button>

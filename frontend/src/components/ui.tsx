@@ -31,9 +31,9 @@ export function Button({ look = "plain", size = "md", busy, className, children,
 export function LinkButton({ look = "plain", size = "md", className, href, external, ...p }: React.ComponentProps<typeof Link> & { look?: Look; size?: "sm" | "md"; external?: boolean }) {
   return external ? <a href={String(href)} target="_blank" rel="noreferrer" className={button(look, size, className)}>{p.children}</a> : <Link href={href} className={button(look, size, className)} {...p} />;
 }
-export function IconButton({ label, className, children, ...p }: ButtonProps & { label: string }) {
+export function IconButton({ label, side, className, children, ...p }: ButtonProps & { label: string; side?: "top" | "bottom" | "left" | "right" }) {
   return (
-    <Tip text={label}>
+    <Tip text={label} side={side}>
       <button type="button" aria-label={label} className={cn("icon inline-flex size-9 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-sunken hover:text-ink disabled:opacity-40 max-md:size-10 [&_svg]:size-[18px]", className)} {...p}>
         {children}
       </button>
@@ -41,12 +41,12 @@ export function IconButton({ label, className, children, ...p }: ButtonProps & {
   );
 }
 
-export function Tip({ text, children, side }: { text: React.ReactNode; children: React.ReactElement; side?: "right" }) {
+export function Tip({ text, children, side }: { text: React.ReactNode; children: React.ReactElement; side?: "top" | "bottom" | "left" | "right" }) {
   return (
     <RTooltip.Root>
       <RTooltip.Trigger asChild>{children}</RTooltip.Trigger>
       <RTooltip.Portal>
-        <RTooltip.Content side={side} sideOffset={6} collisionPadding={8} className="fade-in z-[70] max-w-72 rounded-md bg-ink px-2.5 py-1.5 text-xs text-surface shadow-pop">
+        <RTooltip.Content side={side} sideOffset={6} collisionPadding={8} className="fade-in pointer-events-none z-[70] max-w-72 rounded-md bg-ink px-2.5 py-1.5 text-xs text-surface shadow-pop">
           {text}
         </RTooltip.Content>
       </RTooltip.Portal>
@@ -317,7 +317,7 @@ export function PasswordInput({ className, ...p }: Omit<React.ComponentProps<typ
     <>
       <span className="relative block">
         <Input {...p} type={seen ? "text" : "password"} autoCapitalize="none" spellCheck={false} className={cn("pr-11", className)} onKeyDown={look} onKeyUp={look} onBlur={() => setCaps(false)} />
-        <IconButton label={seen ? "Hide the password" : "Show the password"} aria-pressed={seen} onClick={() => setSeen(!seen)} className="absolute right-1 top-1/2 size-8 -translate-y-1/2 max-md:size-9">{seen ? <EyeOff /> : <Eye />}</IconButton>
+        <IconButton side="bottom" label={seen ? "Hide the password" : "Show the password"} aria-pressed={seen} onClick={() => setSeen(!seen)} className="absolute right-1 top-1/2 size-8 -translate-y-1/2 max-md:size-9">{seen ? <EyeOff /> : <Eye />}</IconButton>
       </span>
       <span role="status" className="block text-sm text-ink-2 [&:not(:empty)]:mt-1">{caps && "Caps Lock is on"}</span>
     </>
