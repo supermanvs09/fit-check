@@ -82,7 +82,7 @@ function Login() {
   const wrong = Boolean(error) && !Object.values(REFUSED).includes(error); // a refusal by the company is not a mistake in these fields
   const typed = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value); setError(""); };
   return (
-    <Gate title="Welcome back" foot="No account yet? Ask your administrator.">
+    <Gate title="Welcome back" about="Sign in to NHI Security" foot="No account yet? Ask your administrator.">
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <Field label="Email"><Input type="email" autoComplete="username" autoFocus required value={email} onChange={typed(setEmail)} aria-invalid={wrong || undefined} /></Field>
         <Field label="Password"><PasswordInput ref={pass} autoComplete="current-password" required value={password} onChange={typed(setPassword)} aria-invalid={wrong || undefined} /></Field>

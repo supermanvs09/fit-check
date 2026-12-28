@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- the logo comes from our own server */
 import { spoken } from "./labels";
-import { Banner, Pitch } from "./pitch";
+import { Pitch } from "./pitch";
 import { Avatar } from "./ui";
 
 /** Every step outside the workspace: two cards on a quiet page, the step on the left, what the product does on the right. `who` is the account the step is about, `foot` a line under the form. */
@@ -10,7 +10,6 @@ export function Gate({ title, about, who, onOther, foot, children }: { title: st
       <section className="flex flex-col items-center rounded-[1.375rem] border border-black/5 bg-surface px-6 max-sm:px-4 pb-6 pt-[clamp(1.25rem,4.2dvh,3.5rem)] lg:pt-6 shadow-card dark:border-line">
         <img src="/brand/logo.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="mt-auto h-13 w-auto max-sm:h-11 dark:hidden" />
         <img src="/brand/logo-dark.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="mt-auto hidden h-13 w-auto max-sm:h-11 dark:block" />
-        <Banner className="mt-6 h-46 w-full shrink-0 rounded-2xl lg:hidden [@media(max-height:44rem)]:h-26"><p className="serif text-[clamp(1.375rem,7vw,2.25rem)] leading-[1.05]">NHI Security</p></Banner>
         <div key={title} className="step-in mb-auto w-full max-w-[27rem] pb-6 pt-[clamp(1.25rem,3.6dvh,2.25rem)]">
           <h1 className="serif text-center text-[2.125rem] leading-10">{title}</h1>
           {about && <div className="mt-1.5 text-center text-md text-ink-2">{about}</div>}
