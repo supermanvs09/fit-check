@@ -4,7 +4,7 @@ export type Role = "admin" | "operator" | "analyst" | "viewer";
 export type Can = "read" | "write" | "operate" | "approve" | "policies" | "integrations" | "exposure" | "users" | "export" | "audit.all";
 export type Me = {
   user: { id: string; email: string; full_name: string; role: Role; capabilities: Can[]; mfa_enabled: boolean; must_change_password: boolean; last_login_at: string | null; password_changed_at: string | null; auth_method: string; created_at: string };
-  workspace: { slug: string; name: string; sso: boolean; mfa_required: boolean; example: boolean; created_at: string };
+  workspace: { slug: string; name: string; sso: boolean; mfa_required: boolean; idle_minutes: number; example: boolean; created_at: string };
 };
 export type PageOf<T, C = undefined> = { data: T[]; counts: C; pagination: { page: number; page_size: number; total_count: number; total_pages: number; more?: boolean } };
 export type Platform = {
@@ -17,6 +17,9 @@ export type Filters = {
   platforms: { type: string; count: number }[]; principal_types: { type: string; count: number }[]; nhi_subtypes: { type: string; count: number }[]; owner_teams: { type: string; count: number }[]; environments: { type: string; count: number }[];
   connections: { connection_id: string; display_name: string; count: number }[]; credential_types: { type: string; count: number }[]; secret_stores: { type: string; count: number }[]; binding_types: { type: string; count: number }[]; statuses: { type: string; count: number }[];
 };
+type Counted = { type: string; count: number }[];
+export type Inventory = { kpis: { total_identities: number; non_human_identities: number; privileged_identities: number; disabled_identities: number; unowned_identities: number; idle_identities: number; total_credentials: number; exposed_credentials: number; long_lived_credentials: number; expiring_soon_credentials: number; expired_credentials: number };
+  charts: { identities_by_platform: Counted; machines_by_environment: Counted; machines_by_region: Counted; machines_by_team: Counted; machines_by_type: Counted; machines_by_month: { date: string; count: number }[]; credential_types: Counted; credentials_expiring_soon: { id: string; name: string; platform: string; credential_type: string; days_until_expiry: number; principal_name: string | null }[]; credential_utilization: { bucket: string; count: number }[] } };
 export type Settings = { settings: { platforms: { selected: string[]; is_default: boolean }; connections: { selected: string[]; is_default: boolean }; preferences: Record<string, unknown> }; source: string };
 
 export type Bands = Record<Band, number>;

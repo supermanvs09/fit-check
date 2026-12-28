@@ -20,6 +20,7 @@ type Config struct {
 	JWTSecret      []byte
 	AccessTTL      time.Duration
 	RefreshTTL     time.Duration
+	IdleMinutes    int // a browser that nobody uses signs out after this long; 0 never
 	SessionMax     time.Duration
 	FieldKey       []byte // encrypts MFA seeds at rest
 	SealKey        []byte // P-256 private key for sealed passwords; empty = made at start
@@ -119,6 +120,11 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	idle, err := envInt("NHI_SESSION_IDLE_MINUTES", 30, 0, 1440)
+	if err != nil {
+		return nil, err
+	}
+	c.IdleMinutes = idle
 	max, err := envInt("NHI_SESSION_MAX_HOURS", 720, 1, 2160)
 	if err != nil {
 		return nil, err

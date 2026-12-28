@@ -36,6 +36,8 @@ export function country(code?: string | null): string {
 export const short = (n?: number | null) => (n === null || n === undefined ? "–" : new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(n).toLowerCase());
 /** A number of days in the words people use. */
 export const days = (n?: number | null) => (n === null || n === undefined ? "–" : n < 1 ? "today" : n < 60 ? plural(Math.round(n), "day") : n < 730 ? plural(Math.round(n / 30.4), "month") : plural(Math.round(n / 365), "year"));
+/** Whether something happened in the last so many days. */
+export const within = (d: string | null | undefined, n: number) => Boolean(d) && Date.now() - new Date(d!).getTime() < n * 86_400_000;
 export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** A count with its word, from the pair the server names a kind with. */
 export const named = (n: number, pair?: [string, string]) => plural(n, (pair?.[0] ?? "identity").toLowerCase(), (pair?.[1] ?? "identities").toLowerCase());

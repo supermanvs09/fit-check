@@ -12,11 +12,8 @@ export function Pitch() {
   return (
     <aside className="relative isolate flex min-w-0 flex-col px-9 pb-6 pt-7 text-white max-sm:hidden lg:pb-7 lg:px-9 lg:pt-10 lg:max-xl:px-6">
       <div aria-hidden className="absolute inset-0 -z-10 bg-[url(/brand/lock/board.webp)] bg-cover bg-center opacity-30 film:hidden" />
-      <div className="relative z-10">
-        <h2 className="text-[clamp(1.75rem,2.3vw,2.375rem)] font-semibold leading-tight tracking-[-0.025em]">NHI Security</h2>
-        <p className="mt-2 text-[clamp(0.9375rem,1.15vw,1.125rem)] leading-snug text-white/80">Discover, govern and protect every machine identity.</p>
-      </div>
-      <Film className="my-7 hidden min-h-0 w-full flex-1 film:block film:max-lg:h-[clamp(14rem,100dvh-53rem,24rem)] film:max-lg:flex-none" />
+      <h2 className="relative z-10 text-[clamp(1.5rem,2.3vw,2.375rem)] font-medium leading-[1.16] lg:whitespace-nowrap tracking-[-0.035em]">NHI Security<span className="block text-[#9cc3dc]">Every machine identity, under control.</span></h2>
+      <Film className="mb-7 mt-5 hidden min-h-0 w-full flex-1 film:flex film:max-lg:h-[clamp(16rem,100dvh-51rem,26rem)] film:max-lg:flex-none" />
       <Marks className="relative z-10 justify-between border-t border-white/20 pt-5 text-white/85 mt-7 film:mt-0 lg:gap-x-3 lg:text-[clamp(0.75rem,0.92vw,0.875rem)]" />
     </aside>
   );

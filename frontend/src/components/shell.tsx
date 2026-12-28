@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Dialog as RDialog } from "radix-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, forget } from "@/lib/api";
+import { Idle } from "./idle";
 import { cn } from "@/lib/cn";
 import { ago } from "@/lib/format";
 import { useCan, useConnections, useDebounced, useExample, useGet, useMe, useNames, useFreshAfterRead } from "@/lib/hooks";
@@ -184,6 +185,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <RDialog.Content aria-describedby={undefined} className="sheet-in fixed inset-y-2 right-2 z-50 flex w-[19rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-2xl border bg-side shadow-pop"><RDialog.Title className="sr-only">Menu</RDialog.Title><RDialog.Close aria-label="Close menu" className="absolute right-3 top-4 z-10 grid size-10 place-items-center rounded-md bg-side text-ink-2"><XIcon className="size-5" /></RDialog.Close><Side badges={b} onGo={() => setDrawer(false)} /></RDialog.Content>
         </RDialog.Portal>
       </RDialog.Root>
+      <Idle out={out} />
       <Finder open={find} onClose={() => setFind(false)} />
     </div>
   );

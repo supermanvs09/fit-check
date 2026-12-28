@@ -1,13 +1,13 @@
 "use client";
 import { BellIcon, BinocularsIcon, CalendarBlankIcon, EyeSlashIcon, FileTextIcon, FingerprintIcon, FlaskIcon, GitBranchIcon, GlobeSimpleIcon, HandshakeIcon, IdentificationBadgeIcon, KeyIcon, ListChecksIcon, PlugsConnectedIcon, PulseIcon, SignInIcon, SpinnerIcon, UserCircleGearIcon, UserIcon, UsersIcon, WarningDiamondIcon, WrenchIcon } from "@phosphor-icons/react";
-import { Info, ScrollText } from "lucide-react";
+import { Download, Info, ScrollText } from "lucide-react";
 import { useState } from "react";
 import { ago, dateTime, human, plural } from "@/lib/format";
 import { useCan, useGet } from "@/lib/hooks";
 import type { Entry, Person } from "@/lib/types";
 import { Status, usePerson, Who } from "@/components/labels";
 import { FilterBar, ListTable, useList } from "@/components/lists";
-import { Badge, Dialog, Note, Page, Rows, Tile, type Row } from "@/components/ui";
+import { Badge, Dialog, LinkButton, Note, Page, Rows, Tile, type Row } from "@/components/ui";
 
 const DID: Record<string, string> = { "auth.login": "Signed in", "auth.logout": "Signed out", "auth.refresh_reused": "An old sign-in was used again", "account.mfa_on": "Switched the second step on", "account.mfa_off": "Switched the second step off", "account.password_changed": "Changed their password", "account.session_ended": "Signed a browser out", "checks.run": "Assessed the posture", "check.switched_off": "Switched a control off", "check.switched_on": "Switched a control on", "connection.added": "Connected a platform", "connection.changed": "Changed a connection", "connection.checked": "Tested a connection", "connection.removed": "Removed a connection", "connection.sync_requested": "Asked for a read", "investigation.opened": "Opened an investigation", "investigation.changed": "Changed an investigation", "investigation.noted": "Wrote in an investigation", "investigation.identities_added": "Added identities to an investigation", "plan.created": "Wrote a fix", "plan.submitted": "Sent a fix for approval", "plan.approved": "Approved a fix", "plan.rejected": "Sent a fix back", "plan.applied": "Carried out a fix", "plan.step_done": "Did a step of a fix", "plan.step_reopened": "Took back a step of a fix", "plan.cancelled": "Cancelled a fix", "plan.assigned": "Assigned a fix", "plan.comment": "Commented on a fix", "record.owner_set": "Set an owner", "report.created": "Made a report", "report.deleted": "Deleted a report", "repository.history_scan": "Asked for a history search", "trusted.saved": "Saved a trusted account", "trusted.removed": "Removed a trusted account", "user.added": "Added a person", "user.changed": "Changed a person", "anomaly.expected": "Called a behaviour expected", "anomaly.suspicious": "Called a behaviour suspicious", "anomaly.new": "Reopened a behaviour", "example.made": "Made the example company", "example.removed": "Removed the example company" };
 const AREA: [string, string][] = [["auth", "Signing in"], ["account", "Own account"], ["user", "People and roles"], ["connection", "Connections"], ["plan", "Fixes"], ["finding", "Findings"], ["alert", "Alerts"], ["anomaly", "Behaviour"], ["leak", "Exposed secrets"], ["investigation", "Investigations"], ["check", "Controls"], ["trusted", "Trusted accounts"], ["report", "Reports"], ["record", "Owners"], ["example", "Example company"]];
@@ -25,10 +25,10 @@ const fold = (rows: Line[]) => rows.reduce<Line[]>((out, r) => {
 }, []);
 
 export default function Audit() {
-  const people = useGet<Person[]>("/people").data ?? [], all = useCan()("audit.all"), person = usePerson(), [open, setOpen] = useState<Line | null>(null);
+  const people = useGet<Person[]>("/people").data ?? [], can = useCan(), all = can("audit.all"), person = usePerson(), [open, setOpen] = useState<Line | null>(null);
   const list = useList<Entry>("/audit", { fields: [{ many: true, key: "area", label: "About", options: AREA }, ...(all ? [{ many: true, key: "actor", label: "Person", options: people.map((p) => [p.email, p.full_name || p.email] as [string, string]) }] : []), { key: "outcome", label: "Result", options: [["success", "Worked"], ["failure", "Failed"]] }, { key: "days", label: "Within", options: [["1", "24 hours"], ["7", "7 days"], ["30", "30 days"], ["90", "90 days"]] }] });
   return (
-    <Page wide title="Audit log" about="Who did what in this product. Entries cannot be changed or deleted here.">
+    <Page wide title="Audit log" about="Who did what in this product. Entries cannot be changed or deleted here." actions={all && can("export") && <LinkButton href="/reports?new=audit"><Download />Report</LinkButton>}>
       {!all && <Note icon={Info}>You see what you did yourself. Administrators and operators see everybody.</Note>}
       <FilterBar list={list} placeholder="Action, person or name" />
       <ListTable<Line> list={list} fold={fold} id={(r) => String(r.id)} label="Audit log" head={["What", "Person", { label: "On", cut: 3 }, { label: "Result", cut: 2 }, { label: "Address", cut: 1 }, "When"]} empty={{ title: "Nothing yet", text: "Every sign-in and change is written here.", icon: ScrollText }}

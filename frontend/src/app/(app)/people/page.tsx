@@ -24,7 +24,7 @@ export default function People() {
   ] });
   const c = list.counts;
   return (
-    <Page wide title="People" about="Accounts of people on your platforms, and what they can reach. Only machines get a score.">
+    <Page wide title="People" about="Accounts of people on your platforms, what they can reach, and how safely they sign in.">
       <StatRow label="People in numbers" items={[{ key: "t", label: "People", value: c?.total ?? "–", icon: UsersIcon, note: c ? `${int(c.new_last_30d)} new in 30 days` : "", ...move("people") }, { key: "p", label: "Administrators", value: c?.privileged ?? "–", icon: CrownIcon, note: c?.total ? `${Math.round((c.privileged / c.total) * 100)}% of all people` : "", href: "/people?privileged=1" }, { key: "i", label: "Not used for 90 days", value: c?.idle ?? "–", icon: HourglassIcon, note: "Ask if they still need it", href: "/people?idle=90" }, { key: "m", label: "No second step", value: c?.no_mfa ?? "–", icon: ShieldWarningIcon, note: "A password is all it takes", href: "/people?mfa=0" }]} />
       <FilterBar list={list} placeholder="Name or email" />
       <ListTable<Identity> list={list} id={(r) => r.id} label="People" head={["Person", "Account", "Rights", "Second step", { label: "To fix", cut: 1 }, { label: "Team", cut: 2 }, "Last used"]} look={(r) => <Look id={r.id} name={r.display_name} />} empty={{ title: "No people yet", text: "Connect a directory such as Entra or Okta to see them.", icon: UsersRound }}

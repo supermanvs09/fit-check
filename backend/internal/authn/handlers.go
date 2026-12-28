@@ -106,7 +106,7 @@ func (s *Service) Me(c *web.Ctx) (any, error) {
 	if err := c.Params().Err(); err != nil {
 		return nil, err
 	}
-	return me(c)
+	return me(c, s.cfg.IdleMinutes)
 }
 
 // ── own account ─────────────────────────────────────────────────────────

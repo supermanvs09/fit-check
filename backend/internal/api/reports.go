@@ -21,11 +21,11 @@ import (
 )
 
 type reportKind struct {
-	Key     string   `json:"key"`
-	Name    string   `json:"name"`
-	About   string   `json:"about"`
-	Formats []string `json:"formats"`
-	secret  bool
+	Key     string           `json:"key"`
+	Name    string           `json:"name"`
+	About   string           `json:"about"`
+	Formats []string         `json:"formats"`
+	need    authz.Capability // on top of the right to make reports
 }
 
 var reportKinds = []reportKind{
@@ -36,7 +36,8 @@ var reportKinds = []reportKind{
 	{Key: "credentials", Name: "Credentials", About: "Keys, tokens, secrets and certificates with age, last use and expiry.", Formats: []string{"pdf", "xlsx", "csv"}},
 	{Key: "access", Name: "Privileged access", About: "Who holds administrator rights, and through which role.", Formats: []string{"pdf", "xlsx", "csv"}},
 	{Key: "changes", Name: "Changes", About: "What was added, changed or removed in the last 30 days.", Formats: []string{"pdf", "xlsx", "csv"}},
-	{Key: "exposure", Name: "Exposed secrets", About: "Secrets found in code, where they are and whether they still work.", Formats: []string{"pdf", "xlsx", "csv"}, secret: true},
+	{Key: "exposure", Name: "Exposed secrets", About: "Secrets found in code, where they are and whether they still work.", Formats: []string{"pdf", "xlsx", "csv"}, need: authz.Exposure},
+	{Key: "audit", Name: "Audit log", About: "Who did what in this product in the last 90 days, for auditors.", Formats: []string{"pdf", "xlsx", "csv"}, need: authz.AuditAll},
 }
 
 func (a *API) reports(c *web.Ctx) (any, error) {
@@ -48,7 +49,7 @@ func (a *API) reports(c *web.Ctx) (any, error) {
 	kinds := []reportKind{}
 	hidden := []string{}
 	for _, k := range reportKinds {
-		if k.secret && !c.Can(authz.Exposure) {
+		if k.need != "" && !c.Can(k.need) {
 			hidden = append(hidden, k.Key)
 			continue
 		}
@@ -80,7 +81,7 @@ func (a *API) makeReport(c *web.Ctx) (any, error) {
 			kind = &reportKinds[i]
 		}
 	}
-	if kind == nil || kind.secret && !c.Can(authz.Exposure) {
+	if kind == nil || kind.need != "" && !c.Can(kind.need) {
 		return nil, web.Bad("Choose what the report is about")
 	}
 	if !oneOf(in.Format, kind.Formats...) {
@@ -237,6 +238,13 @@ func (a *API) tableReport(c *web.Ctx, s scope, d *report.Doc, kind string, limit
 		order = "f.detected_at DESC, f.id"
 		if !s.empty() {
 			d.Scope = "all code repositories"
+		}
+	case "audit":
+		cols = []column{{Name: "When", Width: 15}, {Name: "What", Width: 22}, {Name: "Person", Width: 28}, {Name: "On", Width: 34}, {Name: "Result", Width: 10}, {Name: "Address", Width: 16}}
+		sel, from = "e.at, initcap(replace(replace(e.action, '.', ', '), '_', ' ')), e.actor_email, e.target_name, CASE e.outcome WHEN 'success' THEN 'Worked' ELSE 'Failed' END, host(e.ip)", c.DB.Registry.SQL("{audit_log} e WHERE e.tenant_id = "+t+" AND e.at >= now() - interval '90 days'")
+		order = "e.at DESC, e.id DESC"
+		if !s.empty() {
+			d.Scope = "the whole workspace"
 		}
 	}
 	var total int

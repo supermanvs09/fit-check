@@ -1,4 +1,4 @@
-import { BinocularsIcon, CalendarCheckIcon, ChartLineUpIcon, CheckCircleIcon, ListChecksIcon, ListNumbersIcon, SealCheckIcon, StampIcon, UsersFourIcon, IdentificationCardIcon, ClockCounterClockwiseIcon, FileTextIcon, FingerprintIcon, GaugeIcon, GearSixIcon, GraphIcon, HouseIcon, KeyIcon, PlugsConnectedIcon, PulseIcon, ScrollIcon, SirenIcon, SlidersHorizontalIcon, StackIcon, UserGearIcon, UsersThreeIcon, WarningDiamondIcon, WrenchIcon, EyeSlashIcon, UsersIcon, type Icon } from "@phosphor-icons/react";
+import { BinocularsIcon, ChartDonutIcon, CalendarCheckIcon, ChartLineUpIcon, CheckCircleIcon, ListChecksIcon, ListNumbersIcon, SealCheckIcon, StampIcon, UsersFourIcon, IdentificationCardIcon, ClockCounterClockwiseIcon, FileTextIcon, FingerprintIcon, GaugeIcon, GearSixIcon, GraphIcon, HouseIcon, KeyIcon, PlugsConnectedIcon, PulseIcon, ScrollIcon, SirenIcon, SlidersHorizontalIcon, StackIcon, UserGearIcon, UsersThreeIcon, WarningDiamondIcon, WrenchIcon, EyeSlashIcon, UsersIcon, type Icon } from "@phosphor-icons/react";
 import type { Can, Home } from "@/lib/types";
 
 export type Badges = Home["waiting"];
@@ -8,6 +8,7 @@ export type Place = Omit<Item, "href"> & { items: Item[]; low?: boolean };
 export const PLACES: Place[] = [
   { label: "Home", icon: HouseIcon, items: [{ href: "/home", label: "Home", icon: HouseIcon, words: "overview dashboard today" }] },
   { label: "Inventory", icon: FingerprintIcon, items: [
+    { href: "/inventory", empty: "How many identities and credentials you have, of which kind, where and since when.", label: "Overview", icon: ChartDonutIcon, words: "inventory summary regions environments" },
     { href: "/identities", empty: "Roles, service accounts, applications, workloads and machines, each with its owner, its score and what it can reach.", label: "Non-human", icon: FingerprintIcon, words: "identities nhi service accounts roles applications machine discovery", also: ["/records"] },
     { href: "/people", empty: "The people in your directories, and which machine identities they made or own.", label: "People", icon: UsersThreeIcon, words: "human users directory" },
     { href: "/credentials", empty: "Keys, tokens, secrets and certificates: how old they are, when they expire and who uses them. Never the secret itself.", label: "Credentials", icon: KeyIcon, words: "keys secrets tokens certificates passwords rotation expiry" },

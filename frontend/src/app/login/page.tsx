@@ -3,6 +3,7 @@ import { AlertCircle, ChevronRight, Copy, Loader2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { CodeInput, SetupCode, type Setup } from "@/components/account";
+import { used } from "@/components/idle";
 import { Gate } from "@/components/gate";
 import { Team } from "@/components/labels";
 import { Button, Checkbox, Dialog, Field, Input, PasswordInput, Tag } from "@/components/ui";
@@ -39,7 +40,7 @@ function Login() {
     setBusy(true); setError("");
     try {
       const d = await api.open<{ token: string; expires_in: number }>("POST", "/login", { email: email.trim(), password: await seal(password), ...(where && { slug: where }), ...(digits && { mfa_code: digits.replace(/\s/g, "") }) });
-      keep(d.token, d.expires_in);
+      keep(d.token, d.expires_in); used();
       if (where) last.set(where);
       mine.set(stay ? email.trim() : "");
       return location.assign(safe(params.get("next")));
@@ -53,6 +54,9 @@ function Login() {
       forget(); setBusy(false);
     }
   };
+  const [idle, setIdle] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser knows why the last session ended
+  useEffect(() => { if (sessionStorage.getItem("ended") === "idle") { sessionStorage.removeItem("ended"); setIdle(true); } }, []);
   const again = () => { setStep("in"); setPassword(""); setSlug(""); setCode(""); setSpare(false); setError(""); };
   if (step === "workspace") return (
     <Gate title="Choose a workspace" about="You belong to more than one." who={email} onOther={again}>
@@ -82,7 +86,7 @@ function Login() {
   const wrong = Boolean(error) && !Object.values(REFUSED).includes(error); // a refusal by the company is not a mistake in these fields
   const typed = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value); setError(""); };
   return (
-    <Gate title="Welcome back" about="Sign in to NHI Security" foot="No account yet? Ask your administrator.">
+    <Gate title="Welcome back" about={idle ? "You were signed out because nobody used the page for a while." : "Sign in to NHI Security"} foot="No account yet? Ask your administrator.">
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <Field label="Email"><Input type="email" autoComplete="username" autoFocus required value={email} onChange={typed(setEmail)} aria-invalid={wrong || undefined} /></Field>
         <Field label="Password"><PasswordInput ref={pass} autoComplete="current-password" required value={password} onChange={typed(setPassword)} aria-invalid={wrong || undefined} /></Field>

@@ -20,15 +20,15 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 
 ## The way in
 
-`components/gate.tsx` is two cards on a quiet page for every step before the workspace: the step on the left, with the logo close above its title, and what the product does on the right (`components/pitch.tsx`: "NHI Security" with one sentence, a small window with a film, then seven things the product does).
+`components/gate.tsx` is one deep card (`--deep`, in light and in dark) with the form on a sheet of paper inside it. The right part (`components/pitch.tsx`) has the name of the product with one line, a film, and the three trust marks of the company at the bottom.
 
-The right card is one deep surface (`--deep`) in light and in dark, with thin lines between the points. The film (`components/film.tsx`) moves in two dimensions only: a lock on a circuit board closes and lights up, its sign becomes an identity, the identity shows what it reaches, the worst of it becomes a posture finding, and the finding is fixed. The lock is our own picture in four layers (board, bar, case, lit), made by `docs/art/lock.py` and `docs/art/layers.py`. The names in the film are made up and it is hidden from screen readers. All times stand in `SCRIPT`. It can be paused, and who asked for less motion sees the closed lock until they press play.
+The film (`components/film.tsx`) moves in two dimensions only and tells three things: a lock on a circuit board closes and lights up; an identity shows what it reaches; the worst of it becomes a finding that is approved and fixed. The three lines under it fill while their scene plays, so nobody needs a button. It plays three rounds and rests on the closed lock; who asked for less motion sees the lock only. The cards in it are the same cards as in the workspace. The lock is our own picture in four layers (board, bar, case, lit), made by `docs/art/lock.py` and `docs/art/layers.py`. The names in it are made up and it is hidden from screen readers. All times stand in `SCRIPT`.
 
-These pages take the two blues of the logo, #0068ac and #00aeef, in light and in dark; the workspace keeps its own blue. The sentences are set in Newsreader, the buttons in capitals of one width, and the labels sit in the line of the field; these are used here and nowhere else. Under 1024 px only the left card stays: no film, and its pictures are not loaded.
+These pages take the two blues of the logo, #0068ac and #00aeef, and the font Geist; the workspace keeps its own blue and Wix Madefor Display. The labels sit in the line of the field; that is used here and nowhere else. On a phone there is no film and its pictures are not loaded; the trust marks move under the form.
 
 There is no button for company sign-in at the moment. The service still knows it: a workspace that asks for it sends people on to their company's page, and a failure comes back to this page with a sentence.
 
-The page names no numbers (platforms, checks, standards), no certificates, and no customer names or quotes without their consent.
+The page names no numbers of platforms, controls or standards, and no customer names or quotes without their consent. The trust marks (SOC 2 Type II, ISO 27001, 24/7 monitoring) are claims of the company in public: they may stand there only while they are true.
 
 After the first step the account stays in view, with a button to change it. "Remember my email" keeps the address in this browser only, and only when it is ticked.
 

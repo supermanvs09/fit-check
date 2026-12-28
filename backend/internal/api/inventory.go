@@ -82,7 +82,7 @@ func (a *API) sums(c *web.Ctx, s scope) (any, error) {
 	cw := "c.tenant_id = " + t + " AND c.deleted_at IS NULL" + s.where(args, "c.platform", "c.connection_id")
 	nw := "n.tenant_id = " + t + " AND n.deleted_at IS NULL" + s.where(args, "n.platform", "n.id")
 	group := func(name, col, from string) string {
-		return "(SELECT coalesce(json_agg(x), '[]') FROM (SELECT " + col + " AS " + name + ", sum(n)::bigint AS count FROM " + from + " GROUP BY 1 ORDER BY 2 DESC, 1) x)"
+		return "(SELECT coalesce(json_agg(x), '[]') FROM (SELECT " + col + " AS " + name + ", sum(n)::bigint AS count FROM " + from + " GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200) x)"
 	}
 	sum := func(from, when string) string {
 		return "(SELECT coalesce(sum(n) FILTER (WHERE " + when + "), 0)::bigint FROM " + from + ")"
@@ -92,6 +92,8 @@ func (a *API) sums(c *web.Ctx, s scope) (any, error) {
 			c AS MATERIALIZED (SELECT credential_type, is_exposed, is_long_lived, CASE WHEN expires_at <= now() THEN 'expired' WHEN expires_at <= now() + interval '30 days' THEN 'soon' ELSE '' END AS ends,
 				CASE WHEN last_used_at IS NULL THEN 'never_used' WHEN last_used_at >= now() - interval '7 days' THEN 'used_7d' WHEN last_used_at >= now() - interval '30 days' THEN 'used_30d' WHEN last_used_at >= now() - interval '90 days' THEN 'used_90d' ELSE 'idle_90d' END AS used, count(*) AS n
 				FROM {credential} c WHERE `+cw+` GROUP BY 1, 2, 3, 4, 5),
+			m AS MATERIALIZED (SELECT coalesce(nullif(p.environment, ''), '') AS environment, coalesce(p.region, '') AS region, coalesce(p.owner_team, '') AS team, p.principal_type, date_trunc('month', coalesce(p.created_at_source, p.first_seen))::date AS month, count(*) AS n
+				FROM {principal} p WHERE `+pw+` AND p.identity_class <> 'human' GROUP BY 1, 2, 3, 4, 5),
 			n AS (SELECT * FROM {platform_connection} n WHERE `+nw+`)
 		SELECT json_build_object(
 			'total_identities', `+sum("p", "true")+`, 'non_human_identities', `+sum("p", "identity_class <> 'human'")+`,
@@ -105,6 +107,8 @@ func (a *API) sums(c *web.Ctx, s scope) (any, error) {
 			'identities_by_platform', `+group("type", "platform", "p")+`, 'identities_by_principal_type', `+group("type", "principal_type", "p")+`, 'identities_by_identity_class', `+group("class", "identity_class", "p")+`,
 			'identities_by_status', `+group("status", "CASE WHEN is_enabled THEN 'active' ELSE 'disabled' END", "p")+`,
 			'identity_growth', (SELECT json_agg(json_build_object('date', d::date, 'count', (SELECT coalesce(sum(n), 0) FROM p WHERE seen <= d::date)) ORDER BY d) FROM generate_series(current_date - 29, current_date, interval '1 day') d),
+			'machines_by_environment', `+group("type", "environment", "m")+`, 'machines_by_region', `+group("type", "region", "m")+`, 'machines_by_team', `+group("type", "team", "m")+`, 'machines_by_type', `+group("type", "principal_type", "m")+`,
+			'machines_by_month', (SELECT json_agg(json_build_object('date', d::date, 'count', (SELECT coalesce(sum(n), 0) FROM m WHERE month = d::date)) ORDER BY d) FROM generate_series(date_trunc('month', current_date) - interval '11 months', date_trunc('month', current_date), interval '1 month') d),
 			'credential_types', `+group("type", "credential_type", "c")+`,
 			'credentials_expiring_soon', (SELECT coalesce(json_agg(x), '[]') FROM (SELECT c.id, coalesce(c.display_name, c.native_id) AS name, c.platform, c.credential_type, floor(extract(epoch FROM c.expires_at - now()) / 86400)::int AS days_until_expiry, p.display_name AS principal_name
 				FROM {credential} c LEFT JOIN {principal} p ON p.id = c.principal_id AND p.deleted_at IS NULL WHERE `+cw+` AND c.status = 'active' AND c.expires_at > now() AND c.expires_at <= now() + interval '30 days' ORDER BY c.expires_at LIMIT 10) x),

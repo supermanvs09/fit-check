@@ -4,11 +4,12 @@ import { ArrowRight, Check, CircleDashed, Pencil, Plus, ShieldCheck, Trash2, X }
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { ago, country, date, dateTime, days, human, int, plural } from "@/lib/format";
+import { ago, country, date, dateTime, days, human, int, plural, within } from "@/lib/format";
 import { useGet, useNames } from "@/lib/hooks";
 import type { Binding, Change, Check as CheckRow, Credential, Entitlement, Event, Link as LinkRow, PageOf, Rec } from "@/lib/types";
 import { FindingDrawer } from "./finding";
 import { PlatformTile } from "./brand";
+import { Meter } from "./charts";
 import { Face, Owner, Score, Severity, Status, TypeTag } from "./labels";
 import { Badge, Button, Empty, Load, Pager, Rows, Table, Tag, Tip, type Row } from "./ui";
 
@@ -50,7 +51,7 @@ function ShieldIcon({ className }: { className?: string }) { return <WarningOcta
 /** Checks of one thing: what fails first, with the way to its fix, and on request what passes too. */
 export function Checks({ items, compact }: { items: CheckRow[]; compact?: boolean }) {
   const [open, setOpen] = useState<string | null>(null), [all, setAll] = useState(false), bad = items.filter((c) => c.status === "fail"), rest = items.filter((c) => c.status !== "fail"), n = useNames();
-  if (!items.length) return <Empty icon={ShieldCheck} title="Not assessed" className="py-8">Only machine identities and what they use get a score, not people.</Empty>;
+  if (!items.length) return <Empty icon={ShieldCheck} title="Not assessed" className="py-8">No control looks at this kind of thing.</Empty>;
   return (
     <>
       {bad.length === 0 && <p className="flex items-center gap-2 text-good-ink"><Check aria-hidden className="size-4" />Nothing to fix. Every control that applies is met.</p>}
@@ -147,8 +148,10 @@ export function Rules({ items }: { items: Entitlement[] }) {
   const [all, setAll] = useState(false), shown = all ? items : items.slice(0, 12);
   if (!items.length) return <Empty title="No permissions of its own" className="py-8">What it may do comes from its roles and groups.</Empty>;
   const List = ({ v }: { v: string[] }) => <span className="flex flex-wrap gap-1.5">{v.slice(0, 6).map((x) => <span key={x} title={x} className={cn("max-w-72 truncate rounded-sm px-1.5 py-0.5 text-sm", x === "*" || x.endsWith(":*") ? "bg-bad-soft text-bad-ink" : "bg-sunken")}>{x === "*" ? "Everything (*)" : x}</span>)}{v.length > 6 && <Tip text={v.slice(6, 40).join(", ")}><span tabIndex={0} className="py-0.5 text-sm text-ink-2">+{v.length - 6}</span></Tip>}</span>;
+  const known = items.filter((e) => e.last_used_at && e.effect !== "deny"), used = known.filter((e) => within(e.last_used_at, 90)).length;
   return (
     <>
+      {known.length > 1 && <div className="flex items-center gap-4 border-t px-5 py-3.5 text-ink-2"><span className="w-40 shrink-0 max-sm:w-20"><Meter label="Permissions in use" value={used} target={known.length} tone={used < known.length ? "wait" : "good"} /></span><span><b className="num font-medium text-ink">{used} of {known.length}</b> were used in the last 90 days</span></div>}
       <Table label="Permissions" head={["Permission", "May", "On", "Last used"]}>
         {shown.map((e) => (
           <tr key={e.id} className="align-top">

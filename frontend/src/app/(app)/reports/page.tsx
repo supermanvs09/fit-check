@@ -1,5 +1,5 @@
 "use client";
-import { ArrowsClockwiseIcon, ChartPieSliceIcon, CrownIcon, EyeSlashIcon, FileTextIcon, FingerprintIcon, KeyIcon, SealCheckIcon, WarningDiamondIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, ChartPieSliceIcon, CrownIcon, EyeSlashIcon, ScrollIcon, FileTextIcon, FingerprintIcon, KeyIcon, SealCheckIcon, WarningDiamondIcon } from "@phosphor-icons/react";
 import { Download, FileText, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/lib/api";
@@ -9,7 +9,7 @@ import type { Report, ReportKind } from "@/lib/types";
 import { Who } from "@/components/labels";
 import { Badge, Button, Confirm, Dialog, Empty, Field, IconButton, Input, Load, Page, Panel, Segmented, Table, Tile } from "@/components/ui";
 
-const SIGN: Record<string, [icon: typeof KeyIcon, hue: number]> = { summary: [ChartPieSliceIcon, 262], findings: [WarningDiamondIcon, 25], compliance: [SealCheckIcon, 145], identities: [FingerprintIcon, 232], credentials: [KeyIcon, 62], access: [CrownIcon, 300], changes: [ArrowsClockwiseIcon, 185], exposure: [EyeSlashIcon, 335] };
+const SIGN: Record<string, [icon: typeof KeyIcon, hue: number]> = { summary: [ChartPieSliceIcon, 262], findings: [WarningDiamondIcon, 25], compliance: [SealCheckIcon, 145], identities: [FingerprintIcon, 232], credentials: [KeyIcon, 62], access: [CrownIcon, 300], changes: [ArrowsClockwiseIcon, 185], exposure: [EyeSlashIcon, 335], audit: [ScrollIcon, 205] };
 /** The sign of a report on its own colour, the same wherever the report turns up. */
 const Sign = ({ kind, className }: { kind: string; className?: string }) => <Tile icon={SIGN[kind]?.[0] ?? FileTextIcon} hue={SIGN[kind]?.[1] ?? 232} className={className} />;
 const FORMAT: Record<string, [string, string]> = { pdf: ["PDF", "To read and hand on"], xlsx: ["Excel", "To sort and calculate"], csv: ["CSV", "For other programs"] };
@@ -19,7 +19,7 @@ const download = (r: Report) => api.save(`/reports/${r.id}/file`, `${r.title}.${
 
 export default function Reports() {
   const q = useGet<{ data: Report[]; kinds: ReportKind[] }>("/reports"), [make, setMake] = useParam("new"), can = useCan(), n = useNames(), [drop, setDrop] = useState<Report | null>(null), get = useAct(download), del = useAct((r: Report) => api.del(`/reports/${r.id}`), { done: "Deleted", then: () => setDrop(null) });
-  const kinds = (q.data?.kinds ?? []).filter((k) => k.key !== "exposure" || can("exposure"));
+  const kinds = (q.data?.kinds ?? []).filter((k) => (k.key !== "exposure" || can("exposure")) && (k.key !== "audit" || can("audit.all")));
   return (
     <Page wide title="Reports" about="A copy of how things stand now, to keep or hand on.">
       <Load q={q}>{(d) => (

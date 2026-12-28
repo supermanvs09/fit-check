@@ -13,6 +13,7 @@ Everything that ships with the product. None of it asks you to publish your own 
 | Logo of Entra ID | [Devicon](https://github.com/devicons/devicon) | MIT |
 | Logo of PingOne | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) | Apache-2.0 |
 | Small pictures on the boards (`public/signs`) | [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) | MIT |
+| Geist | Fontsource | OFL-1.1, may be used and shipped, not sold by itself |
 | Wix Madefor Display | Fontsource | OFL-1.1, may be used and shipped, not sold by itself |
 | Font of the PDF reports | `backend/internal/report/assets/OFL.txt` | OFL-1.1 |
 
@@ -39,6 +40,7 @@ The licences cover the drawings. The logos stay trademarks of their owners and a
 | @floating-ui/dom | 1.8.1 | MIT |
 | @floating-ui/react-dom | 2.1.10 | MIT |
 | @floating-ui/utils | 0.2.13 | MIT |
+| @fontsource-variable/geist | 6.0.1 | OFL-1.1 |
 | @fontsource-variable/wix-madefor-display | 6.0.0 | OFL-1.1 |
 | @img/colour | 1.1.0 | MIT |
 | @img/sharp-darwin-arm64 | 0.35.6 | Apache-2.0 |
