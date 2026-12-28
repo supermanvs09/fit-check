@@ -205,7 +205,16 @@ func (a *API) checks(c *web.Ctx) (any, error) {
 		LEFT JOIN (SELECT k.rule_id, count(*) FILTER (WHERE status = 'fail') AS failed, count(*) FILTER (WHERE status = 'accepted') AS accepted, count(*) FILTER (WHERE status <> 'no_data') AS evaluated, count(*) FILTER (WHERE status = 'no_data') AS no_data,
 				min(failing_since) FILTER (WHERE status = 'fail') AS since FROM {ispm_subject_checks} k WHERE ` + inner + ` AND k.inherited_key = '' GROUP BY 1) k ON k.rule_id = w.rule_id
 		WHERE w.platforms[1] IN (SELECT n.platform FROM {platform_connection} n WHERE n.tenant_id = ` + t + ` AND n.deleted_at IS NULL` + s.where(args, "n.platform", "n.id") + `)) x WHERE ` + w
-	return list(c, pg, "x.*", from, "x.enabled DESC, (x.failed > 0) DESC, array_position(ARRAY['critical','high','medium','low'], x.severity::text), x.failed DESC, x.rule_id", args)
+	out, err := list(c, pg, "x.*", from, "x.enabled DESC, (x.failed > 0) DESC, array_position(ARRAY['critical','high','medium','low'], x.severity::text), x.failed DESC, x.rule_id", args)
+	if err != nil {
+		return nil, err
+	}
+	args = &store.Args{}
+	t = args.Add(c.Tenant.ID)
+	return counted(c, out, `SELECT count(*) AS all, count(*) FILTER (WHERE enabled AND failed > 0) AS failing, count(*) FILTER (WHERE enabled AND failed = 0 AND evaluated > 0) AS passing, count(*) FILTER (WHERE enabled AND evaluated = 0) AS no_data, count(*) FILTER (WHERE NOT enabled) AS off
+		FROM (SELECT w.enabled, coalesce(k.failed, 0) AS failed, coalesce(k.evaluated, 0) AS evaluated FROM {ispm_rule_weights} w
+			LEFT JOIN (SELECT rule_id, count(*) FILTER (WHERE status = 'fail') AS failed, count(*) FILTER (WHERE status <> 'no_data') AS evaluated FROM {ispm_subject_checks} k WHERE k.tenant_id = `+t+s.where(args, "k.platform", "k.connection_id")+` AND k.inherited_key = '' GROUP BY 1) k USING (rule_id)
+			WHERE w.platforms[1] IN (SELECT n.platform FROM {platform_connection} n WHERE n.tenant_id = `+t+` AND n.deleted_at IS NULL`+s.where(args, "n.platform", "n.id")+`)) x`, args)
 }
 
 func (a *API) check(c *web.Ctx) (any, error) {
@@ -270,7 +279,7 @@ func (a *API) findings(c *web.Ctx) (any, error) {
 	pg, q := p.Page(), p.Text("search")
 	status, severity, category, rule := p.CSVOf("status", "open", "accepted", "suppressed", "resolved"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.CSV("category"), p.CSV("rule_id")
 	subject, assigned, teams, types := p.Text("subject_id"), p.Text("assigned_to"), p.CSV("owner_team"), p.CSV("subject_type")
-	planned := p.Bool("has_plan")
+	planned, pillar := p.Bool("has_plan"), p.CSV("pillar")
 	by, dir := p.Enum("sort_by", "risk", "first_seen", "subject"), p.Enum("sort_order", "desc", "asc")
 	if err := p.Err(); err != nil {
 		return nil, err
@@ -280,7 +289,7 @@ func (a *API) findings(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	w := "f.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "f.platform", "f.connection_id") + search(args, q, "f.subject_name", "f.rule_name", "f.rule_id", "f.native_id") + anyOf(args, "f.status", status) + anyOf(args, "f.severity", severity) +
-		anyOf(args, "f.rule_category", category) + anyOf(args, "f.rule_id", rule) + anyOf(args, "sp.owner_team", teams) + anyOf(args, "f.subject_type", types)
+		anyOf(args, "f.rule_category", category) + anyOf(args, "(SELECT g.pillar_code FROM {ispm_categories} g WHERE g.category_code = f.rule_category)", pillar) + anyOf(args, "f.rule_id", rule) + anyOf(args, "sp.owner_team", teams) + anyOf(args, "f.subject_type", types)
 	if subject != "" {
 		w += " AND f.subject_id = " + args.Add(subject)
 	}
@@ -293,8 +302,16 @@ func (a *API) findings(c *web.Ctx) (any, error) {
 	if planned != nil {
 		w += " AND " + map[bool]string{true: "", false: "NOT "}[*planned] + "EXISTS (SELECT 1 FROM {remediation_plans} r WHERE r.finding_ids @> ARRAY[f.finding_id::text] AND r.status NOT IN ('cancelled','rejected','verified'))"
 	}
-	return list(c, pg, findingCols, "{ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id WHERE "+w,
+	out, err := list(c, pg, findingCols, "{ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id WHERE "+w,
 		map[string]string{"risk": "f.risk_score", "first_seen": "f.first_seen", "subject": "lower(f.subject_name)"}[by]+" "+dir+", f.finding_id", args)
+	if err != nil {
+		return nil, err
+	}
+	args = &store.Args{}
+	return counted(c, out, `SELECT count(*) FILTER (WHERE f.status = 'open') AS open, count(*) FILTER (WHERE f.status = 'suppressed') AS suppressed, count(*) FILTER (WHERE f.status = 'accepted') AS accepted, count(*) FILTER (WHERE f.status = 'resolved') AS resolved,
+			count(*) FILTER (WHERE f.status = 'open' AND f.severity = 'critical') AS critical, count(*) FILTER (WHERE f.status = 'open' AND f.severity = 'high') AS high, count(*) FILTER (WHERE f.status = 'open' AND f.first_seen > now() - interval '7 days') AS new_last_7d,
+			count(*) FILTER (WHERE f.status = 'resolved' AND f.resolved_at > now() - interval '7 days') AS resolved_last_7d
+		FROM {ispm_nhi_findings} f WHERE f.tenant_id = `+args.Add(c.Tenant.ID)+s.where(args, "f.platform", "f.connection_id"), args)
 }
 
 func (a *API) finding(c *web.Ctx) (any, error) {

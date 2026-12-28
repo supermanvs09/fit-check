@@ -1,0 +1,127 @@
+"use client";
+import { ArrowSquareOutIcon, CalendarBlankIcon, ChartLineUpIcon, ClipboardTextIcon, CopyIcon, DotsThreeVerticalIcon, FolderSimpleIcon, IdentificationBadgeIcon, PlugsConnectedIcon, SealCheckIcon, ShieldCheckIcon, SpinnerIcon, UserIcon, UsersIcon, WarningIcon } from "@phosphor-icons/react";
+import { CalendarClock, Check, ShieldCheck, StickyNote, UserCheck, Wrench } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { ago, date, dateTime, human, inDays, isoDay, plural } from "@/lib/format";
+import { copyText, useAct, useCan, useGet, useNames } from "@/lib/hooks";
+import type { FindingFull, Person, Step } from "@/lib/types";
+import { PlatformTile } from "./brand";
+import { Score, Severity, Status, TypeTag, Who } from "./labels";
+import { Badge, Button, Checkbox, Dialog, Empty, Field, IconButton, Input, LinkButton, Loading, Menu, Problem, Rows, Select, Tabs, Textarea, type Row } from "./ui";
+
+/** Text about this one thing, on a pale ground. */
+export const Said = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn("mt-7 whitespace-pre-line rounded-lg border border-line/70 bg-soft px-4 py-3.5 leading-relaxed", className)}>{children}</div>;
+
+/** A command, ready to be copied. The program itself never runs it. */
+export function Command({ children, label = "command" }: { children: string; label?: string }) {
+  return (
+    <div className="mt-2 flex items-start rounded-md border border-line/70 bg-soft">
+      <pre tabIndex={0} aria-label={label} className="min-w-0 flex-1 overflow-x-auto py-2.5 pl-3.5 pr-2 text-sm leading-relaxed"><code>{children}</code></pre>
+      <IconButton label={`Copy the ${label}`} onClick={() => copyText(children, "Copied")} className="m-1 size-8 shrink-0"><CopyIcon className="!size-[18px]" /></IconButton>
+    </div>
+  );
+}
+/** What to do, in order. With `onDone` each step can be ticked. */
+export function Steps({ steps, onDone, busy }: { steps: Step[]; onDone?: (i: number, done: boolean) => void; busy?: boolean }) {
+  if (!steps.length) return <p className="text-ink-2">Nobody has written steps for this yet.</p>;
+  return (
+    <ol className="space-y-6">
+      {steps.map((s, i) => (
+        <li key={i} className="flex gap-3.5">
+          {onDone ? <span className="pt-0.5"><Checkbox hidden label={`Step ${i + 1} is done`} checked={Boolean(s.done_at)} disabled={busy} onChange={(v) => onDone(i, v)} /></span> : <span className={cn("num grid size-6 shrink-0 place-items-center rounded-full border text-sm", s.done_at ? "border-transparent bg-good-soft text-good-ink" : "text-ink-2")}>{s.done_at ? <Check className="size-3.5" aria-label="Done" /> : i + 1}</span>}
+          <div className="min-w-0 flex-1">
+            <p className={cn("font-medium", s.done_at && "text-ink-2")}>{s.title}</p>
+            {s.detail && <p className="text-ink-2">{s.detail}</p>}
+            {s.command && <Command>{s.command}</Command>}
+            {s.done_by && <p className="mt-1 text-sm text-ink-3">Done by <Who value={s.done_by} bare />{s.done_at && `, ${ago(s.done_at)}`}</p>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export const PersonSelect = ({ value, onChange, none = "Nobody yet", ...p }: { value: string; onChange: (v: string) => void; none?: string } & Omit<React.ComponentProps<typeof Select>, "value" | "onChange">) => {
+  const people = useGet<Person[]>("/people", undefined, { stale: 60_000 }).data ?? [];
+  return <Select value={value} onChange={(e) => onChange(e.target.value)} {...p}><option value="">{none}</option>{people.map((x) => <option key={x.email} value={x.email}>{x.full_name || x.email}</option>)}</Select>;
+};
+
+/** Turns findings into a fix that a second person approves. One fix per identity. */
+export function PlanDialog({ ids, name, subjects, onClose }: { ids: string[]; name?: string; subjects: number; onClose: () => void }) {
+  const router = useRouter(), [title, setTitle] = useState(""), [reason, setReason] = useState(""), [who, setWho] = useState(""), [due, setDue] = useState("");
+  const save = useAct((submit: boolean) => api.post<{ plans: { id: string; title: string }[]; skipped: number }>("/plans", { finding_ids: ids, title, reason, assigned_to: who, due_at: due ? new Date(`${due}T17:00:00`).toISOString() : null, submit }), {
+    done: (r, sent) => `${plural(r.plans.length, "fix", "fixes")} ${sent ? "sent for approval" : "saved as a draft"}${r.skipped ? `, ${r.skipped} already had one` : ""}`,
+    then: (r) => { onClose(); router.push(r.plans.length === 1 ? `/plans/${r.plans[0].id}` : "/plans"); },
+  });
+  return (
+    <Dialog open onClose={onClose} title={subjects > 1 ? `Make ${subjects} fixes` : "Make a fix"} about={subjects > 1 ? `One for each of the ${subjects} identities, with the steps written for it.` : name ? `For ${name}, with the steps written for it.` : "With the steps written for it."}
+      footer={<><Button onClick={() => save.mutate(false)} disabled={save.isPending}>Save as draft</Button><Button look="primary" busy={save.isPending} onClick={() => save.mutate(true)}>Send for approval</Button></>}>
+      <div className="space-y-4">
+        {subjects === 1 && <Field label="Title" optional help="Left empty, it says what is fixed."><Input maxLength={255} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>}
+        <Field label="Why now" optional help="The person who approves reads this."><Textarea rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <div className="grid gap-4 sm:grid-cols-2"><Field label="Carried out by" optional><PersonSelect value={who} onChange={setWho} /></Field><Field label="Due" optional><Input type="date" min={isoDay(new Date())} value={due} onChange={(e) => setDue(e.target.value)} /></Field></div>
+        <p className="text-sm text-ink-2">Nothing changes on the platform by itself. A person carries out the steps, and the next complete read proves that it worked.</p>
+      </div>
+    </Dialog>
+  );
+}
+
+export type FindingAct = "accept" | "pause" | "assign" | "note" | "reopen";
+/** Accept, pause, assign or note, for one finding or many. */
+export function FindingActDialog({ ids, act, now, onClose }: { ids: string[]; act: FindingAct; now?: string | null; onClose: () => void }) {
+  const [text, setText] = useState(act === "note" ? now ?? "" : ""), [who, setWho] = useState(act === "assign" ? now ?? "" : ""), [until, setUntil] = useState(inDays(30));
+  const save = useAct(() => api.post("/posture/findings/actions", { ids, action: act, ...(act === "assign" ? { assigned_to: who } : { reason: text }), ...(act === "pause" && { until: new Date(`${until}T12:00:00`).toISOString() }) }), { done: { accept: "Risk accepted", pause: "Paused", assign: who ? "Assigned" : "Nobody assigned", note: "Note saved", reopen: "Open again" }[act], then: onClose });
+  const many = ids.length > 1 ? ` ${ids.length} findings` : "";
+  const W = { accept: [`Accept the risk${many && ` of${many}`}`, "It stops lowering the score. The reason stays in the record.", "Accept the risk"], pause: [`Pause${many || " this finding"}`, "It comes back on the day you choose.", "Pause"], assign: [`Assign${many || " this finding"}`, "", "Assign"], note: ["Write a note", "Everybody who opens this finding sees it.", "Save note"], reopen: [`Open${many || " this finding"} again`, "It counts in the score again.", "Open again"] }[act];
+  return (
+    <Dialog open onClose={onClose} title={W[0]} about={W[1] || undefined}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        {act === "assign" ? <Field label="Person"><PersonSelect value={who} onChange={setWho} none="Nobody" /></Field> : <Field label={act === "note" ? "Note" : "Reason"} optional={act === "reopen"}><Textarea autoFocus rows={3} maxLength={1000} required={act === "accept" || act === "pause"} value={text} onChange={(e) => setText(e.target.value)} /></Field>}
+        {act === "pause" && <Field label="Until"><Input type="date" required min={inDays(1)} max={inDays(364)} value={until} onChange={(e) => setUntil(e.target.value)} /></Field>}
+        <div className="flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button type="submit" look="primary" busy={save.isPending} disabled={(act === "accept" || act === "pause") && !text.trim()}>{W[2]}</Button></div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** One finding: what is wrong, what it costs, and what to do. */
+export function FindingDrawer({ id, onClose }: { id: string; onClose: () => void }) {
+  const q = useGet<FindingFull>(`/posture/findings/${id}`, undefined, { keep: false }), f = q.data, n = useNames(), can = useCan(), [tab, setTab] = useState("fix"), [act, setAct] = useState<FindingAct | "plan" | "">("");
+  if (act === "plan" && f) return <PlanDialog ids={[f.id]} name={f.subject_name} subjects={1} onClose={() => setAct("")} />;
+  const open = f?.status === "open", held = f?.status === "accepted" || f?.status === "suppressed";
+  return (
+    <>
+      <Dialog open side onClose={onClose} title={f?.rule_name ?? "Finding"}
+        tools={f && <><LinkButton size="sm" look="quiet" href={`/checks/${f.rule_id}`}><ArrowSquareOutIcon />Open the check</LinkButton>{can("write") && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[
+          { label: "Assign", icon: <UserCheck />, onSelect: () => setAct("assign") }, { label: "Write a note", icon: <StickyNote />, onSelect: () => setAct("note") },
+          ...(open ? [null, { label: "Pause until a date", icon: <CalendarClock />, onSelect: () => setAct("pause") }, { label: "Accept the risk", icon: <ShieldCheck />, onSelect: () => setAct("accept") }] : [])]} />}</>}
+        footer={f && (held ? can("write") && <Button look="primary" onClick={() => setAct("reopen")}>Open again</Button> : open && (f.plan && f.plan.status !== "not_fixed" ? <LinkButton look="primary" href={`/plans/${f.plan.id}`}><Wrench />Open fix #{f.plan.number}</LinkButton> : can("write") && <Button look="primary" onClick={() => setAct("plan")}><Wrench />Make a fix</Button>))}>
+        {q.error ? <Problem error={q.error} retry={() => q.refetch()} className="mx-0" /> : !f ? <Loading rows={6} className="p-0" /> : (
+          <>
+            <Rows className="gap-y-5 sm:grid-cols-[11rem_1fr]" items={[
+              ["Severity", <Severity key="s" value={f.severity} />, WarningIcon], ["Status", <span key="st" className="flex flex-wrap items-center gap-2"><Status value={f.status} />{f.suppressed_until && f.status === "suppressed" && <span className="text-ink-2">until {date(f.suppressed_until)}</span>}</span>, SpinnerIcon],
+              ["Found on", <span key="o" className="flex items-center gap-2.5"><PlatformTile name={f.platform} className="size-7" /><Link href={`/records/${f.subject_id}`} className="min-w-0 break-words font-medium hover:underline">{f.subject_name}</Link></span>, IdentificationBadgeIcon],
+              ["Kind", <TypeTag key="t" type={f.type} platform={f.platform} />, FolderSimpleIcon], ["Connection", <Link key="c" href={`/integrations/${f.connection_id}`} className="hover:underline">{f.connection_name}</Link>, PlugsConnectedIcon],
+              ...(f.score !== null && f.score_after !== null && open ? [["Score", <span key="g" className="flex flex-wrap items-center gap-2"><Score value={f.score} /><span className="text-ink-3" aria-hidden>→</span><Score value={f.score_after} /><span className="text-ink-2">once it is fixed</span></span>, ChartLineUpIcon] as Row] : []),
+              ["Owner", f.owner_team ?? "Nobody", UsersIcon], ["Assigned to", <Who key="as" value={f.assigned_to} />, UserIcon], ["First seen", dateTime(f.first_seen), CalendarBlankIcon],
+              ...(f.accepted_reason && held ? [["Reason", f.accepted_reason, ShieldCheckIcon] as Row] : []), ...(f.notes ? [["Note", f.notes, ClipboardTextIcon] as Row] : []),
+            ]} />
+            {f.detail && <Said><b className="font-medium">{f.detail}</b>{"\n"}{f.risk}</Said>}
+            <Tabs label="More about this finding" value={tab} onChange={setTab} className="-mx-4 mt-8 px-4 sm:-mx-7 sm:px-7" items={[{ key: "fix", label: "How to fix it" }, { key: "hit", label: "Also affects", count: f.affected_subjects.length }, { key: "std", label: "Standards", count: f.compliance_tags.length }, { key: "log", label: "History" }]} />
+            <div className="mt-5">
+              {tab === "fix" && <><p className="mb-5 font-medium">{f.fix}</p><Steps steps={f.steps} /></>}
+              {tab === "hit" && (f.affected_subjects.length ? <ul className="space-y-3">{f.affected_subjects.map((x) => <li key={x.id} className="flex items-center gap-3"><PlatformTile name={x.platform} className="size-7" /><Link href={`/records/${x.id}`} className="truncate font-medium hover:underline">{x.name}</Link><span className="ml-auto shrink-0 text-sm text-ink-2">{n.kind(x.type)}</span></li>)}</ul> : <Empty title="Nothing else" className="py-6">Only this one is affected.</Empty>)}
+              {tab === "std" && <><p className="text-ink-2">Fixing this counts towards:</p><ul className="mt-3 flex flex-wrap gap-2">{f.compliance_tags.map((t) => <li key={t}><Badge>{t}</Badge></li>)}</ul></>}
+              {tab === "log" && <ul className="space-y-4">{f.history.map((h) => <li key={h.id} className="flex gap-3"><SealCheckIcon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" /><div className="min-w-0"><p className="font-medium">{!h.old_status ? "Found" : h.new_status === "open" ? "Open again" : h.new_status === "resolved" ? "Fixed" : h.new_status === "accepted" ? "Risk accepted" : h.new_status === "suppressed" ? "Paused" : human(h.new_status)}</p>{h.reason && <p className="text-ink-2">{h.reason}</p>}<p className="text-sm text-ink-3"><Who value={h.changed_by} bare />, {dateTime(h.created_at)}</p></div></li>)}</ul>}
+            </div>
+          </>
+        )}
+      </Dialog>
+      {act && act !== "plan" && f && <FindingActDialog ids={[f.id]} act={act} now={act === "note" ? f.notes : f.assigned_to} onClose={() => setAct("")} />}
+    </>
+  );
+}

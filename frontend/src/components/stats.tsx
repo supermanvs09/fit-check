@@ -1,0 +1,54 @@
+"use client";
+import type { Icon } from "@phosphor-icons/react";
+import Link from "next/link";
+import { cn } from "@/lib/cn";
+import { Tip } from "./ui";
+
+/** Small bars without an axis: only the shape of a period. The number beside them says how much. */
+export function Spark({ data, color = "var(--series-1)", className }: { data: number[]; color?: string; className?: string }) {
+  const size = Math.ceil(data.length / 15), days = Array.from({ length: Math.ceil(data.length / size) }, (_, i) => data.slice(i * size, i * size + size).reduce((a, b) => a + b, 0)), top = Math.max(1, ...days);
+  return (
+    <span aria-hidden className={cn("flex h-11 items-end gap-[3px]", className)}>
+      {days.map((n, i) => <span key={i} className={cn("w-[5px] rounded-[2px]", !n && "bg-[var(--track)]")} style={{ height: `${n ? Math.max(16, (n / top) * 100) : 10}%`, background: n ? color : undefined }} />)}
+    </span>
+  );
+}
+/** How much a number moved. Green when that is good, whichever way it went. */
+export function Change({ by, good = "up", unit = "", about, digits = 0 }: { by: number | null | undefined; good?: "up" | "down"; unit?: string; about: string; digits?: number }) {
+  if (by === null || by === undefined || Math.abs(by) < (digits ? 0.05 : 0.5)) return null;
+  const up = by > 0, fine = up === (good === "up");
+  return <Tip text={about}><span tabIndex={0} aria-label={`${up ? "Up" : "Down"} ${Math.abs(by).toFixed(digits)}${unit}, ${about}`} className={cn("num inline-flex items-center gap-0.5 rounded-sm px-1.5 py-0.5 text-xs font-medium", fine ? "bg-good-soft text-good-ink" : "bg-bad-soft text-bad-ink")}>{up ? "↑" : "↓"} {Math.abs(by).toFixed(digits)}{unit}</span></Tip>;
+}
+export type Stat = { key: string; label: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; change?: React.ReactNode; icon?: Icon; href?: string; spark?: React.ReactNode };
+const STRIP = "grid gap-px overflow-hidden rounded-lg border bg-line [&>li]:relative [&>li]:min-w-0 [&>li]:bg-surface";
+const Name = ({ s }: { s: Stat }) => <span className="flex items-center gap-2 text-ink-2">{s.icon && <s.icon aria-hidden className="size-[18px] shrink-0 text-ink-3" />}{s.href ? <Link href={s.href} className="min-w-0 truncate after:absolute after:inset-0">{s.label}</Link> : <span className="min-w-0 truncate">{s.label}</span>}</span>;
+/** The few numbers that matter on a page, in one frame with thin lines between them. */
+export function Stats({ items, className, label }: { items: Stat[]; className?: string; label: string }) {
+  return (
+    <ul aria-label={label} className={cn(STRIP, "grid-cols-2", items.length === 3 ? "md:grid-cols-3" : "lg:grid-cols-4", className)}>
+      {items.map((s) => (
+        <li key={s.key} className={cn("p-4 md:p-5", s.href && "transition-colors hover:!bg-soft")}>
+          <Name s={s} />
+          <div className="mt-3 flex items-end justify-between gap-3">
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="figure text-3xl max-md:text-2xl">{s.value}</span>{s.change}</div>{s.note && <div className="mt-0.5 text-sm text-ink-2">{s.note}</div>}</div>
+            {s.spark && <div className="max-sm:hidden">{s.spark}</div>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The same in one low row, for the top of a list. Left out on phones, where the list itself comes first. */
+export function StatRow({ items, label, className }: { items: Stat[]; label: string; className?: string }) {
+  return (
+    <ul aria-label={label} className={cn(STRIP, "mb-6 max-md:hidden", items.length === 3 ? "grid-cols-3" : "grid-cols-2 xl:grid-cols-4", className)}>
+      {items.map((s) => (
+        <li key={s.key} className={cn("px-5 py-4", s.href && "transition-colors hover:!bg-soft")}>
+          <Name s={s} />
+          <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3"><span className="figure text-2xl">{s.value}</span><span className="flex items-center gap-2 text-sm text-ink-3">{s.change}{s.note}</span></div>
+        </li>
+      ))}
+    </ul>
+  );
+}

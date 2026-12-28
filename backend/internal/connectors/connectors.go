@@ -387,7 +387,9 @@ func Check(ctx context.Context, t Target) []Step {
 			detail = err.Error()
 		}
 		if detail != "" {
-			detail = strings.ToUpper(detail[:1]) + detail[1:]
+			if head, _, _ := strings.Cut(detail, " "); !strings.Contains(head, ":") { // an address or a reference stays as it is
+				detail = strings.ToUpper(detail[:1]) + detail[1:]
+			}
 		}
 		steps = append(steps, Step{title, err == nil, detail})
 		return err == nil

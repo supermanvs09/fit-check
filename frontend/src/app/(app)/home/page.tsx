@@ -1,0 +1,137 @@
+"use client";
+import { CheckSquareOffsetIcon, CrownSimpleIcon, FingerprintIcon, KeyIcon, PlugsConnectedIcon, PulseIcon, ShieldCheckIcon, UserMinusIcon } from "@phosphor-icons/react";
+import Link from "next/link";
+import { PlatformTile } from "@/components/brand";
+import { Columns, Lines } from "@/components/charts";
+import { Gauge } from "@/components/gauge";
+import { Score, Severity, Thing, usePerson } from "@/components/labels";
+import { Open, Pillars, Wins } from "@/components/score";
+import { Start } from "@/components/start";
+import { TODO, todoLink } from "@/components/shell";
+import { troubled } from "@/components/side";
+import { Change, Stats } from "@/components/stats";
+import { Badge, LinkButton, Load, Loading, Page, Panel, Rows, type Row } from "@/components/ui";
+import { cn } from "@/lib/cn";
+import { ago, human, int, plural, short } from "@/lib/format";
+import { useConnections, useHome, useMe, useNames, useScope } from "@/lib/hooks";
+import type { Home } from "@/lib/types";
+
+/** The score as a half circle, how it moved, and what it is made of. */
+function Posture({ h }: { h: Home }) {
+  const p = h.posture, first = p.trend.find((t) => t.score !== null)?.score ?? null, by = p.score !== null && first !== null ? p.score - first : null;
+  return (
+    <Panel title="Posture score" actions={<LinkButton size="sm" look="quiet" href="/posture">Details</LinkButton>} className="flex flex-col" body="flex flex-1 flex-col pt-6">
+      <Gauge score={p.score} grade={p.grade} note={p.score === null ? "Connect a platform to get your first score." : by !== null && Math.abs(by) >= 0.1 ? <span className="inline-flex items-center gap-1.5"><Change by={by} digits={1} about="Compared with 30 days ago" />in 30 days</span> : "No change in 30 days"} />
+      <span className="min-h-5 flex-1" />
+      <Open counts={p.open} />
+      <p className="mt-3 text-center text-sm text-ink-2">{int(p.total_findings)} open findings, {int(p.new_last_7d)} new and {int(p.resolved_last_7d)} fixed in 7 days</p>
+    </Panel>
+  );
+}
+
+const say = (h: Home) => { const w = h.waiting, n = w.critical_alerts; return n ? `${plural(n, "critical alert")} ${n === 1 ? "needs" : "need"} you now.` : w.plans_review ? `${plural(w.plans_review, "fix", "fixes")} ${w.plans_review === 1 ? "waits" : "wait"} for your approval.` : w.alerts ? `${plural(w.alerts, "alert")} to look at, none of them critical.` : "Nothing needs you right now."; };
+/** Where things stand, in one sentence and a few facts. */
+function Brief({ h }: { h: Home }) {
+  const c = h.counts, bad = h.connections.filter(troubled), link = "hover:underline", w = h.waiting;
+  return (
+    <section aria-label="Where things stand" className="flex flex-col rounded-lg border bg-surface p-5 md:p-6">
+      <p className="max-w-[30ch] text-[1.5rem] font-medium leading-[2rem] tracking-[-0.016em] text-balance max-md:text-[1.3rem] max-md:leading-[1.7rem]">{say(h)}</p>
+      <Rows className="mt-6 gap-y-4 sm:grid-cols-[11rem_1fr]" items={[
+        ["To decide", <span key="d">{w.alerts + w.plans_review + w.plans_apply + w.anomalies + w.leaks === 0 ? "Nothing" : ([[w.alerts, "alert", "alerts", "/alerts"], [w.plans_review, "fix to approve", "fixes to approve", "/plans"], [w.plans_apply, "fix to carry out", "fixes to carry out", "/plans?status=approved"], [w.anomalies, "anomaly", "anomalies", "/behaviour"], [w.leaks, "exposed secret", "exposed secrets", "/exposure"]] as const).filter(([n]) => n > 0).map(([n, a, b, to], i) => <span key={to}>{i > 0 && ", "}<Link href={to} className={link}><b className="font-medium">{int(n)}</b> {n === 1 ? a : b}</Link></span>)}</span>, CheckSquareOffsetIcon],
+        ["Reading", bad.length ? <span key="r"><Link href="/integrations" className={cn(link, "text-bad-ink")}>{bad.map((b) => b.name).join(", ")} cannot be read</Link>, the other {h.connections.length - bad.length} are up to date</span> : `All ${h.connections.length} connections are up to date`, PlugsConnectedIcon],
+        ["Last check", h.posture.computed_at ? `${ago(h.posture.computed_at)}, ${int(h.posture.subjects)} identities and credentials scored` : "Not yet", ShieldCheckIcon],
+        ["Activity", `${short(c.events_24h)} calls in the last 24 hours`, PulseIcon],
+      ] as Row[]} />
+      <span className="flex-1" />
+      <div className="mt-6 border-t pt-4"><h2 className="mb-1 text-md">Biggest gains</h2><Wins items={h.wins.slice(0, 3)} /></div>
+    </section>
+  );
+}
+/** What waits for a person, most urgent first. */
+function Decide({ h }: { h: Home }) {
+  const n = useNames(), person = usePerson(), list = h.todo.slice(0, 6);
+  return (
+    <Panel title="Waiting for you" about={h.todo.length ? "The most urgent first" : undefined} actions={<LinkButton size="sm" look="quiet" href="/alerts">All alerts</LinkButton>} body="pt-3 pb-3 px-3">
+      {!list.length ? <p className="px-2 pb-2 text-ink-2">Nothing. New alerts and fixes to approve show up here.</p> : (
+        <ul>{list.map((t) => (
+          <li key={t.kind + t.id}><Link href={todoLink(t)} className="flex items-center gap-3 rounded-md px-2.5 py-2.5 transition-colors hover:bg-sunken">
+            <PlatformTile name={t.platform} />
+            <span className="min-w-0 flex-1"><span className="block truncate font-medium">{t.title}</span><span className="block truncate text-sm text-ink-2">{t.detail?.replace(/\S+@\S+/, (x) => person(x)) || n.type(t.type)}</span></span>
+            <span className="shrink-0 max-md:hidden">{t.kind === "alert" ? <Severity value={t.severity} /> : <Badge tone="wait">{TODO[t.kind]}</Badge>}</span><span className="w-24 shrink-0 text-right text-sm text-ink-3 max-lg:hidden">{ago(t.at)}</span>
+          </Link></li>))}</ul>
+      )}
+    </Panel>
+  );
+}
+
+function Expiring({ h }: { h: Home }) {
+  return (
+    <Panel title="Expires soon" actions={<LinkButton size="sm" look="quiet" href="/credentials?expires=30">All</LinkButton>} body="pt-3 pb-3 px-3">
+      {!h.expiring.length ? <p className="px-2 pb-2 text-ink-2">Nothing in the next 30 days.</p> : <ul>{h.expiring.slice(0, 5).map((c) => { const at = new Date(c.expires_at); return <li key={c.id}><Link href={`/records/${c.id}`} className="flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><span aria-hidden className="grid size-11 shrink-0 place-content-center rounded-md bg-sunken text-center leading-none"><span className="text-[10px] text-ink-2">{at.toLocaleDateString("en-GB", { month: "short" })}</span><span className="num mt-0.5 text-lg font-medium leading-none">{at.getDate()}</span></span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span><span className="block truncate text-sm text-ink-2">{c.holder ?? "No holder"}, {ago(c.expires_at)}</span></span><PlatformTile name={c.platform} className="size-7" tip /></Link></li>; })}</ul>}
+    </Panel>
+  );
+}
+function Connected({ h }: { h: Home }) {
+  const list = [...h.connections].sort((a, b) => Number(troubled(b)) - Number(troubled(a)) || (a.score ?? 101) - (b.score ?? 101)).slice(0, 7);
+  return (
+    <Panel title="Platforms" about={`${plural(h.connections.length, "connection")}, weakest first`} actions={<LinkButton size="sm" look="quiet" href="/integrations">All</LinkButton>} body="pt-3 pb-3 px-3">
+      <ul>{list.map((c) => <li key={c.id}><Link href={`/integrations/${c.id}`} className="flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><PlatformTile name={c.platform} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span><span className={cn("block truncate text-sm", troubled(c) ? "text-bad-ink" : "text-ink-2")}>{troubled(c) ? "Cannot be read" : plural(c.identities, "identity", "identities")}</span></span><Score value={c.score} /></Link></li>)}</ul>
+    </Panel>
+  );
+}
+const DID: Record<string, string> = { created: "Added", modified: "Changed", deleted: "Removed", renamed: "Renamed" };
+function Changes({ h }: { h: Home }) {
+  return (
+    <Panel title="Latest changes" actions={<LinkButton size="sm" look="quiet" href="/changes">All</LinkButton>} body="pt-3 pb-3 px-3">
+      {!h.changes.length ? <p className="px-2 pb-2 text-ink-2">Nothing has changed since the first read.</p> : <ul>{h.changes.slice(0, 6).map((c) => <li key={c.id}><Link href={`/records/${c.object_id}`} className="block rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{c.name}</span><span className="shrink-0 text-sm text-ink-3">{ago(c.at)}</span></span><span className="block truncate text-sm text-ink-2">{DID[c.change_type] ?? human(c.change_type)}{c.fields?.length ? `: ${c.fields.map((f) => human(f).toLowerCase()).join(", ")}` : ""}{c.actor && `, by ${c.actor}`}</span></Link></li>)}</ul>}
+    </Panel>
+  );
+}
+
+function Weakest({ h }: { h: Home }) {
+  const n = useNames();
+  return (
+    <Panel title="Weakest identities" about="Start here if you do not know where to start" actions={<LinkButton size="sm" look="quiet" href="/identities?sort=score">All</LinkButton>} body="pt-3 pb-3 px-3">
+      <ul>{h.weakest.slice(0, 6).map((w) => <li key={w.id} className="flex items-center gap-3 rounded-md px-2.5 py-2"><Thing id={w.id} name={w.name} platform={w.platform} line={n.type(w.type)} className="flex-1" /><span className="text-sm text-ink-2 max-sm:hidden">{plural(w.failed_checks, "finding")}</span><Score value={w.score} /></li>)}</ul>
+    </Panel>
+  );
+}
+
+function Everything({ h }: { h: Home }) {
+  const c = h.counts, trend = h.posture.trend.map((t) => ({ date: t.at, score: t.score, open_findings: t.open_findings })), low = Math.min(...trend.map((t) => t.score ?? 100)), floor = Math.max(0, Math.floor((low - 10) / 20) * 20);
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <Brief h={h} />
+      <Posture h={h} />
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
+        <Stats label="Inventory" items={[
+          { key: "n", label: "Identities", icon: FingerprintIcon, value: int(c.identities), note: c.identities_new ? `${c.identities_new} new in 30 days` : "None new in 30 days", href: "/identities" },
+          { key: "p", label: "Administrators", icon: CrownSimpleIcon, value: int(c.privileged), note: "Full control", href: "/identities?privileged=1" },
+          { key: "o", label: "No owner", icon: UserMinusIcon, value: int(c.unowned), note: "Nobody to ask", href: "/identities?unowned=1" },
+          { key: "k", label: "Credentials", icon: KeyIcon, value: int(c.credentials), note: c.expiring ? `${c.expiring} expire in 30 days` : "None expire soon", href: "/credentials" },
+        ]} />
+        <Decide h={h} />
+        <Panel title="Score over 30 days" actions={<LinkButton size="sm" look="quiet" href="/posture">Posture</LinkButton>}><Lines height={220} min={floor} max={100} label="Posture score per day" data={trend} series={[{ key: "score", label: "Score", color: "var(--series-1)" }]} band={[80, 100, "Healthy"]} /></Panel>
+        <Weakest h={h} />
+        <Panel title="Calls by these identities" about="Per day" actions={<LinkButton size="sm" look="quiet" href="/activity">Activity</LinkButton>}>{h.calls.every((d) => !d.total) ? <p className="text-ink-2">No activity has been read yet.</p> : <Columns height={200} label="Calls per day" data={h.calls.map((d) => ({ date: d.date, ok: d.total - d.denied, denied: d.denied }))} series={[{ key: "ok", label: "Allowed", color: "var(--progress)" }, { key: "denied", label: "Refused", color: "var(--series-2)" }]} />}</Panel>
+      </div>
+      <div className="grid content-start gap-4">
+        <Panel title="What the score is made of"><Pillars items={h.posture.pillars} /></Panel>
+        <Expiring h={h} />
+        <Connected h={h} />
+        <Changes h={h} />
+      </div>
+    </div>
+  );
+}
+
+export default function HomePage() {
+  const q = useHome(), me = useMe().data!, first = me.user.full_name.split(" ")[0], hour = new Date().getHours(), scope = useScope(), n = useNames(), list = useConnections().data;
+  const title = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, ${first}`;
+  if (list && !list.length) return <Start title={title} />;
+  return (
+    <Page wide title={title} about={scope.all || !scope.ready ? undefined : <>You see {scope.platforms.length ? scope.platforms.map(n.platform).join(", ") : `${scope.connections.length} chosen connections`} only. <button type="button" className="text-brand-ink hover:underline" onClick={() => scope.set({})}>Show everything</button></>}>
+      <Load page q={q} skeleton={<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"><Panel><Loading rows={6} className="p-0" /></Panel><Panel title="Posture score"><Loading rows={5} className="p-0" /></Panel></div>}>{(h) => <Everything h={h} />}</Load>
+    </Page>
+  );
+}

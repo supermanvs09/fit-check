@@ -1,0 +1,42 @@
+"use client";
+import { FingerprintIcon, GlobeSimpleIcon, PencilSimpleIcon, PulseIcon } from "@phosphor-icons/react";
+import { Info, X } from "lucide-react";
+import type { Query } from "@/lib/api";
+import { country, dateTime, dayMonth, int, percent, plural, time } from "@/lib/format";
+import { useGet, useSetParams } from "@/lib/hooks";
+import type { Event, PageOf, Rec, Summary } from "@/lib/types";
+import { Bars, Columns } from "@/components/charts";
+import { FilterBar, useList } from "@/components/lists";
+import { EventTable } from "@/components/record";
+import { Stats } from "@/components/stats";
+import { Badge, Button, Empty, Load, Note, Page, Pager, Panel, Segmented } from "@/components/ui";
+
+const WINDOWS = [["24h", "24 hours"], ["3d", "3 days"], ["7d", "7 days"], ["30d", "30 days"], ["90d", "90 days"]];
+export default function ActivityPage() {
+  const set = useSetParams(), list = useList<Event>("/activity", { fixed: { window: "7d" }, fields: [
+    { key: "window", label: "Period", options: [] }, { key: "identity", param: "principal_id", label: "Identity", options: [] }, { key: "service", label: "Service", options: [] }, { key: "action", label: "Action", options: [] },
+    { key: "result", label: "Result", options: [["success", "Allowed"], ["denied", "Refused"], ["error", "Failed"]] }, { key: "changes", param: "is_write", label: "Kind", options: [["1", "Changes something"], ["0", "Only reads"]], send: (v) => ({ is_write: v === "1" }) }, { key: "country", label: "Country", options: [] }, { key: "ip", label: "Address", options: [] }] });
+  const p = list.params, window = p.get("window") ?? "7d", rest: Query = JSON.parse(list.key); delete rest.page; delete rest.page_size;
+  const sum = useGet<Summary>("/activity/summary", rest), s = sum.data, who = p.get("identity"), rec = useGet<Rec>(who ? `/records/${who}` : null).data;
+  const chips = ([["identity", rec?.name ?? "One identity"], ["service", p.get("service")], ["action", p.get("action")], ["country", country(p.get("country"))], ["ip", p.get("ip")]] as const).filter(([k]) => p.get(k));
+  const pages = list.q.data?.pagination as (PageOf<Event>["pagination"] & { more?: boolean }) | undefined;
+  return (
+    <Page wide title="Activity" about="Calls that machine identities made, from the logs of the platforms you connected." actions={<Segmented label="Period" value={window} onChange={(v) => set({ window: v === "7d" ? "" : v })} items={WINDOWS.map(([key, label]) => ({ key, label }))} />}>
+      <Stats label="Activity in numbers" items={[
+        { key: "t", label: "Calls", icon: PulseIcon, value: s ? int(s.total) : "–", note: s && `${int(s.denied)} refused, ${int(s.errors)} failed` }, { key: "w", label: "Change something", icon: PencilSimpleIcon, value: s ? int(s.writes) : "–", note: s && s.total > 0 && `${percent(Math.round((s.writes / s.total) * 100))} of all` },
+        { key: "i", label: "Identities", icon: FingerprintIcon, value: s ? int(s.identities) : "–", note: "Were active" }, { key: "a", label: "Addresses", icon: GlobeSimpleIcon, value: s ? int(s.addresses) : "–", note: s && plural(s.countries.length, "country", "countries") }]} />
+      <Panel title="Calls" about={s?.step === "hour" ? "Per hour" : "Per day"} className="mt-4"><Load q={sum}>{(d) => d.total ? <Columns label="Calls over time" height={190} data={d.series.map((x) => ({ date: x.at, ok: x.total - x.denied - x.errors, errors: x.errors, denied: x.denied }))} series={[{ key: "ok", label: "Allowed", color: "var(--series-1)" }, { key: "errors", label: "Failed", color: "var(--ink-3)" }, { key: "denied", label: "Refused", color: "var(--series-2)" }]} when={d.step === "hour" ? (x) => (window === "24h" ? time(x) : dateTime(x)) : dayMonth} /> : <Empty title="No calls" className="py-6">Nothing in this period fits.</Empty>}</Load></Panel>
+      {s && s.total > 0 && (
+        <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <Panel title="Busiest identities"><Bars label="Busiest identities" data={s.identities_top.map((x) => ({ key: x.id, label: x.name, value: x.count }))} onPick={(k) => set({ identity: k === who ? "" : k })} picked={who ?? ""} /></Panel>
+          <Panel title="What they do"><Bars label="Actions" data={s.actions.map((x) => ({ key: x.name, label: x.name, value: x.count }))} onPick={(k) => set({ action: k === p.get("action") ? "" : k })} picked={p.get("action") ?? ""} /></Panel>
+          <Panel title="Where from"><Bars label="Countries" data={s.countries.map((x) => ({ key: x.name, label: country(x.name), value: x.count }))} onPick={(k) => set({ country: k === p.get("country") ? "" : k })} picked={p.get("country") ?? ""} /></Panel>
+        </div>
+      )}
+      <FilterBar list={list} placeholder="Identity, action or resource" />
+      {chips.length > 0 && <p className="mb-3 flex flex-wrap items-center gap-2">Only {chips.map(([k, v]) => <Badge key={k}>{v}<button type="button" aria-label={`Remove ${v}`} onClick={() => set({ [k]: "" })} className="-mr-0.5 rounded-sm hover:bg-active"><X className="size-3.5" /></button></Badge>)}</p>}
+      <Panel body="p-0"><Load q={list.q}>{(d) => d.data.length ? <><EventTable rows={d.data} /><Pager at={d.pagination} onChange={(n) => list.set({ page: n > 1 ? String(n) : "" })} /></> : <Empty title={list.filtered || chips.length ? "Nothing matches" : "No calls yet"} action={(list.filtered || chips.length > 0) && <Button onClick={() => set(Object.fromEntries(["q", "result", "changes", ...chips.map(([k]) => k)].map((k) => [k, ""])))}>Clear the filters</Button>}>{list.filtered ? "Try a longer period or fewer filters." : "Calls show up once a connection sends its log."}</Empty>}</Load></Panel>
+      {pages?.more && <Note icon={Info} className="mt-3">There are more than {int(pages.total_count)} calls. Filter or choose a shorter period to reach the older ones.</Note>}
+    </Page>
+  );
+}

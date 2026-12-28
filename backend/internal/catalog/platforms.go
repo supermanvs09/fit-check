@@ -88,7 +88,7 @@ var Platforms = []Platform{
 			{Title: "Create a read-only admin", Detail: "In Kong Enterprise: Teams, Admins, Invite admin, role super-admin-read-only. In Kong Gateway OSS the Admin API has no users: let only the reader's address reach it."}},
 		Types: map[string]string{"kong_consumer": "Consumer", "kong_service": "Service", "kong_acl_group": "ACL group", "kong_rbac_role": "RBAC role", "kong_key_auth": "API key", "kong_jwt": "JWT credential",
 			"kong_oauth2": "OAuth2 client", "kong_basic_auth": "Basic auth", "kong_mtls_cert": "Client certificate", "kong_route_acl": "Route ACL", "kong_plugin_bind": "Plugin", "kong_plugin_acl": "ACL plugin", "kong_route": "Route"}},
-	{Key: "jenkins", Name: "Jenkins", Short: "Jenkins", Group: "delivery", ScopeType: "controller", ScopeLabel: "Controller address", ScopeHint: "jenkins.internal",
+	{Key: "jenkins", Name: "Jenkins", Short: "Jenkins", Group: "delivery", ScopeType: "controller", ScopeLabel: "Controller name", ScopeHint: "jenkins-main",
 		Endpoint: "https://jenkins.internal", About: "Service users, pipelines, API tokens and stored credentials.", Collect: true,
 		Access: "A user with Overall/Read, Job/Read and Credentials/View", Reads: []string{"Users", "Jobs", "Credentials (IDs only)"},
 		Setup: []Step{

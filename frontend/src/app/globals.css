@@ -1,0 +1,218 @@
+@import "tailwindcss";
+@import "@fontsource-variable/wix-madefor-display";
+@import "@xyflow/react/dist/style.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant rail (&:where([data-rail] *));
+
+/*
+  One quiet grey frame, white panels on it, thin lines, and flat colour only where it says something. No fades.
+  blue   = what you can press, and what is chosen        sky   = how far something is
+  amber  = waiting for a person                          green / red = outcome, always with an icon or a word beside it
+  tag colours = names of kinds (a channel, a stage, an industry), never a state
+*/
+:root {
+  color-scheme: light;
+  --frame: #f1f1f1;
+  --side: #f9f9f9;
+  --active: #e8e8e8;
+  --canvas: #f7f7f7;
+  --surface: #ffffff;
+  --sunken: #f4f4f4;
+  --soft: #fafafa;
+  --line: #ebebeb;
+  --line-strong: #dcdcdc;
+  --ink: #171717;
+  --ink-2: #565654;
+  --ink-3: #6c6c6a;
+  --brand: #2f6fe0;
+  --brand-hover: #265fc6;
+  --brand-soft: #e6eefa;
+  --brand-ink: #1f5cc4;
+  --on-brand: #ffffff;
+  --progress: #4eaeea;
+  --wait: #ebb32a;
+  --wait-soft: #fdf4dc;
+  --wait-ink: #855200;
+  --good: #35a468;
+  --good-soft: #e7f5ec;
+  --good-ink: #1b6f41;
+  --bad: #e65022;
+  --bad-soft: #fdece6;
+  --bad-ink: #b8330d;
+  --shade: 0 0% 0%;
+  --series-1: #2f6fe0;
+  --series-2: #e65022;
+  --series-3: #1f9d63;
+  --track: #e7e7e7;
+  --grid: #ececec;
+  --tag-l: 0.957; --tag-c: 0.032; --tag-il: 0.485; --tag-ic: 0.17;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --frame: #0f0f0f;
+  --side: #161616;
+  --active: #292929;
+  --canvas: #141414;
+  --surface: #1c1c1c;
+  --sunken: #262626;
+  --soft: #212121;
+  --line: #2d2d2d;
+  --line-strong: #3f3f3f;
+  --ink: #f3f3f3;
+  --ink-2: #b6b6b4;
+  --ink-3: #979795;
+  --brand: #2f6fe0;
+  --brand-hover: #265fc6;
+  --brand-soft: #1e2d49;
+  --brand-ink: #92b9ff;
+  --on-brand: #ffffff;
+  --progress: #4eaeea;
+  --wait: #ebb32a;
+  --wait-soft: #3a2e12;
+  --wait-ink: #f3cd70;
+  --good: #47b276;
+  --good-soft: #16341f;
+  --good-ink: #86d6a6;
+  --bad: #ee6a40;
+  --bad-soft: #43200f;
+  --bad-ink: #ffab8e;
+  --shade: 0 0% 0%;
+  --series-1: #5a92f5;
+  --series-2: #ee6a40;
+  --series-3: #2fa56b;
+  --track: #343434;
+  --grid: #2b2b2b;
+  --tag-l: 0.3; --tag-c: 0.055; --tag-il: 0.84; --tag-ic: 0.1;
+}
+
+@theme inline {
+  --font-sans: "Wix Madefor Display Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #fff; --color-black: #000;
+  --color-frame: var(--frame);
+  --color-side: var(--side);
+  --color-active: var(--active);
+  --color-soft: var(--soft);
+  --color-progress: var(--progress);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-on-brand: var(--on-brand);
+  --color-wait: var(--wait);
+  --color-wait-soft: var(--wait-soft);
+  --color-wait-ink: var(--wait-ink);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-good-ink: var(--good-ink);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-bad-ink: var(--bad-ink);
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.2rem;
+  --radius-sm: 5px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
+  --shadow-pop: 0 1px 2px hsl(var(--shade) / 0.05), 0 16px 40px -8px hsl(var(--shade) / 0.18);
+  --shadow-card: 0 1px 2px hsl(var(--shade) / 0.03);
+  --shadow-btn: 0 1px 2px hsl(var(--shade) / 0.04);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  * { border-color: var(--line); }
+  html { -webkit-text-size-adjust: 100%; }
+  body { background: var(--frame); color: var(--ink); font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.375rem; font-feature-settings: "kern", "liga"; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; font-weight: 540; letter-spacing: -0.008em; }
+  h1 { font-weight: 500; letter-spacing: -0.016em; }
+  svg.lucide:not([stroke-width="3"]) { stroke-width: 1.6; }
+  p { text-wrap: pretty; }
+  ::selection { background: color-mix(in oklab, var(--brand) 26%, transparent); }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+  button:not(:disabled), [role="button"], label:has(input), select, summary { cursor: pointer; }
+  input, textarea { caret-color: var(--brand); }
+  input::placeholder, textarea::placeholder { color: var(--ink-3); opacity: 1; }
+  a { text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+}
+
+@layer utilities {
+  .num { font-variant-numeric: lining-nums; }
+  /* A number that is read first: large and light. */
+  .figure { font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: lining-nums; }
+  /* The name of a kind: its hue comes from the element. */
+  .tag { background: oklch(var(--tag-l) var(--tag-c) var(--h)); color: oklch(var(--tag-il) var(--tag-ic) var(--h)); }
+  .skeleton { background: var(--sunken); animation: breathe 1.4s ease-in-out infinite; border-radius: 8px; }
+  .pop-in { animation: pop-in 160ms var(--ease-out); }
+  .sheet-in { animation: sheet-in 260ms var(--ease-out); }
+  .fade-in { animation: fade-in 140ms ease-out; }
+  .gauge { stroke-dasharray: 100 100; animation: gauge 700ms var(--ease-out); }
+}
+@keyframes ring { from { opacity: 0.55; transform: scale(1); } to { opacity: 0; transform: scale(1.5); } }
+@keyframes breathe { 50% { opacity: 0.55; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(0.985); } }
+@keyframes sheet-in { from { transform: translateX(32px); opacity: 0; } }
+@keyframes gauge { from { stroke-dasharray: 0 100; } }
+@keyframes fade-in { from { opacity: 0; } }
+/* What opens and closes says so with a thin arrow. */
+summary { list-style: none; } summary::-webkit-details-marker { display: none; }
+summary:not(.list-none)::before { content: ""; display: inline-block; width: 0.875rem; height: 0.875rem; margin-right: 0.5rem; vertical-align: -0.125rem; background: currentColor; mask: url("/arrow.svg") center / contain no-repeat; transition: rotate 160ms var(--ease-out); }
+details[open] > summary:not(.list-none)::before { rotate: 90deg; }
+@media print { body { background: #fff; } }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* Text written in Markdown: reports, articles, documents. */
+.prose { max-width: 70ch; font-size: 0.9375rem; line-height: 1.6rem; }
+.prose > * + * { margin-top: 0.85rem; }
+.prose h1, .prose h2, .prose h3 { font-weight: 540; line-height: 1.35; }
+.prose h1 { font-size: 1.3125rem; } .prose h2 { font-size: 1.0625rem; margin-top: 1.6rem; } .prose h3 { font-size: 0.9375rem; margin-top: 1.3rem; }
+.prose ul, .prose ol { padding-left: 1.25rem; } .prose ul { list-style: disc; } .prose ol { list-style: decimal; }
+.prose li + li { margin-top: 0.3rem; } .prose li::marker { color: var(--ink-3); }
+.prose a { color: var(--brand-ink); text-decoration: underline; } .prose strong { font-weight: 600; }
+.prose code { font-family: var(--font-mono); font-size: 0.86em; background: var(--sunken); padding: 0.1em 0.35em; border-radius: 4px; }
+.prose blockquote { color: var(--ink-2); padding: 0.6rem 0.9rem; background: var(--sunken); border-radius: 9px; }
+.prose table { width: 100%; border-collapse: collapse; } .prose th, .prose td { text-align: left; padding: 0.4rem 0.6rem 0.4rem 0; border-bottom: 1px solid var(--line); }
+
+/* Access graph, in our own ink */
+.react-flow { --xy-background-color: var(--canvas); --xy-edge-stroke: var(--line-strong); --xy-edge-stroke-selected: var(--brand); --xy-node-border-radius: 12px; --xy-controls-button-background-color: var(--surface); --xy-controls-button-color: var(--ink-2); --xy-controls-button-border-color: var(--line); --xy-controls-button-background-color-hover: var(--sunken); --xy-attribution-background-color: transparent; background: var(--canvas); }
+.react-flow__handle { width: 11px; height: 11px; background: var(--surface); border: 2px solid var(--line-strong); border-radius: 99px; }
+.react-flow__handle:hover, .react-flow__handle.connectingfrom, .react-flow__handle.valid { border-color: var(--brand); background: var(--brand); }
+.react-flow__edge-text { fill: var(--ink-2); font-size: 11px; } .react-flow__edge-textbg { fill: var(--canvas); }
+.react-flow__controls { overflow: hidden; border: 1px solid var(--line); border-radius: 9px; box-shadow: none; }
+.react-flow__controls-button { width: 30px; height: 30px; background: var(--surface); border-bottom: 1px solid var(--line); fill: var(--ink-2); }
+.react-flow__controls-button:hover { background: var(--sunken); }
+.react-flow__attribution { background: transparent; font-size: 10px; } .react-flow__attribution, .react-flow__attribution a { color: var(--ink-3); }
+
+/* How bad something is. Always beside the word. */
+:root { --sev-critical: #cf3a16; --sev-high: #ee8433; --sev-medium: #e6b93b; --sev-low: #9aa7b5; --band-healthy: #35a468; --band-fair: #4eaeea; --band-poor: #ee8433; --band-critical: #cf3a16; }
+[data-theme="dark"] { --sev-critical: #e65a37; --sev-high: #ee8f45; --sev-medium: #e3ba48; --sev-low: #7e8b99; --band-healthy: #47b276; --band-poor: #ee8f45; --band-critical: #e65a37; }

@@ -249,6 +249,18 @@ func list(c *web.Ctx, pg web.Page, cols, from, order string, args *store.Args) (
 	return obj{"pagination": pg.Info(total), "data": rows}, nil
 }
 
+// counted adds the numbers for the tabs above a list. They count everything in
+// view, whatever the list below is filtered to.
+func counted(c *web.Ctx, out any, sql string, args *store.Args) (any, error) {
+	m, ok := out.(obj)
+	if !ok {
+		return out, nil
+	}
+	n, err := c.One(sql, args.List...)
+	m["counts"] = n
+	return m, err
+}
+
 // like turns what a person typed into a pattern that only matches those letters.
 func like(s string) string {
 	return "%" + escape(s) + "%"

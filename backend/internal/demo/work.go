@@ -84,7 +84,7 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 	if err != nil {
 		return err
 	}
-	if err := past(ctx, db, t, now); err != nil {
+	if err := past(ctx, db, t, aisha, now); err != nil {
 		return err
 	}
 
@@ -99,17 +99,13 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 		return err
 	}
 	used := map[string]bool{}
-	pick := func(rule string) []string { // the findings of the first subject that fails a rule like this
-		for _, f := range list.Data {
-			if strings.HasSuffix(f.Rule, rule) && !used[f.Subject] {
-				used[f.Subject] = true
-				return []string{f.ID}
-			}
-		}
-		for _, f := range list.Data {
-			if !used[f.Subject] {
-				used[f.Subject] = true
-				return []string{f.ID}
+	pick := func(rule, subject string) []string { // this check on this subject, or the worst one left
+		for _, exact := range []bool{true, false} {
+			for _, f := range list.Data {
+				if !used[f.Subject] && (!exact || f.Rule == rule && f.Name == subject) {
+					used[f.Subject] = true
+					return []string{f.ID}
+				}
 			}
 		}
 		return nil
@@ -121,9 +117,9 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 		} `json:"plans"`
 	}
 	ago := map[string]time.Duration{}
-	plan := func(by *visitor, rule, reason, who string, due int, submit bool, old time.Duration) (string, error) {
+	plan := func(by *visitor, rule, subject, reason, who string, due int, submit bool, old time.Duration) (string, error) {
 		var out created
-		body := m{"finding_ids": pick(rule), "reason": reason, "submit": submit, "assigned_to": who + "@aster.example", "due_at": now.Truncate(day).Add(time.Duration(due) * day)}
+		body := m{"finding_ids": pick(rule, subject), "reason": reason, "submit": submit, "assigned_to": who + "@aster.example", "due_at": now.Truncate(day).Add(time.Duration(due) * day)}
 		if err := by.call("POST", "/plans", body, &out); err != nil {
 			return "", err
 		}
@@ -132,7 +128,7 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 	}
 	act := func(p *visitor, id string, body m) error { return p.call("POST", "/plans/"+id+"/actions", body, nil) }
 
-	first, err := plan(aisha, "-001", "The pipeline only deploys to three buckets and one cluster. It does not need administrator rights for that.", "aisha.khan", 3, true, 2*day)
+	first, err := plan(aisha, "K8S-100", "argocd-controller", "It only deploys into the namespaces of the shop. It does not need the rights of a cluster administrator for that.", "aisha.khan", 3, true, 2*day)
 	if err != nil {
 		return err
 	}
@@ -142,20 +138,20 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 	if err := act(aisha, first, m{"action": "step", "step": 0, "done": true}); err != nil {
 		return err
 	}
-	if _, err := plan(aisha, "-012", "Nobody has rotated this since it was made. The team confirmed that a new one can be rolled out without downtime.", "aisha.khan", 5, true, 20*time.Hour); err != nil {
+	if _, err := plan(aisha, "PG-100", "migrator", "It only runs database changes during a release. Ordinary write rights on its own tables are enough for that.", "aisha.khan", 5, true, 20*time.Hour); err != nil {
 		return err
 	}
-	if _, err := plan(elena, "-010", "Left over from the migration.", "priya.nair", 9, true, 5*time.Hour); err != nil {
+	if _, err := plan(elena, "OKTA-100", "svc-okta-terraform", "It was made super administrator for the migration, which is finished.", "priya.nair", 9, true, 5*time.Hour); err != nil {
 		return err
 	}
-	back, err := plan(aisha, "-003", "Limit who may take this role.", "aisha.khan", 12, true, 4*day)
+	back, err := plan(aisha, "AWS-300", "partner-feed", "Limit who may take this role.", "aisha.khan", 12, true, 4*day)
 	if err != nil {
 		return err
 	}
 	if err := act(priya, back, m{"action": "reject", "comment": "The partner still uses this until the end of the month. Please name the date and tell them first."}); err != nil {
 		return err
 	}
-	done, err := plan(aisha, "-020", "Same change as last week in staging, where nothing broke.", "aisha.khan", 1, true, 3*day)
+	done, err := plan(aisha, "RMQ-100", "guest", "Every application has its own user by now. The same change was made in staging, where nothing broke.", "aisha.khan", 1, true, 3*day)
 	if err != nil {
 		return err
 	}
@@ -165,7 +161,7 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 	if err := act(aisha, done, m{"action": "applied", "comment": "Done at noon. Waiting for the next sync."}); err != nil {
 		return err
 	}
-	if _, err := plan(aisha, "-008", "", "aisha.khan", 14, false, 2*time.Hour); err != nil {
+	if _, err := plan(aisha, "AWS-100", "svc-terraform", "", "aisha.khan", 14, false, 2*time.Hour); err != nil {
 		return err
 	}
 
@@ -243,7 +239,7 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 }
 
 // past adds the plans of findings that were fixed in the last weeks.
-func past(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time) error {
+func past(ctx context.Context, db *store.DB, t *store.Tenant, by *visitor, now time.Time) error {
 	s := t.Schema
 	rows, err := db.Pool.Query(ctx, s.SQL(`SELECT DISTINCT ON (f.subject_id) f.finding_id, f.rule_id, f.rule_name, f.platform, f.connection_id, f.subject_type, f.subject_id, f.subject_name, f.native_id, f.resolved_at, g.risk_level, g.steps, f.remediation
 		FROM {ispm_nhi_findings} f JOIN {remediation_guides} g ON g.rule_id = f.rule_id WHERE f.tenant_id = $1 AND f.status = 'resolved' AND f.resolved_at > $2::timestamptz - interval '21 days' AND f.severity IN ('critical','high') ORDER BY f.subject_id, f.resolved_at LIMIT 7`), t.ID, now)
@@ -260,6 +256,17 @@ func past(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time) err
 	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[old])
 	if err != nil {
 		return err
+	}
+	for i := range list { // the steps as the product shows them, with the names of the object filled in
+		var full struct {
+			Steps []map[string]any `json:"steps"`
+		}
+		if err := by.call("GET", "/posture/findings/"+list[i].Finding, nil, &full); err != nil {
+			return err
+		}
+		if len(full.Steps) > 0 {
+			list[i].Steps = full.Steps
+		}
 	}
 	return db.Tx(ctx, func(tx pgx.Tx) error {
 		for i, f := range list {

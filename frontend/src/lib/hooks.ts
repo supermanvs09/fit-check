@@ -1,0 +1,101 @@
+"use client";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { api, ApiError, type Query } from "./api";
+import type { Can, Connection, Filters, Home, Me, Meta, Settings } from "./types";
+
+export function useGet<T>(path: string | null, query?: Query, o: { every?: number | ((data?: T) => number); keep?: boolean; stale?: number } = {}) {
+  return useQuery<T, ApiError>({
+    queryKey: [path, query ?? {}],
+    queryFn: ({ signal }) => api.get<T>(path!, query, signal),
+    enabled: path !== null,
+    refetchInterval: typeof o.every === "function" ? ((f) => (q: { state: { data?: T } }) => f(q.state.data))(o.every) : o.every,
+    staleTime: o.stale,
+    placeholderData: o.keep === false ? undefined : keepPreviousData,
+  });
+}
+
+/** Runs an action, says what happened, and refreshes everything the action may have touched. */
+export function useAct<V = void, R = unknown>(fn: (v: V) => Promise<R>, o: { done?: string | ((r: R, v: V) => string | null); then?: (r: R, v: V) => void; quiet?: boolean } = {}) {
+  const qc = useQueryClient();
+  return useMutation<R, ApiError, V>({
+    mutationFn: fn,
+    onSuccess: async (r, v) => {
+      const text = typeof o.done === "function" ? o.done(r, v) : o.done;
+      if (text) toast.success(text);
+      o.then?.(r, v);
+      await qc.invalidateQueries();
+    },
+    onError: (e) => { if (!o.quiet) toast.error(e.message); },
+  });
+}
+
+export const useMe = () => useGet<Me>("/me", undefined, { stale: 60_000 });
+export function useCan() {
+  const { data } = useMe();
+  return useCallback((c: Can) => Boolean(data?.user.capabilities.includes(c)), [data]);
+}
+export const useHome = () => useGet<Home>("/home", undefined, { every: 60_000 });
+const moving = (list?: Connection[]) => (list ?? []).filter((c) => ["queued", "running"].includes(c.last_run?.status ?? ""));
+export const useConnections = () => useGet<Connection[]>("/connections", undefined, { every: (d) => (moving(d).length ? 5_000 : 60_000) });
+/** When a read ends, every number on the page may be old. */
+export function useFreshAfterRead() {
+  const list = useConnections().data, qc = useQueryClient(), now = moving(list).map((c) => `${c.id}:${c.last_run!.id}`).join(","), before = useRef("");
+  useEffect(() => { const still = now.split(","); if (before.current.split(",").some((x) => x && !still.includes(x))) void qc.invalidateQueries(); before.current = now; }, [now, qc]);
+}
+export const useFilters = () => useGet<Filters>("/filters", undefined, { stale: 60_000 });
+
+/** Places where source code is kept that are not connected themselves. */
+export const HOST: Record<string, string> = { github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", azure_devops: "Azure DevOps" };
+/** Names of platforms and of every type of object, from the server, so that both sides use the same words. */
+export function useNames() {
+  const { data } = useGet<Meta>("/meta", undefined, { stale: Infinity });
+  return useMemo(() => {
+    const platforms = Object.fromEntries((data?.platforms ?? []).map((p) => [p.key, p])), types = Object.assign({}, ...(data?.platforms ?? []).map((p) => p.types)) as Record<string, string>;
+    return {
+      meta: data, platform: (k?: string | null) => (k ? platforms[k]?.name ?? HOST[k] ?? k : ""), short: (k?: string | null) => (k ? platforms[k]?.short ?? k : ""), of: (k: string) => platforms[k],
+      type: (t?: string | null) => (t ? types[t] ?? t.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : ""), pillar: (k: string) => data?.pillars.find((p) => p.code === k)?.name ?? k, category: (k: string) => data?.categories.find((c) => c.code === k)?.name ?? k,
+      kind: (k: string, n = 1) => data?.subject_types[k]?.[n === 1 ? 0 : 1] ?? k.replace(/_/g, " "),
+    };
+  }, [data]);
+}
+
+/** Which platforms or connections this person looks at. The server keeps it and applies it to every page. */
+export function useScope() {
+  const q = useGet<Settings>("/settings", undefined, { stale: 60_000 }), s = q.data?.settings;
+  const save = useAct((v: { platforms?: string[]; connections?: string[] }) => api.put("/settings", { selected_platforms: v.platforms ?? [], selected_connection_ids: v.connections ?? [] }));
+  return { ready: Boolean(s), platforms: s?.platforms.selected ?? [], connections: s?.connections.selected ?? [], all: Boolean(s) && !s!.platforms.selected.length && !s!.connections.selected.length, set: save.mutate, busy: save.isPending };
+}
+
+/** State that lives in the address bar, so a view can be reloaded, shared and reached with the back button. */
+export function useParam(name: string, fallback = ""): [string, (v: string) => void] {
+  const params = useSearchParams(), set = useSetParams();
+  return [params.get(name) ?? fallback, useCallback((v: string) => set({ [name]: v === fallback ? "" : v }), [set, name, fallback])];
+}
+/** Change several address parameters in one step. Empty removes one. Anything but the page number starts at page one again. */
+export function useSetParams(): (v: Record<string, string>) => void {
+  const params = useSearchParams(), router = useRouter(), path = usePathname();
+  return useCallback((v) => {
+    const q = new URLSearchParams(Array.from(params.entries()));
+    for (const [k, x] of Object.entries(v)) if (x) q.set(k, x); else q.delete(k);
+    if (!("page" in v)) q.delete("page");
+    router.replace(`${path}${q.size ? `?${q}` : ""}`, { scroll: false });
+  }, [params, router, path]);
+}
+
+export function useDebounced<T>(value: T, ms = 250): T {
+  const [v, set] = useState(value);
+  useEffect(() => { const t = setTimeout(() => set(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return v;
+}
+/** State that starts over when `key` changes, for example the ticked rows when the filter does. */
+export function useFor<T>(key: string, start: T): [T, (v: T) => void] {
+  const [s, set] = useState({ key, v: start });
+  return [s.key === key ? s.v : start, (v) => set({ key, v })];
+}
+/** Copies and says so, or says why not. */
+export function copyText(text: string, what = "Copied") {
+  navigator.clipboard.writeText(text).then(() => toast.success(what), () => toast.error("The browser did not allow copying"));
+}

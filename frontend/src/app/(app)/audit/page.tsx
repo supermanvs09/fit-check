@@ -1,0 +1,33 @@
+"use client";
+import { CalendarBlankIcon, FingerprintIcon, GlobeSimpleIcon, IdentificationBadgeIcon, SpinnerIcon, UserIcon } from "@phosphor-icons/react";
+import { Info, ScrollText } from "lucide-react";
+import { useState } from "react";
+import { ago, dateTime, human } from "@/lib/format";
+import { useCan, useGet } from "@/lib/hooks";
+import type { Entry, Person } from "@/lib/types";
+import { Status, usePerson, Who } from "@/components/labels";
+import { FilterBar, ListTable, useList } from "@/components/lists";
+import { Dialog, Note, Page, Rows, type Row } from "@/components/ui";
+
+const DID: Record<string, string> = { "auth.login": "Signed in", "auth.logout": "Signed out", "auth.refresh_reused": "An old sign-in was used again", "account.mfa_on": "Switched the second step on", "account.mfa_off": "Switched the second step off", "account.password_changed": "Changed their password", "account.session_ended": "Signed a browser out", "checks.run": "Ran the checks", "check.switched_off": "Switched a check off", "check.switched_on": "Switched a check on", "connection.added": "Connected a platform", "connection.changed": "Changed a connection", "connection.checked": "Tested a connection", "connection.removed": "Removed a connection", "connection.sync_requested": "Asked for a read", "investigation.opened": "Opened an investigation", "investigation.changed": "Changed an investigation", "investigation.noted": "Wrote in an investigation", "investigation.identities_added": "Added identities to an investigation", "plan.created": "Wrote a fix", "plan.submitted": "Sent a fix for approval", "plan.approved": "Approved a fix", "plan.rejected": "Sent a fix back", "plan.applied": "Carried out a fix", "plan.step_done": "Did a step of a fix", "plan.step_reopened": "Took back a step of a fix", "plan.cancelled": "Cancelled a fix", "plan.assigned": "Assigned a fix", "plan.comment": "Commented on a fix", "record.owner_set": "Set an owner", "report.created": "Made a report", "report.deleted": "Deleted a report", "repository.history_scan": "Asked for a history search", "trusted.saved": "Saved a trusted account", "trusted.removed": "Removed a trusted account", "user.added": "Added a person", "user.changed": "Changed a person", "anomaly.expected": "Called a behaviour expected", "anomaly.suspicious": "Called a behaviour suspicious", "anomaly.new": "Reopened a behaviour" };
+const AREA: [string, string][] = [["auth", "Signing in"], ["account", "Own account"], ["user", "People and roles"], ["connection", "Connections"], ["plan", "Fixes"], ["finding", "Findings"], ["alert", "Alerts"], ["anomaly", "Behaviour"], ["leak", "Exposed secrets"], ["investigation", "Investigations"], ["check", "Checks"], ["trusted", "Trusted accounts"], ["report", "Reports"], ["record", "Owners"]];
+const did = (a: string) => DID[a] ?? human(a.replace(".", ": "));
+const show = (v: unknown): string => (v === null || v === undefined || v === "" ? "–" : typeof v === "boolean" ? (v ? "Yes" : "No") : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? ("from" in v && "to" in v ? `${show((v as { from: unknown }).from)} to ${show((v as { to: unknown }).to)}` : Object.entries(v).map(([k, x]) => `${human(k)}: ${show(x)}`).join(", ")) : String(v));
+
+export default function Audit() {
+  const people = useGet<Person[]>("/people").data ?? [], all = useCan()("audit.all"), person = usePerson(), [open, setOpen] = useState<Entry | null>(null);
+  const list = useList<Entry>("/audit", { fields: [{ key: "area", label: "About", options: AREA }, ...(all ? [{ key: "actor", label: "Person", options: people.map((p) => [p.email, p.full_name || p.email] as [string, string]) }] : []), { key: "outcome", label: "Result", options: [["success", "Worked"], ["failure", "Failed"]] }] });
+  return (
+    <Page wide title="Audit log" about="Who did what in this product. Entries cannot be changed or deleted here.">
+      {!all && <Note icon={Info}>You see what you did yourself. Administrators and operators see everybody.</Note>}
+      <FilterBar list={list} placeholder="Action, person or name" />
+      <ListTable<Entry> list={list} id={(r) => String(r.id)} label="Audit log" head={["Person", "What", { label: "On", cut: 3 }, { label: "Result", cut: 2 }, { label: "Address", cut: 1 }, "When"]} empty={{ title: "Nothing yet", text: "Every sign-in and change is written here.", icon: ScrollText }}
+        row={(r) => (
+          <>
+            <td><Who value={r.actor_email} /></td><td><button type="button" onClick={() => setOpen(r)} className="text-left font-medium hover:underline">{did(r.action)}</button></td><td className="text-ink-2"><span className="block max-w-72 truncate" title={r.target_name}>{r.target_name || "–"}</span></td>
+            <td>{r.outcome === "success" ? <span className="text-ink-2">Worked</span> : <Status value="failed" label="Failed" />}</td><td className="num text-ink-2">{r.ip ?? "–"}</td><td className="whitespace-nowrap text-ink-2" title={dateTime(r.at)}>{ago(r.at)}</td>
+          </>)} />
+      {open && <Dialog open side onClose={() => setOpen(null)} title={did(open.action)}><Rows className="gap-y-5 sm:grid-cols-[11rem_1fr]" items={[["Person", <span key="p">{person(open.actor_email)} <span className="text-ink-2">{open.actor_email}</span></span>, UserIcon], ["Result", open.outcome === "success" ? <Status key="s" value="ready" label="Worked" /> : <Status key="s" value="failed" label="Failed" />, SpinnerIcon], ...(open.target_name ? [["On", open.target_name, IdentificationBadgeIcon] as Row] : []), ["When", dateTime(open.at), CalendarBlankIcon], ["Address", open.ip, GlobeSimpleIcon], ["Entry", `${open.action}, number ${open.id}`, FingerprintIcon], ...Object.entries(open.details ?? {}).map(([k, v]) => [human(k), show(v)] as Row)]} /></Dialog>}
+    </Page>
+  );
+}
