@@ -1,51 +1,31 @@
-import { EyeIcon, KeyIcon, SealCheckIcon, ShieldCheckIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
-import { Emblem } from "./brand";
+import { PlatformMark } from "./brand";
 
-const GAINS = [
-  { Sign: EyeIcon, name: "Complete visibility", text: "One governed inventory of service accounts, roles, keys and AI agents." },
-  { Sign: ShieldCheckIcon, name: "Least privilege", text: "Expose excessive and dormant access, and remove it with approval." },
-  { Sign: KeyIcon, name: "Secrets protection", text: "Detect exposed credentials and see every system they open." },
-  { Sign: SealCheckIcon, name: "Audit readiness", text: "Evidence on demand, mapped to the frameworks your auditors use." },
-];
-/** The places of the map in per cent, and what stands there. */
-const STOPS = [
-  { p: "github", n: "checkout-ci", k: "Pipeline", x: 17, y: 23, hot: true },
-  { p: "kubernetes", n: "payments-api", k: "Service account", x: 17, y: 77 },
-  { p: "aws", n: "release-admin", k: "Privileged role", x: 50, y: 50, hot: true },
-  { p: "postgres", n: "orders-db", k: "Database", x: 83, y: 23, hot: true },
-  { p: "vault", n: "payment-keys", k: "Secrets", x: 83, y: 77 },
-];
-/** A small piece of the product: who gets where, with the dangerous way marked. A drawing, not live data. */
-function Map() {
-  return (
-    <div aria-hidden className="flex h-full flex-col overflow-hidden rounded-xl border border-black/5 bg-surface text-ink shadow-card dark:border-line">
-      <div className="flex h-10 shrink-0 items-center justify-between border-b px-4"><span className="font-medium">Access map</span><span className="flex items-center gap-2 text-sm text-bad-ink"><span className="size-2 rounded-full bg-bad" />Critical path</span></div>
-      <div className="relative flex-1">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" className="absolute inset-0 size-full [&_path]:[vector-effect:non-scaling-stroke]">
-          <path d="M17 77C36 77 31 50 50 50M50 50C69 50 64 77 83 77" stroke="var(--line-strong)" strokeWidth={1.5} />
-          <path d="M17 23C36 23 31 50 50 50C69 50 64 23 83 23" stroke="var(--bad)" strokeWidth={2} />
-        </svg>
-        {STOPS.map((s) => (
-          <span key={s.n} style={{ left: `${s.x}%`, top: `${s.y}%` }} className={cn("absolute flex w-[29%] -translate-1/2 items-center gap-2.5 rounded-lg border bg-surface p-2 max-xl:gap-2 max-xl:p-1.5 shadow-btn", s.hot && "border-bad/60")}>
-            <Emblem name={s.p} className="size-10 max-xl:size-7" /><span className="min-w-0 leading-tight"><span className="block truncate text-sm font-medium">{s.n}</span><span className="block truncate text-xs text-ink-2">{s.k}</span></span>
-          </span>
-        ))}
-      </div>
-      <div className="hidden h-11 shrink-0 items-center justify-between gap-4 border-t px-4 [@media(min-height:50rem)]:flex"><span className="truncate"><span className="font-medium">release-admin</span> <span className="text-ink-2">holds access it does not use</span></span><span className="shrink-0 rounded-md bg-wait-soft px-2 py-0.5 text-sm font-medium text-wait-ink">Removal awaits approval</span></div>
-    </div>
-  );
-}
-/** What waits behind the door: the name of the product, a piece of it, and what a company gets from it. */
+const GAINS = ["Unified inventory of every non-human identity", "End-to-end access path analysis", "Least-privilege remediation with approval workflows", "Exposed secrets detection across source code", "Behavioral anomaly detection", "Clear ownership and accountability", "Audit-ready compliance evidence and reporting"];
+/** The places of the small map in per cent. The first three are the dangerous way. */
+const STOPS = [["github", 17, 22], ["aws", 50, 50], ["postgres", 83, 22], ["kubernetes", 17, 78], ["vault", 83, 78]] as const;
+
+/** What waits behind the door: the name of the product, a corner of it, and seven things it does. The map is a drawing, not live data. */
 export function Pitch() {
   return (
-    <aside className="flex min-h-0 flex-col rounded-[1.375rem] bg-[var(--pale)] p-[clamp(1.75rem,2.9vw,3.75rem)] text-[var(--on)] max-lg:hidden">
-      <h2 className="text-[clamp(3.5rem,min(6.5vw,12.5dvh),8rem)] font-semibold leading-none tracking-[-0.045em]">NHI Security</h2>
-      <p className="mt-[clamp(0.625rem,1.8dvh,1.25rem)] text-balance text-[clamp(0.9375rem,1.2vw,1.375rem)] leading-normal text-[var(--on-2)]">Discover, govern and protect every <span className="whitespace-nowrap">non-human</span> identity across your enterprise.</p>
-      <div className="my-[clamp(1rem,3.2dvh,2.5rem)] min-h-48 flex-1"><Map /></div>
-      <ul className="grid grid-cols-2 gap-x-[clamp(1.25rem,2.2vw,3rem)] gap-y-[clamp(0.75rem,2.2dvh,1.75rem)]">{GAINS.map(({ Sign, name, text }) => (
-        <li key={name} className="flex gap-3"><Sign aria-hidden weight="fill" className="mt-px size-5 shrink-0 text-[var(--sign)]" /><div><h3 className="text-md font-semibold">{name}</h3><p className="mt-0.5 leading-5 text-[var(--on-2)]">{text}</p></div></li>
-      ))}</ul>
+    <aside className="flex flex-col overflow-hidden rounded-[1.375rem] bg-[var(--pale)] text-[var(--on)] max-lg:hidden">
+      <div className="flex h-[32%] min-h-52 shrink-0 bg-[var(--strong)]">
+        <div className="flex min-w-0 flex-1 flex-col justify-center px-8">
+          <h2 className="serif text-[clamp(3rem,min(4.6vw,9dvh),5.75rem)] leading-[0.92]">NHI Security</h2>
+          <p className="mt-[clamp(0.5rem,1.6dvh,1rem)] text-[clamp(0.875rem,1.05vw,1.25rem)] leading-snug">Discover, govern and protect every machine identity.</p>
+        </div>
+        <div aria-hidden className="w-[42%] shrink-0 overflow-hidden bg-[var(--bright)] pl-5 pt-5">
+          <div className="flex h-full w-[112%] flex-col rounded-tl-xl bg-white text-[#171717]">
+            <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[#e6e8ec] pl-3.5 pr-[14%]">{[0, 1, 2].map((i) => <span key={i} className="size-2 rounded-full bg-[#d5d9e0]" />)}<span className="mono ml-auto text-[0.625rem] text-[#5d6470]">Access map</span></div>
+            <div className="relative mr-[10.7%] flex-1">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" className="absolute inset-0 size-full [&_path]:[vector-effect:non-scaling-stroke]"><path d="M17 78C36 78 31 50 50 50S64 78 83 78" stroke="#c9ced8" strokeWidth={1.5} /><path d="M17 22C36 22 31 50 50 50S64 22 83 22" stroke="#e5532d" strokeWidth={2} /></svg>
+              {STOPS.map(([p, x, y], i) => <span key={p} style={{ left: `${x}%`, top: `${y}%` }} className={cn("absolute grid size-[clamp(2.25rem,3vw,3.5rem)] -translate-1/2 place-items-center rounded-lg border bg-white", i < 3 ? "border-[#e5532d]" : "border-[#dfe2e8]")}><PlatformMark name={p} className="size-[58%]" /></span>)}
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul className="flex flex-1 flex-col justify-evenly px-12 py-[clamp(1rem,2.4dvh,2.5rem)] text-[clamp(0.9375rem,1.15vw,1.375rem)]">{GAINS.map((t) => <li key={t} className="flex items-center gap-[1.5em]"><CheckCircleIcon aria-hidden className="size-[1.6em] shrink-0" />{t}</li>)}</ul>
     </aside>
   );
 }

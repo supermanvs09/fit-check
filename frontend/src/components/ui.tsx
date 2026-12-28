@@ -296,7 +296,7 @@ const FieldId = createContext<{ id?: string; describedBy?: string; invalid?: boo
 export function Field({ label, help, error, optional, children, className }: { label: React.ReactNode; help?: React.ReactNode; error?: string; optional?: boolean; children: React.ReactNode; className?: string }) {
   const id = useId();
   return (
-    <div className={cn("min-w-0", className)}>
+    <div className={cn("field min-w-0", className)}>
       <label htmlFor={id} className="mb-1 block font-medium">
         {label} {optional && <span className="font-normal text-ink-3">(optional)</span>}
       </label>
