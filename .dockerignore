@@ -1,7 +1,0 @@
-**/node_modules
-**/.next
-**/.env
-**/test-results
-.git
-docs
-frontend/e2e

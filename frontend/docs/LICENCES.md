@@ -14,19 +14,8 @@ Everything that ships with the product. None of it asks you to publish your own 
 | Logo of PingOne | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) | Apache-2.0 |
 | Geist | Fontsource | OFL-1.1, may be used and shipped, not sold by itself |
 | Wix Madefor Display | Fontsource | OFL-1.1, may be used and shipped, not sold by itself |
-| Font of the PDF reports | `backend/internal/report/assets/OFL.txt` | OFL-1.1 |
 
 The licences cover the drawings. The logos stay trademarks of their owners and are used only to name the platform.
-
-## Go
-
-| Module | Version | Licence |
-|---|---|---|
-| codeberg.org/go-pdf/fpdf | v0.12.0 | MIT |
-| github.com/golang-jwt/jwt/v5 | v5.4.0 | MIT |
-| github.com/jackc/pgx/v5 | v5.14.1 | MIT |
-| github.com/jackc/puddle/v2, pgpassfile, pgservicefile | see `go.sum` | MIT |
-| golang.org/x/crypto, sync, sys, text | see `go.sum` | BSD-3-Clause |
 
 ## Web
 

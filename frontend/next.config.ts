@@ -1,16 +1,10 @@
 import type { NextConfig } from "next";
 
-const api = process.env.API_URL ?? "http://localhost:8080";
-
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   devIndicators: false,
   turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
-  // The browser only ever talks to this origin. The session cookie stays first-party and there is no CORS to get wrong.
-  async rewrites() {
-    return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
-  },
   // Addresses from before, still in mails and bookmarks.
   async redirects() {
     return [

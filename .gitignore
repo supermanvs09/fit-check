@@ -1,10 +1,7 @@
-.env
 node_modules/
 .next/
-*.log
 dist/
-test-results/
-*.tsbuildinfo
-/backend/nhi
-/secrets/*
-!/secrets/.gitkeep
+*.log
+*.zip
+.env
+.DS_Store

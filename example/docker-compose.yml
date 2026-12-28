@@ -1,0 +1,15 @@
+# The dashboard with example data. Nothing else is needed:
+#   docker compose up -d --build        then open http://localhost:3000
+name: nhi-example
+
+services:
+  web:
+    build: .
+    image: nhi-example:${NHI_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports: ["${WEB_BIND:-127.0.0.1:3000}:3000"]
+    read_only: true
+    tmpfs: [/tmp, /srv/.next/cache]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }

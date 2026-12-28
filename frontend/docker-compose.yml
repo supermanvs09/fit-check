@@ -1,0 +1,19 @@
+# The dashboard alone, beside a backend that runs already:
+#   API_URL=http://host.docker.internal:8080 docker compose up -d --build
+# Backend, database and dashboard together: see docker-compose.yml of the backend.
+name: nhi-frontend
+
+services:
+  web:
+    build: .
+    image: nhi-frontend:${NHI_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      API_URL: ${API_URL:-http://host.docker.internal:8080}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["${WEB_BIND:-127.0.0.1:3000}:3000"]
+    read_only: true
+    tmpfs: [/tmp, /srv/.next/cache]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }

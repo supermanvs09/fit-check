@@ -38,6 +38,15 @@ Codes to handle: `409 WORKSPACE_REQUIRED` (with the list), `401 MFA_REQUIRED` an
 | GET | `/settings` | read |
 | PUT | `/settings` | read |
 
+## The workspace
+
+| | Path | Needs |
+|---|---|---|
+| GET | `/workspace` | read |
+| PATCH | `/workspace` | users |
+
+`PATCH` takes `name` and `mfa_required`. With `mfa_required` everybody without a second step sets one up at the next sign-in.
+
 ## Users and audit
 
 | | Path | Needs |
@@ -154,6 +163,11 @@ Lists of identities, people, credentials, roles, resources and changes also carr
 | POST | `/reports` | export |
 | GET | `/reports/{id}/file` | export |
 | DELETE | `/reports/{id}` | write |
+| POST | `/fixes/preview` | read |
+
+A plan has `way`: `guided` is a list of steps for a person, `one_click` is carried out by the service. `POST /fixes/preview` takes `{finding_ids, choices?}` and answers for each finding with `state`: `ready` (with what changes, what stops working, how it is undone, the risk and how many approvals), `planned`, `off`, `by_hand` or `closed`, and `why`. `POST /plans` with `{finding_ids, way: "one_click", submit: true}` makes the fix.
+
+Actions of a plan: `submit`, `approve`, `reject`, `step`, `applied`, `cancel`, `assign`, `comment`, and for one-click fixes `run` (again after it failed), `undo` and `by_hand`. `run` in the answer says how far it is: `queued`, `running`, `done` or `failed`.
 
 ## Connections
 
@@ -166,10 +180,22 @@ Lists of identities, people, credentials, roles, resources and changes also carr
 | PATCH | `/connections/{id}` | integrations |
 | DELETE | `/connections/{id}` | integrations |
 | POST | `/connections/{id}/check` | integrations |
+| GET | `/connections/names` | read |
+| GET | `/connections/{id}/fixes` | read |
+| PUT | `/connections/{id}/fixes` | integrations |
+| POST | `/connections/{id}/fixes/check` | integrations |
 | POST | `/connections/{id}/sync` | operate |
+
+`/connections/{id}/fixes` is the access for one-click fixes: `PUT` takes `ref` (where the secret is, never the secret), `enabled`, `allowed_actions` and `required_approvals`. `/fixes/check` tries it without changing anything.
 
 The last column is the right from `internal/authz`; who has it is in [SECURITY.md](SECURITY.md#roles). Approving a fix is an action of `POST /plans/{id}/actions`, which checks each action by itself.
 
 ## Compared with the discovery API spec
 
 The twelve endpoints of the spec are here with their paths, parameters, fields and error codes. New are the pages it did not cover: posture, findings, fixes, alerts, behaviour, investigations, leaked secrets, graph, changes, reports, connections and users. Differences are listed at the end of [SCHEMA.md](SCHEMA.md#things-that-did-not-agree-with-each-other).
+
+## Large workspaces
+
+Every list is cut into pages by the database. `page_size` is at most 100, and nobody can page deeper than 10,000 rows: `pagination.more` is `true` when there are more, and the filters are the way to them. Counts stop at 10,000 for the same reason. Numbers over a longer time, such as those of `/activity/summary`, come from daily sums, so they cost the same whatever the number of events.
+
+`backend/internal/api/scale_test.go` (`TestManyRows`) fills a workspace and fails when a page gets slow.

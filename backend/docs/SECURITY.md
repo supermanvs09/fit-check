@@ -44,12 +44,19 @@ Nobody approves a fix they wrote. A role the service does not know is treated as
 ## Secrets of the platforms
 
 - The database holds only where a secret is kept (`env:`, `file:`, `vault:`, `aws-sm:`, `azure-kv:`, `gcp-sm:`), never the secret. A workspace can only name its own: variables begin with `NHI_READER_<WORKSPACE>__`.
-- Readers have no function that writes to a platform. Secret values they come across are turned into a fingerprint at once.
+- Readers have no function that writes to a platform. One-click fixes are a separate part with a separate access, see below. Secret values they come across are turned into a fingerprint at once.
 - Addresses in private networks are refused unless `NHI_PRIVATE_ENDPOINTS=true`. Cloud metadata addresses are always refused, and the check is made on the address that is really connected to.
 
-## The product does not change your platforms
+## What the product may change on your platforms
 
-A fix is a list of steps. One person writes it, another approves it, somebody carries it out on the platform, and the next complete read has to prove it. If the problem is still there, the fix is marked "Not fixed". There is no button that runs a command.
+Nothing, until somebody switches **one-click fixes** on for a connection. Without them a fix is a list of steps that a person carries out.
+
+- One-click fixes use an access of their own, separate from the one that reads. Its variable begins with `NHI_FIXER_<WORKSPACE>__`. The settings of the connection show the smallest rights it needs, ready to copy, and test it without changing anything.
+- `internal/fixer` is the only part that changes anything outside. It knows a short list of changes, such as switching a key off or closing a bucket. It cannot run a command, and nobody can add one from the dashboard.
+- Nothing runs without a plan. How many people have to approve one is set per connection and risk, and nobody approves a fix of their own.
+- It looks before it changes, keeps the state from before (never a secret), looks again, and can take the change back. When the state cannot be stored, nothing is changed.
+- Everything is in the audit log, with the number the platform gave to each call. The next read has to prove the fix.
+- Example connections have no platform behind them: there the run is played and says so.
 
 ## Before going live
 

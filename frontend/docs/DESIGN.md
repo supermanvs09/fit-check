@@ -1,6 +1,6 @@
 # Design
 
-The dashboard uses the design of the AI CMO: same colours, type, frame, panels, tables, drawers and dialogs. Tokens are in `frontend/src/app/globals.css` (light and dark), components in `frontend/src/components/ui.tsx`.
+The dashboard uses the design of the AI CMO: same colours, type, frame, panels, tables, drawers and dialogs. Tokens are in `src/app/globals.css` (light and dark), components in `src/components/ui.tsx`.
 
 ## Rules
 
@@ -28,7 +28,7 @@ These pages take the two blues of the logo, #0068ac and #00aeef, and the font Ge
 
 There is no button for company sign-in at the moment. The service still knows it: a workspace that asks for it sends people on to their company's page, and a failure comes back to this page with a sentence.
 
-The page names no numbers of platforms, controls or standards, and no customer names or quotes without their consent. The trust marks (SOC 2 Type II, ISO 27001, 24/7 monitoring) are claims of the company in public: they may stand there only while they are true.
+The page names no numbers of platforms, guardrails or standards, and no customer names or quotes without their consent. The trust marks (SOC 2 Type II, ISO 27001, 24/7 monitoring) are claims of the company in public: they may stand there only while they are true.
 
 After the first step the account stays in view, with a button to change it. "Remember my email" keeps the address in this browser only, and only when it is ticked.
 
@@ -39,16 +39,19 @@ Messages never say whether an account or a workspace exists. When company sign-i
 | Place | Pages |
 |---|---|
 | Home | what needs a person first, score, platforms |
-| Inventory | Non-human, People, Credentials, Roles and groups, Resources, Changes |
-| Posture | Overview, Scores, Controls, Compliance |
-| Remediation | Findings, Approvals, Fixes, Fixed |
+| Inventory | Overview, Non-human, People, Credentials, Roles, Groups, Resources, Changes |
+| Access graph | |
+| Posture | Overview, Scores, Guardrails |
 | Genome | One page. What does not fit is on it, everything unusual opens from it |
 | Threats | Threat investigation, Credential exposure |
+| Remediation | Findings, Approvals, Fixes, Fixed |
+| Reports | |
 | Notifications (the bell, not in the menu) | For you, Alerts |
-| Access graph, Reports | |
-| Settings | Integrations, Users and roles, Trusted accounts, Audit log |
+| Settings (low, with a menu of its own) | Overview; Workspace: General, Sign-in and security; Platforms: Integrations, Trusted accounts; People: Users, Roles; Records: Audit log; You: Your account |
 
-`frontend/src/components/places.ts` is the only list. The menu, the tabs, the bar on phones and the search all read it. Open, the menu shows the full Deep Algorithms logo; folded, only the D.
+It follows the work: what there is, what is wrong with it, what looks suspicious, fix it, report it. What an identity is measured against is called a **guardrail**, never a check, rule or control.
+
+`src/components/places.ts` is the only list. The menu, the tabs, the bar on phones and the search all read it. Open, the menu shows the full Deep Algorithms logo; folded, only the D.
 
 ## A new platform
 

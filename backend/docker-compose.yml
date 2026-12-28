@@ -1,0 +1,67 @@
+# NHI Security: database, migrations and API, and with the profile "web" the dashboard too.
+#
+#   sh scripts/make-secrets.sh                          # makes .env with fresh secrets
+#   docker compose up -d --build                        # API on http://localhost:8080
+#   docker compose --profile web up -d --build          # and the dashboard on http://localhost:3000
+#                                                       # (expects the frontend in ../nhi-frontend, or set FRONTEND_DIR)
+#   docker compose run --rm api tenant add -slug acme -name "Acme"
+#   docker compose run --rm api user add -workspace acme -email you@acme.com -name "Your Name" -role admin
+#
+# HTTPS ends in front of this, at your load balancer. With a database of your own, set NHI_DATABASE_URL and see README.md.
+name: nhi
+
+x-logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/make-secrets.sh}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/make-secrets.sh}
+    volumes: [db:/var/lib/postgresql/data, ./docker/postgres:/docker-entrypoint-initdb.d:ro]
+    shm_size: 256mb
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d nhi -h 127.0.0.1"], interval: 5s, timeout: 3s, retries: 30 }
+    logging: *logging
+
+  # Runs once and ends. It can run again at any time.
+  migrate: &backend
+    build: .
+    image: nhi-backend:${NHI_IMAGE_TAG:-latest}
+    command: ["migrate"]
+    restart: "no"
+    env_file: [.env]
+    environment:
+      NHI_DATABASE_URL: ${NHI_DATABASE_URL:-postgres://nhi:${APP_DB_PASSWORD:?run scripts/make-secrets.sh}@db:5432/nhi?sslmode=disable}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes: ["${READER_SECRETS:-./secrets}:/run/secrets/nhi:ro"]
+    depends_on: { db: { condition: service_healthy } }
+    logging: *logging
+
+  api:
+    <<: *backend
+    command: ["serve"]
+    restart: unless-stopped
+    ports: ["${API_BIND:-127.0.0.1:8080}:8080"]
+    healthcheck: { test: ["CMD", "/nhi", "health"], interval: 10s, timeout: 5s, retries: 12 }
+    stop_grace_period: 30s
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  web:
+    profiles: [web]
+    build: ${FRONTEND_DIR:-../nhi-frontend}
+    image: nhi-frontend:${NHI_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment: { API_URL: "http://api:8080" }
+    ports: ["${WEB_BIND:-127.0.0.1:3000}:3000"]
+    read_only: true
+    tmpfs: [/tmp, /srv/.next/cache]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on: { api: { condition: service_healthy } }
+    logging: *logging
+
+volumes: { db: {} }

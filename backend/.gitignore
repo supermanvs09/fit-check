@@ -1,0 +1,25 @@
+# secrets and local settings: .env.example names every variable without a value
+.env
+.env.*
+!.env.example
+/secrets/*
+!/secrets/.gitkeep
+*.pem
+*.key
+
+# results of building and testing
+/nhi
+/bin/
+/dist/
+*.test
+*.out
+*.prof
+*.log
+*.zip
+
+# editors and systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
