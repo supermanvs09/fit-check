@@ -252,9 +252,22 @@ func (r *runner) history(b *pgx.Batch, finding string, from any, to, reason stri
 
 func (r *runner) findings() error {
 	b := &pgx.Batch{}
+	// A big company has hundreds of thousands of findings. They are written in
+	// parts, so that memory does not grow with them.
+	flush := func(at int) error {
+		if b.Len() == 0 || b.Len() < at {
+			return nil
+		}
+		err := r.tx.SendBatch(r.ctx, b).Close()
+		b = &pgx.Batch{}
+		return err
+	}
 	seen := map[string]bool{}
 	first := len(r.finds) == 0
 	for _, s := range r.subs {
+		if err := flush(1000); err != nil {
+			return err
+		}
 		for _, c := range s.own {
 			if c.status != fail {
 				continue
@@ -328,6 +341,9 @@ func (r *runner) findings() error {
 		if seen[key] || f.status == "resolved" || !(evaluated[f.conn] || r.w.conns[f.conn] == nil) {
 			continue
 		}
+		if err := flush(1000); err != nil {
+			return err
+		}
 		b.Queue(r.sql(`UPDATE {ispm_nhi_findings} SET status = 'resolved', resolved_at = $2, updated_at = $2, last_scan_id = $3 WHERE finding_id = $1`), f.id, r.now, r.scan)
 		r.history(b, f.id, f.status, "resolved", "The check passes now, or the object is gone")
 		b.Queue(r.sql(`UPDATE {alert} SET status = 'closed', closed_by = 'posture engine', closed_at = $3, updated_at = $3 WHERE tenant_id = $1 AND ref_type = 'finding' AND ref_id = $2 AND status <> 'closed'`), r.tenant, f.id, r.now)
@@ -339,10 +355,7 @@ func (r *runner) findings() error {
 		f.status = "resolved"
 		r.finds[key] = f
 	}
-	if b.Len() == 0 {
-		return nil
-	}
-	return r.tx.SendBatch(r.ctx, b).Close()
+	return flush(1)
 }
 
 func (r *runner) alert(b *pgx.Batch, kind, severity string, s *subject, title, detail, refType, refID, dedupe string) {
@@ -379,8 +392,39 @@ func (r *runner) checksAndPosture() error {
 	var checks, posture, daily, hourly [][]any
 	today := time.Date(r.now.Year(), r.now.Month(), r.now.Day(), 0, 0, 0, 0, time.UTC)
 	idsToday := []string{}
+	for _, s := range r.subs {
+		if s.nhi {
+			idsToday = append(idsToday, s.id)
+		}
+	}
+	if err := r.partition("ispm_subject_posture_daily", today); err != nil {
+		return err
+	}
+	if err := r.exec("DELETE FROM {ispm_subject_posture_daily} WHERE tenant_id = $1 AND snapshot_date = $2 AND subject_id = ANY($3)", r.tenant, today, idsToday); err != nil {
+		return err
+	}
+	// written in parts: a big company has millions of these rows
+	write := func(at int) error {
+		if len(checks) < at && len(posture) < at {
+			return nil
+		}
+		for _, t := range []struct {
+			table string
+			cols  []string
+			rows  *[][]any
+		}{{"ispm_subject_checks", checkCols, &checks}, {"ispm_subject_posture", postureCols, &posture}, {"ispm_subject_posture_daily", dailyCols, &daily}, {"ispm_subject_posture_hourly", hourlyCols, &hourly}} {
+			if err := r.copy(t.table, t.cols, *t.rows); err != nil {
+				return err
+			}
+			*t.rows = (*t.rows)[:0]
+		}
+		return nil
+	}
 	evals := map[[4]string][2]int{}
 	for _, s := range r.subs {
+		if err := write(partSize); err != nil {
+			return err
+		}
 		sc := scored{bySeverity: map[string]int{}, pillars: map[string]pillarScore{}}
 		max := map[string]float64{}
 		counted := map[string]bool{}
@@ -490,27 +534,10 @@ func (r *runner) checksAndPosture() error {
 		}
 		r.scores[s.id] = sc.score
 		posture = append(posture, r.postureRow(s, sc, weakest))
-		idsToday = append(idsToday, s.id)
 		daily = append(daily, []any{r.tenant, s.platform, s.typ, s.id, today, sc.score, catalog.Band(sc.score), sc.failed, sc.lost, sc.pillars, r.scan})
 		hourly = append(hourly, []any{r.tenant, s.platform, s.typ, s.id, r.now, r.scan, sc.score, catalog.Band(sc.score), sc.failed, sc.lost, sc.pillars})
 	}
-	if err := r.copy("ispm_subject_checks", []string{"tenant_id", "platform", "connection_id", "subject_type", "subject_id", "rule_id", "status", "severity", "category_code", "pillar_code", "penalty_points", "points_lost", "finding_id", "detail",
-		"failing_since", "last_evaluated_at", "last_scan_id", "identity_class", "inherited_from_type", "inherited_from_id"}, checks); err != nil {
-		return err
-	}
-	if err := r.copy("ispm_subject_posture", postureCols, posture); err != nil {
-		return err
-	}
-	if err := r.partition("ispm_subject_posture_daily", today); err != nil {
-		return err
-	}
-	if err := r.exec("DELETE FROM {ispm_subject_posture_daily} WHERE tenant_id = $1 AND snapshot_date = $2 AND subject_id = ANY($3)", r.tenant, today, idsToday); err != nil {
-		return err
-	}
-	if err := r.copy("ispm_subject_posture_daily", []string{"tenant_id", "platform", "subject_type", "subject_id", "snapshot_date", "score", "band", "checks_failed", "points_lost", "pillar_scores", "last_scan_id"}, daily); err != nil {
-		return err
-	}
-	if err := r.copy("ispm_subject_posture_hourly", []string{"tenant_id", "platform", "subject_type", "subject_id", "captured_at", "scan_id", "score", "band", "checks_failed", "points_lost", "pillar_scores"}, hourly); err != nil {
+	if err := write(1); err != nil {
 		return err
 	}
 	if err := r.exec("DELETE FROM {ispm_subject_posture_hourly} WHERE captured_at < $1::timestamptz - interval '8 days'", r.now); err != nil {
@@ -548,6 +575,16 @@ func Partition(ctx context.Context, tx pgx.Tx, s store.Schema, table string, day
 	}
 	return sub.Commit(ctx)
 }
+
+// partSize is how many rows are held in memory before they are written.
+const partSize = 20_000
+
+var checkCols = []string{"tenant_id", "platform", "connection_id", "subject_type", "subject_id", "rule_id", "status", "severity", "category_code", "pillar_code", "penalty_points", "points_lost", "finding_id", "detail",
+	"failing_since", "last_evaluated_at", "last_scan_id", "identity_class", "inherited_from_type", "inherited_from_id"}
+
+var dailyCols = []string{"tenant_id", "platform", "subject_type", "subject_id", "snapshot_date", "score", "band", "checks_failed", "points_lost", "pillar_scores", "last_scan_id"}
+
+var hourlyCols = []string{"tenant_id", "platform", "subject_type", "subject_id", "captured_at", "scan_id", "score", "band", "checks_failed", "points_lost", "pillar_scores"}
 
 var postureCols = []string{"tenant_id", "platform", "connection_id", "scope_id", "scope_name", "subject_type", "subject_id", "native_id", "display_name", "principal_type", "functional_class", "owner_team", "environment", "is_enabled",
 	"is_privileged", "created_at_source", "last_active_at", "expires_at", "linked_count", "attributes", "score", "band", "grade", "points_lost", "checks_evaluated", "checks_failed", "failed_critical", "failed_high", "failed_medium",
@@ -681,7 +718,11 @@ func (r *runner) changes() error {
 		" WHERE x.tenant_id = $1 AND p.tenant_id = x.tenant_id AND p.subject_type = x.subject_type AND p.subject_id = x.subject_id", r.tenant, r.now)
 }
 
+// maxReach is how many things are written down for one identity. Whoever
+// reaches more than this reaches about everything, and the finding says so.
 const maxReach = 200
+
+var linkCols = []string{"tenant_id", "platform", "connection_id", "from_type", "from_id", "relation", "to_type", "to_id", "to_native_id", "scope", "sessions", "last_used_at", "attributes", "last_scan_id", "updated_at"}
 
 func (r *runner) links() error {
 	if err := r.exec("DELETE FROM {ispm_subject_links} WHERE tenant_id = $1 AND (connection_id = ANY($2) OR NOT connection_id IN (SELECT id FROM {platform_connection} WHERE deleted_at IS NULL))", r.tenant, r.conns); err != nil {
@@ -692,6 +733,14 @@ func (r *runner) links() error {
 		evaluated[c] = true
 	}
 	var rows [][]any
+	write := func(at int) error {
+		if len(rows) < at {
+			return nil
+		}
+		err := r.copy("ispm_subject_links", linkCols, rows)
+		rows = rows[:0]
+		return err
+	}
 	seen := map[string]bool{}
 	add := func(plat, conn, ft, fid, rel, tt, tid string, native *string, scope any, sessions int64, used *time.Time, attrs map[string]any) {
 		k := ft + fid + rel + tt + tid
@@ -746,7 +795,28 @@ func (r *runner) links() error {
 			add(c.Platform, c.Conn, typ(c.owner), c.owner.ID, "owns_credential", t, c.ID, nil, nil, 0, c.Used, nil)
 		}
 	}
+	// An identity reaches things inside its own account, so each account is
+	// looked at by itself. Everything against everything would take hours in a
+	// company with a hundred thousand identities.
+	things, secrets := map[string][]*resource{}, map[string][]*credential{}
+	for _, x := range r.w.resources {
+		things[x.Conn] = append(things[x.Conn], x)
+	}
+	for _, c := range r.w.credentials {
+		if c.Native != "" && catalog.TypeOf(c.Platform, c.Type) == "secret" {
+			secrets[c.Conn] = append(secrets[c.Conn], c)
+		}
+	}
+	for _, l := range things {
+		sort.Slice(l, func(i, j int) bool { return l[i].ID < l[j].ID })
+	}
+	for _, l := range secrets {
+		sort.Slice(l, func(i, j int) bool { return l[i].ID < l[j].ID })
+	}
 	for _, p := range r.w.principals {
+		if err := write(partSize); err != nil {
+			return err
+		}
 		for _, h := range p.roles {
 			attrs := map[string]any{"admin": h.role.Admin}
 			if h.eligible {
@@ -765,9 +835,9 @@ func (r *runner) links() error {
 			add(p.Platform, p.Conn, typ(p), p.ID, "member_of", "group", g.ID, nil, nil, 0, nil, nil)
 		}
 		n := 0
-		for _, x := range r.w.resources {
-			if x.Conn != p.Conn || n >= maxReach {
-				continue
+		for _, x := range things[p.Conn] {
+			if n >= maxReach {
+				break
 			}
 			for _, g := range p.grants {
 				if g.Effect != "allow" || len(g.Actions) == 0 {
@@ -794,8 +864,11 @@ func (r *runner) links() error {
 				}
 			}
 		}
-		for _, c := range r.w.credentials {
-			if c.Conn != p.Conn || c.owner == p || n >= maxReach || catalog.TypeOf(c.Platform, c.Type) != "secret" {
+		for _, c := range secrets[p.Conn] {
+			if n >= maxReach {
+				break
+			}
+			if c.owner == p {
 				continue
 			}
 			for _, a := range readSecrets[p.Platform] {
@@ -804,7 +877,7 @@ func (r *runner) links() error {
 						continue // reading every secret is a finding, not a hundred lines
 					}
 					for _, t := range g.Targets {
-						if c.Native != "" && match(t, c.Native) {
+						if match(t, c.Native) {
 							n++
 							add(p.Platform, p.Conn, typ(p), p.ID, "reads_secret", "secret", c.ID, nil, nil, 0, g.Used, map[string]any{"written_in": g.Ref})
 						}
@@ -813,7 +886,7 @@ func (r *runner) links() error {
 			}
 		}
 	}
-	return r.copy("ispm_subject_links", []string{"tenant_id", "platform", "connection_id", "from_type", "from_id", "relation", "to_type", "to_id", "to_native_id", "scope", "sessions", "last_used_at", "attributes", "last_scan_id", "updated_at"}, rows)
+	return write(1)
 }
 
 func writes(actions []string) bool {

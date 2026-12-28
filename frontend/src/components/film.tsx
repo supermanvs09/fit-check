@@ -43,11 +43,11 @@ const frames = (name: string, keys: Key[]): Keyframe[] => { const all = keys.map
 const layer = (name: string) => ({ backgroundImage: `url(/brand/lock/${name}.webp)`, backgroundSize: "100% 100%" });
 const Logo = ({ name, className }: { name: string; className?: string }) => <span className={cn("grid size-[3em] shrink-0 place-items-center rounded-[0.8em] bg-white text-[#232f3e]", className)}><PlatformMark name={name} className="size-[68%]" /></span>;
 
-/** A small film of what the product does, only on screens that have room for two cards. The names in it are made up, not live data. Who asked for less motion sees the closed lock until they press play. */
+/** A small film of what the product does, only on screens that have room for it. The names in it are made up, not live data. Who asked for less motion sees the closed lock until they press play. */
 export function Film({ className }: { className?: string }) {
   const stage = useRef<HTMLDivElement>(null), reel = useRef<Animation[]>([]), [playing, setPlaying] = useState(false);
   useEffect(() => {
-    const box = stage.current!, room = matchMedia("(min-width: 64rem)"), calm = matchMedia("(prefers-reduced-motion: reduce)").matches; let left = false;
+    const box = stage.current!, room = matchMedia("(min-width: 64rem), (min-width: 48rem) and (min-height: 60rem)"), calm = matchMedia("(prefers-reduced-motion: reduce)").matches; let left = false;
     const stop = () => { reel.current.forEach((a) => a.cancel()); reel.current = []; };
     const start = async () => {
       stop(); if (!room.matches) return;

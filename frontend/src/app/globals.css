@@ -4,6 +4,7 @@
 @import "@xyflow/react/dist/style.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant film { @media (width >= 64rem) or ((width >= 48rem) and (height >= 60rem)) { @slot; } }
 @custom-variant rail (&:where([data-rail] *));
 
 /*
@@ -203,6 +204,8 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 /* Here everything takes the two blues of the logo, #0068ac and #00aeef. */
 html:has(.door) { --frame: #f2f7fb; --deep: #052139; --brand: #0068ac; --brand-hover: #00568f; --brand-soft: #e0f1fb; --brand-ink: #00609f; }
 html[data-theme="dark"]:has(.door) { --frame: #06111b; --surface: #0c1b29; --soft: #102335; --line: #1c3448; --line-strong: #2b4a63; --deep: #08233a; --brand: #0077c2; --brand-hover: #0068ac; --brand-soft: #0e2f49; --brand-ink: #5fcbf6; }
+.signal { stroke-dasharray: 90px 4000px; stroke-dashoffset: 92px; animation: signal 5.2s 1.2s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@keyframes signal { 0% { stroke-dashoffset: 92px; } 50%, 100% { stroke-dashoffset: -1400px; } }
 .serif { font-family: "Newsreader Variable", Georgia, serif; font-weight: 400; letter-spacing: -0.03em; }
 .door .btn:not(.h-8) { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; }
 .door .btn:not(.h-8) { width: 100%; height: 2.625rem; border-radius: 99px; font-weight: 600; }
