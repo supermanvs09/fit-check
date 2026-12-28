@@ -20,11 +20,7 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 
 ## The way in
 
-`components/gate.tsx` is one dark page for every step before the workspace: sign in, choose a workspace, the code, adding a second step, single sign-on, choosing a password. It is dark in both themes, a little bluer than the app; its tokens are `html:has(.door)` in `globals.css`, so the dialogs opened from it match.
-
-On the left stand three things with much empty space between them: the logo, one sentence in the middle, and three facts in words at the bottom. Behind them lies one very large key (`components/key.tsx`), drawn like a road on a map: flat bands about two per cent lighter than the page, with a thin dashed line down the middle. It must stay that quiet; if it is the first thing you see, it is too loud. It does not move.
-
-On the right is the form, on the page itself, without a card, about a third of the page wide. Under 1024 px the left side becomes a band with the logo above the form.
+`components/gate.tsx` is two cards on a quiet page for every step before the workspace: the step on the left, what the product does on the right (`components/pitch.tsx`: a sentence, a corner of the product, seven things it does). It follows the light and the dark theme. The sentences are set in Newsreader, the buttons in capitals of one width, and the labels sit in the line of the field; these are used here and nowhere else. Under 1024 px only the left card stays.
 
 The page names no numbers (platforms, checks, standards), no certificates, and no customer names or quotes without their consent.
 

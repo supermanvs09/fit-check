@@ -1,8 +1,9 @@
 @import "tailwindcss";
 @import "@fontsource-variable/wix-madefor-display";
+@import "@fontsource-variable/newsreader";
 @import "@xyflow/react/dist/style.css";
 
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, html:has(.door) *));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @custom-variant rail (&:where([data-rail] *));
 
 /*
@@ -48,7 +49,7 @@
   --grid: #ececec;
   --tag-l: 0.957; --tag-c: 0.032; --tag-il: 0.485; --tag-ic: 0.17;
 }
-[data-theme="dark"], html:has(.door) {
+[data-theme="dark"] {
   color-scheme: dark;
   --frame: #0f0f0f;
   --side: #161616;
@@ -198,8 +199,19 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 .btn svg, .icon svg, .nav svg, .item svg, .cell svg:not(.still), .face, summary svg, tbody svg { transition: scale 200ms var(--ease-out), translate 200ms var(--ease-out), rotate 240ms var(--ease-out), color 150ms; }
 .btn:active:not(:disabled) { translate: 0 0; scale: 0.975; } .icon:active:not(:disabled) { scale: 0.92; }
 .panel { transition: border-color 180ms; }
-/* The way in is always dark, in both themes, and a little bluer than the app. */
-html:has(.door) { --frame: #141721; --surface: #222634; --soft: #21293d; --sunken: #2a3042; --active: #323950; --line: #2f3650; --line-strong: #3a435f; --ink: #ffffff; --ink-2: #a9afbf; --ink-3: #8b93a7; --band: #191c28; --dash: #3c404d; }
+/* The way in: two cards, a serif for the two sentences, letters of one width for the buttons, labels that sit in the line of the field. */
+html:has(.door) { --frame: #f8f9fb; --strong: #9dc2f8; --bright: #6ea3f2; --pale: #dce9fc; --on: #0a1633; }
+html[data-theme="dark"]:has(.door) { --frame: #101114; --strong: #1f3f73; --bright: #2f6fe0; --pale: #16243d; --on: #eaf1fc; }
+.serif { font-family: "Newsreader Variable", Georgia, serif; font-weight: 400; letter-spacing: -0.03em; }
+.door .mono, .door .btn:not(.h-8) { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; }
+.door .btn:not(.h-8) { width: 100%; height: 2.625rem; border-radius: 99px; font-weight: 600; }
+.door .btn[type="submit"] { height: 2.875rem; background: #0a1024; border-color: #0a1024; color: #fff; }
+[data-theme="dark"] .door .btn[type="submit"] { background: #fff; border-color: #fff; color: #0a1024; }
+.door .btn[type="submit"]:hover:not(:disabled) { background: var(--brand); border-color: var(--brand); color: #fff; }
+.door .btn.side { justify-content: space-between; padding-inline: 1.5rem; border-color: var(--ink-3); }
+@media (width < 24rem) { .door .mono, .door .btn:not(.h-8) { letter-spacing: 0.03em; } }
+.door .field:not(:has([autocomplete="one-time-code"])) > label { position: relative; z-index: 1; width: fit-content; margin: 0 0 0 0.875rem; padding-inline: 0.375rem; background: var(--surface); color: var(--ink-2); font-size: 0.8125rem; font-weight: 400; transform: translateY(50%); }
+.door .field input:not([autocomplete="one-time-code"]) { height: 3.25rem; padding-left: 1.125rem; border-radius: 1rem; font-size: 1rem; }
 .lift { transition: border-color 180ms, box-shadow 220ms var(--ease-out), translate 220ms var(--ease-out); }
 .icon { transition: background-color 150ms, color 150ms, scale 120ms var(--ease-out); }
 .dim { transition: opacity 180ms; } .gauge, .dial circle, .trail circle, .line { transition: stroke-width 200ms var(--ease-out), r 200ms var(--ease-out); }
@@ -265,4 +277,4 @@ html:has(.door) { --frame: #141721; --surface: #222634; --soft: #21293d; --sunke
 
 /* How bad something is. Always beside the word. */
 :root { --sev-critical: #cf3a16; --sev-high: #ee8433; --sev-medium: #e6b93b; --sev-low: #9aa7b5; --band-healthy: #35a468; --band-fair: #4eaeea; --band-poor: #ee8433; --band-critical: #cf3a16; }
-[data-theme="dark"], html:has(.door) { --sev-critical: #e65a37; --sev-high: #ee8f45; --sev-medium: #e3ba48; --sev-low: #7e8b99; --band-healthy: #47b276; --band-poor: #ee8f45; --band-critical: #e65a37; }
+[data-theme="dark"] { --sev-critical: #e65a37; --sev-high: #ee8f45; --sev-medium: #e3ba48; --sev-low: #7e8b99; --band-healthy: #47b276; --band-poor: #ee8f45; --band-critical: #e65a37; }

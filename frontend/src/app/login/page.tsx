@@ -1,6 +1,6 @@
 "use client";
-import { ShieldCheckIcon } from "@phosphor-icons/react";
-import { AlertCircle, ArrowRight, ChevronRight, Copy, Loader2 } from "lucide-react";
+import { KeyIcon } from "@phosphor-icons/react";
+import { AlertCircle, ChevronRight, Copy, Loader2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { CodeInput, SetupCode, type Setup } from "@/components/account";
@@ -95,19 +95,16 @@ function Login() {
   );
   const typed = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value); setError(""); };
   return (
-    <Gate title="Welcome" about="Sign in to access the platform" foot="No account yet? Ask your administrator.">
-      <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-        <Field label="Email"><Input type="email" placeholder="name@company.com" autoComplete="username" autoFocus required value={email} onChange={typed(setEmail)} aria-invalid={Boolean(error) || undefined} className="h-11" /></Field>
-        <div className="relative">
-          <Field label="Password"><PasswordInput ref={pass} autoComplete="current-password" required value={password} onChange={typed(setPassword)} aria-invalid={Boolean(error) || undefined} className="h-11" /></Field>
-          <button type="button" onClick={() => setHelp(true)} className="absolute right-0 top-0 rounded-sm text-brand-ink hover:underline">Forgot password?</button>
-        </div>
-        <Checkbox checked={stay} onChange={setStay} label="Remember my email" />
+    <Gate title="Welcome back" foot="No account yet? Ask your administrator.">
+      <Button className="side" onClick={() => { setError(""); setSlug(last.get()); setStep("sso"); }}>SSO through your company<KeyIcon /></Button>
+      <div className="mono my-[clamp(1rem,2.8dvh,1.75rem)] flex items-center gap-3 text-ink-2"><span className="h-px flex-1 bg-line" />Or sign in with email<span className="h-px flex-1 bg-line" /></div>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+        <Field label="Email"><Input type="email" autoComplete="username" autoFocus required value={email} onChange={typed(setEmail)} aria-invalid={Boolean(error) || undefined} /></Field>
+        <Field label="Password"><PasswordInput ref={pass} autoComplete="current-password" required value={password} onChange={typed(setPassword)} aria-invalid={Boolean(error) || undefined} /></Field>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5"><Checkbox checked={stay} onChange={setStay} label="Remember my email" /><button type="button" onClick={() => setHelp(true)} className="rounded-sm underline underline-offset-4 hover:text-brand-ink">Forgot password?</button></div>
         <Problem>{error}</Problem>
-        <Button type="submit" look="primary" busy={busy} className="group h-11 w-full">Sign in<ArrowRight aria-hidden className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" /></Button>
+        <Button type="submit" look="primary" busy={busy}>Sign in</Button>
       </form>
-      <div className="my-5 flex items-center gap-3 text-sm text-ink-2"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
-      <Button className="h-11 w-full" onClick={() => { setError(""); setSlug(last.get()); setStep("sso"); }}><ShieldCheckIcon />Continue with SSO</Button>
       <Dialog open={help} onClose={() => setHelp(false)} title="Forgot your password?" about="An administrator of your workspace sets a new one for you. No email is sent from here." footer={<><Button onClick={() => setHelp(false)}>Close</Button><Button look="primary" onClick={() => copyText(`Hello, I cannot sign in to Deep Algorithms${email ? ` with ${email.trim()}` : ""}. Could you open Users and roles, press the three dots beside my name and choose "Set a new password"? Thank you.`, "Copied. Send it to your administrator.")}><Copy />Copy a message for them</Button></>}>
         <ol className="space-y-4">{["Ask the person who gave you access.", "They open Users and roles and choose “Set a new password” beside your name.", "You sign in with it once, and then choose your own."].map((t, i) => <li key={t} className="flex items-start gap-3"><span className="num grid size-6 shrink-0 place-items-center rounded-full border text-sm text-ink-2">{i + 1}</span><span className="pt-0.5">{t}</span></li>)}</ol>
       </Dialog>
