@@ -20,7 +20,7 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 
 ## The way in
 
-`components/gate.tsx` is two cards on a quiet page for every step before the workspace: the step on the left, what the product does on the right (`components/pitch.tsx`: "NHI Security" very large, a corner of the access map, seven things it does; the map is a drawing, not live data). It follows the light and the dark theme. The sentences are set in Newsreader, the buttons in capitals of one width, and the labels sit in the line of the field; these are used here and nowhere else. Under 1024 px only the left card stays, with "NHI Security" under the logo.
+`components/gate.tsx` is two cards on a quiet page for every step before the workspace: the step on the left, what the product does on the right (`components/pitch.tsx`: "NHI Security" with one sentence, an identity card with a machine on it (a drawing), seven things the product does). It follows the light and the dark theme. The sentences are set in Newsreader, the buttons in capitals of one width, and the labels sit in the line of the field; these are used here and nowhere else. Under 1024 px only the left card stays, with "NHI Security" under the logo.
 
 There is no button for company sign-in at the moment. The service still knows it: a workspace that asks for it sends people on to their company's page, and a failure comes back to this page with a sentence.
 
