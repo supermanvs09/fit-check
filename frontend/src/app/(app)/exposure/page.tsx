@@ -1,5 +1,6 @@
 "use client";
-import { CalendarBlankIcon, CodeIcon, FileCodeIcon, FingerprintIcon, GitBranchIcon, GitCommitIcon, IdentificationBadgeIcon, KeyIcon, PulseIcon, SpinnerIcon, UserIcon, WarningIcon } from "@phosphor-icons/react";
+import { Decide, type Do } from "@/components/leak";
+import { CalendarBlankIcon, CheckCircleIcon, CodeIcon, FileCodeIcon, FingerprintIcon, GitBranchIcon, GitCommitIcon, IdentificationBadgeIcon, KeyIcon, PulseIcon, SirenIcon, SpinnerIcon, UserIcon, WarningDiamondIcon, WarningIcon } from "@phosphor-icons/react";
 import { Check, FolderGit2, History, OctagonAlert, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -9,15 +10,14 @@ import { HOST, useAct, useCan, useGet, useParam } from "@/lib/hooks";
 import type { Leak, Repo } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { Said, Steps } from "@/components/finding";
-import { Severity, Status, usePerson } from "@/components/labels";
+import { Severity, Status, usePerson, Who } from "@/components/labels";
 import { FilterBar, ListTable, PickBar, useList, usePicked } from "@/components/lists";
-import { Badge, Button, Dialog, Empty, Field, LinkButton, Load, Note, Page, Panel, Rows, Table, Tabs, Textarea, type Row } from "@/components/ui";
+import { StatRow } from "@/components/stats";
+import { Badge, Button, Dialog, Empty, LinkButton, Load, Note, Page, Panel, Rows, Table, Tabs, type Row } from "@/components/ui";
 
 type Counts = { review: number; confirmed: number; fixed: number; dismissed: number; live: number };
-type Do = "real" | "false_alarm" | "accepted" | "fixed" | "undecided";
 const WORKS: Record<string, [string, "bad" | "good" | "neutral"]> = { live: ["Still works", "bad"], dead: ["No longer works", "good"], unknown: ["Not known if it works", "neutral"] };
 const Works = ({ value }: { value: string }) => <Badge tone={WORKS[value]?.[1] ?? "neutral"}>{WORKS[value]?.[0] ?? human(value)}</Badge>;
-const DONE: Record<Do, string> = { real: "Confirmed as a real secret", false_alarm: "Marked as a false alarm", accepted: "Risk accepted", fixed: "Marked as fixed", undecided: "Back to review" };
 
 export default function Exposure() {
   const [tab, setTab] = useParam("view", "review"), can = useCan();
@@ -34,6 +34,7 @@ function Leaks({ tab, set }: { tab: string; set: (v: string) => void }) {
   const [picked, setPicked] = usePicked(list.key), [open, setOpen] = useState<Leak | null>(null), [ask, setAsk] = useState<{ ids: string[]; action: Do } | null>(null);
   return (
     <>
+      <StatRow label="Exposed secrets in numbers" items={[{ key: "r", label: "To look at", value: c?.review ?? "–", icon: WarningDiamondIcon, note: "Nobody has decided yet" }, { key: "l", label: "Still work", value: c?.live ?? "–", icon: SirenIcon, note: "Anybody with the code can use them" }, { key: "c", label: "Confirmed as real", value: c?.confirmed ?? "–", icon: KeyIcon, note: "Waiting to be replaced" }, { key: "f", label: "Fixed", value: c?.fixed ?? "–", icon: CheckCircleIcon, note: "Replaced and revoked" }]} />
       <LeakTabs tab={tab} set={set} c={c} />
       {tab === "review" && Boolean(c?.live) && <Note tone="bad" icon={OctagonAlert} className="mt-4">{plural(c!.live, "secret")} in your code {c!.live === 1 ? "still works" : "still work"}. Replace {c!.live === 1 ? "it" : "them"} before anything else.</Note>}
       <FilterBar list={list} placeholder="Repository, file or type" />
@@ -50,19 +51,14 @@ function Leaks({ tab, set }: { tab: string; set: (v: string) => void }) {
     </>
   );
 }
-function Decide({ ids, action, onClose }: { ids: string[]; action: Do; onClose: (done?: boolean) => void }) {
-  const [note, setNote] = useState(""), save = useAct(() => api.post("/exposure/actions", { ids, action, note }), { done: DONE[action], then: () => onClose(true) }), n = ids.length > 1 ? `${ids.length} secrets` : "This secret";
-  const W: Record<Do, [string, string, string]> = { real: [`${n} ${ids.length > 1 ? "are" : "is"} real`, "It stays on the list, and the credential keeps losing points until it is replaced.", "Confirm"], false_alarm: ["Not a secret", "It is not reported again.", "Mark as a false alarm"], accepted: ["Accept the risk", "It is put aside with your reason.", "Accept the risk"], fixed: [`${n} ${ids.length > 1 ? "are" : "is"} replaced`, "Say so only after the old secret was revoked. Taking it out of the code is not enough, because the history keeps it.", "Mark as fixed"], undecided: ["Look at it again", "It goes back to the list of secrets to look at.", "Back to review"] };
-  return <Dialog open onClose={() => onClose()} title={W[action][0]} about={W[action][1]} footer={<><Button onClick={() => onClose()}>Cancel</Button><Button look="primary" busy={save.isPending} disabled={action === "accepted" && !note.trim()} onClick={() => save.mutate()}>{W[action][2]}</Button></>}><Field label="Note" optional={action !== "accepted"}><Textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></Field></Dialog>;
-}
 function LeakDrawer({ r, onClose, ask }: { r: Leak; onClose: () => void; ask: (a: Do) => void }) {
   const c = r.credential, person = usePerson(), decided = Boolean(r.decision) || r.detection_status !== "active";
   return (
-    <Dialog open side onClose={onClose} title={r.secret_type} about={`${HOST[r.code_host] ?? human(r.code_host)}, ${r.repository_path}`}
+    <Dialog open side onClose={onClose} face={<PlatformTile name={c?.platform ?? r.code_host} type={c?.type} className="size-12" />} title={r.secret_type} about={`${HOST[r.code_host] ?? human(r.code_host)}, ${r.repository_path}`}
       footer={r.detection_status === "fixed" || r.decision === "false_alarm" || r.decision === "accepted" || r.remediated_at ? <Button onClick={() => ask("undecided")}>Back to review</Button> : <><Button onClick={() => ask("false_alarm")}>False alarm</Button><Button onClick={() => ask("accepted")}>Accept the risk</Button>{!decided && <Button onClick={() => ask("real")}>It is real</Button>}<Button look="primary" onClick={() => ask("fixed")}><Check />It is replaced</Button></>}>
       <Rows className="gap-y-5 sm:grid-cols-[11rem_1fr]" items={[
         ["Severity", <Severity key="s" value={r.severity} />, WarningIcon], ["Works", <Works key="w" value={r.verification} />, PulseIcon], ...(r.decision ? [["Decided", <span key="d"><Status value={r.decision} /> <span className="text-ink-2">by {person(r.decided_by)}, {ago(r.decided_at)}</span></span>, SpinnerIcon] as Row] : []),
-        ["Piece of it", <code key="r" className="text-sm">{r.redacted}</code>, KeyIcon], ["File", <span key="f" className="break-all">{r.file_path}{r.line_number && `, line ${r.line_number}`}</span>, FileCodeIcon], ["Branch", r.branch, GitBranchIcon], ["Commit", r.commit_hash && <code key="c" className="text-sm">{r.commit_hash}</code>, GitCommitIcon], ["Written by", r.committer_email, UserIcon],
+        ["Piece of it", <code key="r" className="text-sm">{r.redacted}</code>, KeyIcon], ["File", <span key="f" className="break-all">{r.file_path}{r.line_number && `, line ${r.line_number}`}</span>, FileCodeIcon], ["Branch", r.branch, GitBranchIcon], ["Commit", r.commit_hash && <code key="c" className="text-sm">{r.commit_hash}</code>, GitCommitIcon], ["Written by", <Who key="who" value={r.committer_email} none="Not known" />, UserIcon],
         ...(c ? [["Credential", <span key="cr" className="flex items-center gap-2.5"><PlatformTile name={c.platform} type={c.type} className="size-7" /><Link href={`/records/${c.id}`} className="min-w-0 break-all font-medium hover:underline">{c.name}</Link></span>, FingerprintIcon] as Row, ["Belongs to", c.holder_id && <span key="h"><Link href={`/records/${c.holder_id}`} className="hover:underline">{c.holder_name}</Link>{c.holder_privileged && <Badge tone="bad" className="ml-2">Administrator</Badge>}</span>, IdentificationBadgeIcon] as Row] : [["Credential", "Does not match anything that was read", FingerprintIcon] as Row]),
         ["Found", `${dateTime(r.detected_at)}, by ${human(r.scanner_name)}`, CalendarBlankIcon], ["Seen in", plural(r.places, "place"), CodeIcon],
       ]} />

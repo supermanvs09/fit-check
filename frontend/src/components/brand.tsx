@@ -4,7 +4,8 @@ import { cn } from "@/lib/cn";
 import { useNames } from "@/lib/hooks";
 import { MARKS } from "./brand-marks";
 import { ACTIONS, SERVICES } from "./service-marks";
-import { Tip } from "./ui";
+import { hueOf, Tip } from "./ui";
+import { VENDORS } from "./vendor-marks";
 
 /** The platform's own mark, in its own colours. */
 export function PlatformMark({ name, className }: { name: string; className?: string }) {
@@ -38,11 +39,16 @@ export function PlatformTile({ name, type, className, tip }: { name: string; typ
   const n = useNames(), label = [type && n.type(type), n.platform(name)].filter(Boolean).join(", "), key = type && SERVICE.find(([re]) => re.test(type))?.[1], own = key ? SERVICES[key] : null, flow = type === "github_workflow";
   const kind = type && (!own || key === "iam") ? kindOf(type) : null, said = tip ? { role: "img", "aria-label": label } : { "aria-hidden": true };
   const Sign = kind?.[2], tile = (
-    <span {...said} className={cn("relative grid size-9 shrink-0 place-items-center rounded-md", own ? "text-white" : "border bg-white text-[#111318] shadow-btn", className)} style={own ? { background: own[0] } : undefined}>
+    <span {...said} className={cn("face relative grid size-9 shrink-0 place-items-center rounded-md", own ? "text-white" : "border bg-white text-[#111318] shadow-btn", className)} style={own ? { background: own[0] } : undefined}>
       {own ? <svg viewBox="0 0 256 256" aria-hidden className="size-full" dangerouslySetInnerHTML={{ __html: own[1] }} /> : flow ? <svg viewBox={ACTIONS[0]} aria-hidden className="size-[58%]" dangerouslySetInnerHTML={{ __html: ACTIONS[1] }} /> : <PlatformMark name={name} className="size-[58%]" />}
       {Sign && <span className="absolute -bottom-[3px] -right-[3px] grid size-[44%] place-items-center rounded-[5px] text-white ring-2 ring-surface" style={{ background: kind[1] }}><Sign weight="fill" className="size-[72%]" /></span>}
     </span>);
   return tip ? <Tip text={label}>{tile}</Tip> : tile;
+}
+/** Another company: its own mark when we have it, otherwise its first letter, with the platform it comes from in the corner. */
+export function VendorTile({ name, platform }: { name: string; platform: string }) {
+  const m = VENDORS[Object.keys(VENDORS).find((k) => name.toLowerCase().startsWith(k)) ?? ""];
+  return <span aria-hidden className="relative shrink-0">{m ? <span className="grid size-9 place-items-center rounded-md border bg-white shadow-btn"><svg viewBox={m[0]} className="size-[58%]" dangerouslySetInnerHTML={{ __html: m[1] }} /></span> : <span className="tag grid size-9 place-items-center rounded-md font-semibold" style={{ "--h": hueOf(name) } as React.CSSProperties}>{name.trim()[0]?.toUpperCase()}</span>}<PlatformTile name={platform} className="absolute -bottom-1 -right-1.5 size-[18px] rounded-[5px] shadow-none" /></span>;
 }
 /** Several platforms in one small row, the first ones laid over each other. */
 export function PlatformStack({ names, max = 4 }: { names: string[]; max?: number }) {

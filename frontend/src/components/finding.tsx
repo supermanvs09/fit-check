@@ -10,7 +10,7 @@ import { ago, date, dateTime, human, inDays, isoDay, plural } from "@/lib/format
 import { copyText, useAct, useCan, useGet, useNames } from "@/lib/hooks";
 import type { FindingFull, Person, Step } from "@/lib/types";
 import { PlatformTile } from "./brand";
-import { Score, Severity, Status, TypeTag, Who } from "./labels";
+import { Owner, Score, Severity, Status, TypeTag, Who } from "./labels";
 import { Badge, Button, Checkbox, Dialog, Empty, Field, IconButton, Input, LinkButton, Loading, Menu, Problem, Rows, Select, Tabs, Textarea, type Row } from "./ui";
 
 /** Text about this one thing, on a pale ground. */
@@ -95,7 +95,7 @@ export function FindingDrawer({ id, onClose }: { id: string; onClose: () => void
   const open = f?.status === "open", held = f?.status === "accepted" || f?.status === "suppressed";
   return (
     <>
-      <Dialog open side onClose={onClose} title={f?.rule_name ?? "Finding"}
+      <Dialog open side onClose={onClose} face={f && <PlatformTile name={f.platform} type={f.type} className="size-12" />} title={f?.rule_name ?? "Finding"}
         tools={f && <><LinkButton size="sm" look="quiet" href={`/checks/${f.rule_id}`}><ArrowSquareOutIcon />Open the check</LinkButton>{can("write") && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[
           { label: "Assign", icon: <UserCheck />, onSelect: () => setAct("assign") }, { label: "Write a note", icon: <StickyNote />, onSelect: () => setAct("note") },
           ...(open ? [null, { label: "Pause until a date", icon: <CalendarClock />, onSelect: () => setAct("pause") }, { label: "Accept the risk", icon: <ShieldCheck />, onSelect: () => setAct("accept") }] : [])]} />}</>}
@@ -107,7 +107,7 @@ export function FindingDrawer({ id, onClose }: { id: string; onClose: () => void
               ["Found on", <span key="o" className="flex items-center gap-2.5"><PlatformTile name={f.platform} type={f.type} className="size-7" /><Link href={`/records/${f.subject_id}`} className="min-w-0 break-words font-medium hover:underline">{f.subject_name}</Link></span>, IdentificationBadgeIcon],
               ["Kind", <TypeTag key="t" type={f.type} platform={f.platform} />, FolderSimpleIcon], ["Connection", <Link key="c" href={`/integrations/${f.connection_id}`} className="hover:underline">{f.connection_name}</Link>, PlugsConnectedIcon],
               ...(f.score !== null && f.score_after !== null && open ? [["Score", <span key="g" className="flex flex-wrap items-center gap-2"><Score value={f.score} /><span className="text-ink-3" aria-hidden>→</span><Score value={f.score_after} /><span className="text-ink-2">once it is fixed</span></span>, ChartLineUpIcon] as Row] : []),
-              ["Owner", f.owner_team ?? "Nobody", UsersIcon], ["Assigned to", <Who key="as" value={f.assigned_to} />, UserIcon], ["First seen", dateTime(f.first_seen), CalendarBlankIcon],
+              ["Owner", <Owner key="ow" team={f.owner_team} />, UsersIcon], ["Assigned to", <Who key="as" value={f.assigned_to} />, UserIcon], ["First seen", dateTime(f.first_seen), CalendarBlankIcon],
               ...(f.accepted_reason && held ? [["Reason", f.accepted_reason, ShieldCheckIcon] as Row] : []), ...(f.notes ? [["Note", f.notes, ClipboardTextIcon] as Row] : []),
             ]} />
             {f.detail && <Said><b className="font-medium">{f.detail}</b>{"\n"}{f.risk}</Said>}

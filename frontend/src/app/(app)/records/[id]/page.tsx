@@ -14,7 +14,7 @@ import { OwnerDialog } from "@/components/lists";
 import { Bindings, CallList, ChangeList, Checks, Creds, Facts, Holders, Links, Roles, Rules } from "@/components/record";
 import { Pillars } from "@/components/score";
 import { Change, Stats, type Stat } from "@/components/stats";
-import { Badge, Button, Empty, IconButton, LinkButton, Load, Menu, Page, Panel, Tabs } from "@/components/ui";
+import { Badge, Button, Empty, IconButton, LinkButton, Load, Menu, Page, Panel, Tabs, Ring } from "@/components/ui";
 
 const BACK: Record<string, [string, string]> = { credential: ["/credentials", "Credentials"], access_role: ["/roles", "Roles and groups"], group: ["/roles?tab=groups", "Roles and groups"], resource: ["/resources", "Resources"] };
 export default function RecordPage() {
@@ -25,7 +25,7 @@ function View({ r }: { r: Rec }) {
   const [tab, setTab] = useParam("tab", "overview"), [owner, setOwner] = useState(false), can = useCan(), n = useNames(), person = r.head.identity_class === "human", p = r.posture, back = BACK[r.kind] ?? (person ? ["/people", "People"] : ["/identities", "Identities"]);
   const failing = r.checks.filter((c) => c.status === "fail"), creds = r.credentials ?? [], roles = r.roles ?? [], rules = r.entitlements ?? [], bindings = r.bindings ?? [], holders = r.holders ?? [], leaks = r.leaks ?? [], access = r.kind === "principal" || r.kind === "access_role" || r.kind === "group";
   const stats: Stat[] = p ? [
-    { key: "s", label: "Score", icon: ChartLineUpIcon, value: Math.round(p.score), change: <Change by={p.score_change_30d} digits={1} about="in 30 days" />, note: <BandBadge value={p.band} /> },
+    { key: "s", label: "Score", icon: ChartLineUpIcon, value: Math.round(p.score), spark: <Ring value={p.score} color={`var(--band-${p.band})`} className="size-11" />, change: <Change by={p.score_change_30d} digits={1} about="in 30 days" />, note: <BandBadge value={p.band} /> },
     { key: "f", label: "To fix", icon: ShieldWarningIcon, value: p.checks_failed, note: `of ${p.checks_evaluated} checks` },
     ...(r.kind === "principal" ? [{ key: "c", label: "Credentials", icon: KeyIcon, value: creds.length, note: creds.some((c) => c.is_exposed) ? "One is exposed" : creds.length ? "Signs in with them" : "None stored" }] : []),
     { key: "l", label: "Relationships", icon: PlugsConnectedIcon, value: r.counts.uses + r.counts.used_by, note: `${int(r.counts.uses)} out, ${int(r.counts.used_by)} in` },

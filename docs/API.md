@@ -62,6 +62,16 @@ Codes to handle: `409 WORKSPACE_REQUIRED` (with the list), `401 MFA_REQUIRED` an
 |---|---|---|
 | GET | `/dashboard/overview` | read |
 | GET | `/home` | read |
+| GET | `/trends` | read |
+| GET | `/example` | read |
+| POST | `/example` | integrations |
+| DELETE | `/example` | integrations |
+| POST | `/example/open` | read |
+| POST | `/example/close` | read |
+
+`/home` lists what waits for this person in `todo`. `kind` is `plan_review`, `plan_apply`, `alert`, `anomaly` or `leak`, and the most urgent come first. `/trends` gives one line for each of the last 30 days: identities, people, credentials, alerts, score, findings.
+
+`/example` makes a company with made-up data in a schema of its own. Opening it switches only this session. In it `/connections` and `/users` answer `EXAMPLE_WORKSPACE` to a change.
 
 ## Inventory
 
@@ -79,6 +89,8 @@ Codes to handle: `409 WORKSPACE_REQUIRED` (with the list), `401 MFA_REQUIRED` an
 | PUT | `/records/{id}/owner` | write |
 | GET | `/graph` | read |
 | GET | `/changes` | read |
+
+Lists of identities, people, credentials, roles, resources and changes also carry `counts`, the numbers above the list.
 
 ## Posture
 

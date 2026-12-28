@@ -12,7 +12,7 @@ import { Logo, Mark } from "./mark";
 import { isOn, placeOf, PLACES, type Badges, type Place } from "./places";
 import { Menu, Tip } from "./ui";
 
-const ROW = "flex h-10 [@media(max-height:800px)]:md:h-9 items-center gap-3 rounded-md border px-3 text-md font-medium transition-colors max-md:h-11 rail:justify-center rail:px-0";
+const ROW = "nav flex h-10 [@media(max-height:800px)]:md:h-9 items-center gap-3 rounded-md border px-3 text-md font-medium transition-colors max-md:h-11 rail:justify-center rail:px-0";
 const IDLE = "border-transparent text-ink/85 hover:bg-sunken hover:text-ink", ON = "border-line-strong bg-active text-ink";
 const Cap = ({ children }: { children: React.ReactNode }) => <h2 className="text-xs font-medium uppercase tracking-[0.06em] text-ink-3 rail:sr-only">{children}</h2>;
 const Hr = () => <hr className="mx-3 my-4 border-line rail:mx-1" />;
@@ -37,7 +37,7 @@ function Spot({ p, badges, open, rail, onGo }: { p: Place; badges?: Badges; open
         <ul className="relative my-0.5 space-y-0.5 pl-[2.125rem] before:absolute before:inset-y-1.5 before:left-[1.4rem] before:w-px before:bg-line-strong rail:hidden">
           {items.map((i) => {
             const here = isOn(path, i), m = i.badge && badges ? badges[i.badge] : 0;
-            return <li key={i.href}><Link href={i.href} onClick={onGo} aria-current={here ? "page" : undefined} className={cn("flex h-9 items-center gap-2 rounded-md border px-2.5 transition-colors max-md:h-10", here ? cn(ON, "font-medium") : "border-transparent text-ink-2 hover:bg-sunken hover:text-ink")}><span className="min-w-0 flex-1 truncate">{i.label}</span>{m > 0 && <span className="num text-ink-2">{m > 99 ? "99+" : m}</span>}</Link></li>;
+            return <li key={i.href}><Link href={i.href} onClick={onGo} aria-current={here ? "page" : undefined} className={cn("nav flex h-9 items-center gap-2 rounded-md border px-2.5 transition-colors max-md:h-10", here ? cn(ON, "font-medium") : "border-transparent text-ink-2 hover:bg-sunken hover:text-ink")}><span className="min-w-0 flex-1 truncate">{i.label}</span>{m > 0 && <span className="num text-ink-2">{m > 99 ? "99+" : m}</span>}</Link></li>;
           })}
         </ul>
       )}
@@ -54,7 +54,7 @@ function Create({ rail }: { rail: boolean }) {
     ...(can("users") ? [{ label: "User", icon: <UserPlusIcon />, href: "/users?new=1" }] : []),
   ];
   if (!items.length) return null;
-  return <Menu align="start" trigger={<button type="button" aria-label="Create" title={rail ? "Create" : undefined} className="flex h-11 w-full items-center gap-3 rounded-md border bg-surface px-3 text-md font-medium shadow-btn transition-colors hover:border-line-strong rail:justify-center rail:px-0"><PlusCircleIcon className="size-5 shrink-0" /><span className="rail:hidden">Create</span></button>} items={items} />;
+  return <Menu align="start" trigger={<button type="button" aria-label="Create" title={rail ? "Create" : undefined} className="btn btn-up group flex h-11 w-full items-center gap-3 rounded-md border bg-surface px-3 text-md font-medium shadow-btn hover:border-line-strong rail:justify-center rail:px-0"><PlusCircleIcon className="size-5 shrink-0 group-hover:rotate-90" /><span className="rail:hidden">Create</span></button>} items={items} />;
 }
 
 export const troubled = (c: { status: string }) => ["auth_failed", "unreachable", "error"].includes(c.status);
@@ -82,11 +82,11 @@ function Platforms({ list, rail, all: whole }: { list: Connection[]; rail: boole
     <div ref={box} className="relative min-h-0 flex-1 overflow-hidden max-md:flex-none">
       <section aria-label="Platforms" className={cn(most < 1 && "invisible")}>
         <Hr />
-        <div className="mb-1 flex h-7 items-center justify-between pl-3 pr-1.5 rail:justify-center rail:px-0"><Cap>Platforms</Cap>{can("integrations") && <Tip text="Connect a platform"><Link href="/integrations?add=1" aria-label="Connect a platform" className="grid size-7 place-items-center rounded-md text-ink-3 transition-colors hover:bg-sunken hover:text-ink"><PlusSquareIcon className="size-[18px]" /></Link></Tip>}</div>
+        <div className="mb-1 flex h-7 items-center justify-between pl-3 pr-1.5 rail:justify-center rail:px-0"><Cap>Platforms</Cap>{can("integrations") && <Tip text="Connect a platform"><Link href="/integrations?add=1" aria-label="Connect a platform" className="icon grid size-7 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink"><PlusSquareIcon className="size-[18px]" /></Link></Tip>}</div>
         <ul className="space-y-0.5">
           {(top.length ? top : all.slice(0, 1)).map(([k, x]) => { const on = only === k; return (
             <li key={k}><Named rail={rail} text={on ? "Show all platforms" : `Show only ${n.platform(k)}`}><button type="button" aria-pressed={on} disabled={scope.busy} title={rail ? undefined : on ? "Show all platforms" : `Show only ${n.platform(k)}`} onClick={() => scope.set({ platforms: on ? [] : [k] })} className={cn(ROW, "w-full text-left text-base", on ? ON : IDLE)}>
-              <span className="relative grid size-6 shrink-0 place-items-center rounded-[6px] border bg-white text-[#111318]"><PlatformMark name={k} className="size-3.5" />{x.bad && <span className="absolute -bottom-1 -right-1 size-2.5 rounded-full border-2 border-side bg-bad" title="Cannot be read right now" />}</span>
+              <span className="face relative grid size-6 shrink-0 place-items-center rounded-[6px] border bg-white text-[#111318]"><PlatformMark name={k} className="size-3.5" />{x.bad && <span className="absolute -bottom-1 -right-1 size-2.5 rounded-full border-2 border-side bg-bad" title="Cannot be read right now" />}</span>
               <span className="min-w-0 flex-1 truncate rail:sr-only">{n.short(k)}</span>
               <span className="num text-ink-2 rail:hidden">{int(x.n)}</span>
             </button></Named></li>); })}
@@ -102,7 +102,7 @@ export function Side({ badges, onGo, rail = false }: { badges?: Badges; onGo?: (
   return (
     <>
       <div className="space-y-3.5 px-3 pb-1 pt-4">
-        <Link href="/home" onClick={onGo} aria-label="Deep Algorithms, home" className="flex h-11 items-center rounded-md px-3 rail:justify-center rail:px-0">{rail ? <Mark className="size-9" /> : <Logo />}</Link>
+        <Link href="/home" onClick={onGo} aria-label="Deep Algorithms, home" className="flex h-11 items-center rounded-md px-3 transition-opacity hover:opacity-80 rail:justify-center rail:px-0">{rail ? <Mark className="size-9" /> : <Logo />}</Link>
         <Create rail={rail} />
       </div>
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col max-md:overflow-y-auto">

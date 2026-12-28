@@ -1,4 +1,5 @@
 "use client";
+import { PlatformTile } from "@/components/brand";
 import { CalendarBlankIcon, ClockIcon, ScalesIcon, UserIcon, WarningIcon } from "@phosphor-icons/react";
 import { AlertTriangle, Bookmark, Lock, PencilLine, Plus, StickyNote, Wrench } from "lucide-react";
 import Link from "next/link";
@@ -24,7 +25,7 @@ function View({ c }: { c: CaseFull }) {
   const can = useCan()("write"), n = useNames(), person = usePerson(), [tab, setTab] = useParam("tab", "timeline"), [close, setClose] = useState(false), [edit, setEdit] = useState(false), [more, setMore] = useState(false), [pin, setPin] = useState<{ id: string; title: string } | null>(null);
   const patch = useAct((v: Record<string, unknown>) => api.patch(`/investigations/${c.id}`, v), { done: "Saved", then: () => { setClose(false); setEdit(false); } }), open = c.status !== "closed", fresh = c.addresses.filter((a) => a.is_new).length;
   return (
-    <Page wide back={{ href: "/investigations", label: "Investigations" }} title={c.title} about={<span className="flex flex-wrap items-center gap-3"><span>Number {c.number}</span><Severity value={c.severity} /><Status value={c.status} />{c.verdict && <Badge>{VERDICT[c.verdict]}</Badge>}</span>}
+    <Page wide back={{ href: "/investigations", label: "Investigations" }} face={c.subjects[0] && <PlatformTile name={c.subjects[0].platform} type={c.subjects[0].type} className="size-12" />} title={c.title} about={<span className="flex flex-wrap items-center gap-3"><span>Number {c.number}</span><Severity value={c.severity} /><Status value={c.status} />{c.verdict && <Badge>{VERDICT[c.verdict]}</Badge>}</span>}
       actions={can && (open ? <><Button onClick={() => setEdit(true)}><PencilLine />Edit</Button>{c.status === "open" && <Button busy={patch.isPending} onClick={() => patch.mutate({ status: "contained" })}><Lock />Contained</Button>}<Button look="primary" onClick={() => setClose(true)}>Close with a result</Button></> : <Button onClick={() => patch.mutate({ status: "open" })}>Open again</Button>)}>
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">

@@ -102,7 +102,7 @@ func (a *API) activitySummary(c *web.Ctx) (any, error) {
 		SELECT count(*) AS total, count(*) FILTER (WHERE result = 'denied') AS denied, count(*) FILTER (WHERE result = 'error') AS errors, count(*) FILTER (WHERE is_write) AS writes, count(DISTINCT principal_id) AS identities, count(DISTINCT source_ip) AS addresses,
 		'`+step+`' AS step, (SELECT coalesce(json_agg(x ORDER BY x.at), '[]') FROM (SELECT date_trunc('`+step+`', at) AS at, count(*) AS total, count(*) FILTER (WHERE result = 'denied') AS denied, count(*) FILTER (WHERE result = 'error') AS errors, count(*) FILTER (WHERE is_write) AS writes FROM e GROUP BY 1) x) AS series,
 		`+top("service AS name, min(platform) AS platform", "service", "8")+` AS services, `+top("action AS name, min(service) AS service, bool_or(is_write) AS is_write", "action", "8")+` AS actions,
-		`+top("principal_id AS id, min(actor) AS name, min(platform) AS platform", "principal_id", "8")+` AS identities_top, `+top("country AS name", "country", "8")+` AS countries, `+top("platform AS name", "platform", "12")+` AS platforms FROM e`, args.List...)
+		`+top("principal_id AS id, min(actor) AS name, min(platform) AS platform, (SELECT p.principal_type FROM {principal} p WHERE p.id = principal_id) AS type", "principal_id", "8")+` AS identities_top, `+top("country AS name", "country", "8")+` AS countries, `+top("platform AS name", "platform", "12")+` AS platforms FROM e`, args.List...)
 }
 
 // ── behaviour ───────────────────────────────────────────────────────────
@@ -228,9 +228,16 @@ func (a *API) investigations(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	w := "i.tenant_id = " + args.Add(c.Tenant.ID) + anyOf(args, "i.status", status) + search(args, q, "i.title", "i.summary", "i.number::text")
-	return list(c, pg, `i.id, i.number, i.title, i.severity, i.status, i.verdict, i.lead, i.window_from, i.window_to, i.created_by, i.created_at, i.updated_at, i.closed_at, (SELECT count(*) FROM {investigation_note} n WHERE n.investigation_id = i.id) AS notes,
+	out, err := list(c, pg, `i.id, i.number, i.title, i.severity, i.status, i.verdict, i.lead, i.window_from, i.window_to, i.created_by, i.created_at, i.updated_at, i.closed_at, (SELECT count(*) FROM {investigation_note} n WHERE n.investigation_id = i.id) AS notes,
 		(SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.display_name, 'platform', p.platform, 'type', p.principal_type) ORDER BY s.added_at), '[]') FROM {investigation_subject} s JOIN {principal} p ON p.id = s.principal_id WHERE s.investigation_id = i.id) AS subjects`,
 		"{investigation} i WHERE "+w, "(i.status = 'closed'), i.updated_at DESC, i.id", args)
+	if err != nil {
+		return nil, err
+	}
+	args = &store.Args{}
+	return counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE status = 'open') AS open, count(*) FILTER (WHERE status = 'contained') AS contained, count(*) FILTER (WHERE status = 'closed') AS closed,
+			(SELECT count(DISTINCT s.principal_id) FROM {investigation_subject} s JOIN {investigation} x ON x.id = s.investigation_id WHERE x.tenant_id = $1 AND x.status <> 'closed') AS identities
+		FROM {investigation} WHERE tenant_id = `+args.Add(c.Tenant.ID), args)
 }
 
 type investigationInput struct {

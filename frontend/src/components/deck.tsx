@@ -11,6 +11,7 @@ import { land, useDecide } from "./anomaly";
 import { PlatformTile } from "./brand";
 import { PlanDialog, Steps } from "./finding";
 import { Owner, Score, Severity, usePerson } from "./labels";
+import { Decide } from "./leak";
 import { Badge, Button, Dialog, Empty, Field, IconButton, LinkButton, Loading, Problem, Textarea } from "./ui";
 
 const WHAT: Record<Todo["kind"], string> = { plan_review: "Fix to approve", plan_apply: "Fix to carry out", alert: "Alert", anomaly: "Unusual behaviour", leak: "Secret in source code" };
@@ -114,14 +115,15 @@ function AnomalyCard({ t, onDone, extra }: Card) {
 
 function LeakCard({ t, onDone, extra }: Card) {
   const q = useGet<PageOf<Leak>>("/exposure", { view: "review", page_size: 100 }, { keep: false }), r = q.data?.data.find((x) => x.id === t.id);
-  const act = useAct((action: "real" | "false_alarm") => api.post("/exposure/actions", { ids: [t.id], action, note: "" }), { done: (_, a) => (a === "real" ? "Confirmed as a real secret" : "Marked as a false alarm"), then: onDone });
+  const [ask, setAsk] = useState<"real" | "false_alarm" | null>(null);
   if (q.error) return <Problem error={q.error} retry={() => q.refetch()} />;
   if (q.isLoading) return <Loading rows={5} className="p-5 md:p-6" />;
   return (
     <div className="p-5 md:p-6">
       <Head t={{ ...t, platform: r?.credential?.platform ?? t.platform, type: r?.credential?.type ?? t.type }} title={r?.secret_type ?? t.title} line={r ? `${r.repository_path}, ${r.file_path}${r.line_number ? `, line ${r.line_number}` : ""}` : t.detail} end={<Severity value={t.severity} />} />
       {r && <Facts><Fact label="Piece of it"><code className="block truncate text-sm">{r.redacted}</code></Fact><Fact label="Works">{r.verification === "live" ? <Badge tone="bad">Still works</Badge> : r.verification === "dead" ? <Badge tone="good">No longer works</Badge> : "Not known"}</Fact><Fact label="Belongs to">{r.credential ? <Link className="block truncate hover:underline" href={`/records/${r.credential.holder_id ?? r.credential.id}`}>{r.credential.holder_name ?? r.credential.name}</Link> : "Not known"}</Fact><Fact label="Found">{ago(r.detected_at)}</Fact></Facts>}
-      <Foot><Button look="primary" busy={act.isPending} onClick={() => act.mutate("real")}><OctagonAlert />It is real</Button><Button disabled={act.isPending} onClick={() => act.mutate("false_alarm")}><X />False alarm</Button><LinkButton look="quiet" href="/exposure">All secrets</LinkButton>{extra}</Foot>
+      <Foot><Button look="primary" onClick={() => setAsk("real")}><OctagonAlert />It is real</Button><Button onClick={() => setAsk("false_alarm")}><X />False alarm</Button><LinkButton look="quiet" href="/exposure">All secrets</LinkButton>{extra}</Foot>
+      {ask && <Decide ids={[t.id]} action={ask} onClose={(done) => { setAsk(null); if (done) onDone(); }} />}
     </div>
   );
 }
@@ -160,7 +162,7 @@ export function Deck({ items, waiting }: { items: Home["todo"]; waiting: number 
       <div key={key(now)} className="fade-in"><One t={now} onDone={done} extra={skip} /></div>
       {queue.length > 1 && (
         <ul ref={row} className="relative flex gap-1.5 overflow-x-auto border-t p-3 md:px-4 [scrollbar-width:thin]" aria-label="Up next">
-          {queue.map((x) => <li key={key(x)} className="shrink-0"><button type="button" aria-current={x === now || undefined} onClick={() => setAt(key(x))} className={cn("flex w-56 items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors", x === now ? "bg-active" : "hover:bg-sunken")}><PlatformTile name={x.platform} type={x.type} className="size-8" /><span className="min-w-0"><span className="block truncate font-medium">{x.title}</span><span className="block truncate text-sm text-ink-2">{later.includes(key(x)) ? "Later" : what(x)}</span></span></button></li>)}
+          {queue.map((x) => <li key={key(x)} className="shrink-0"><button type="button" aria-current={x === now || undefined} onClick={() => setAt(key(x))} className={cn("item flex w-56 items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors", x === now ? "bg-active" : "hover:bg-sunken")}><PlatformTile name={x.platform} type={x.type} className="size-8" /><span className="min-w-0"><span className="block truncate font-medium">{x.title}</span><span className="block truncate text-sm text-ink-2">{later.includes(key(x)) ? "Later" : what(x)}</span></span></button></li>)}
         </ul>
       )}
     </section>

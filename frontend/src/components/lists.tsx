@@ -54,7 +54,7 @@ export function FilterBar({ list: raw, placeholder, extra }: { list: unknown; pl
 
 type Head = React.ComponentProps<typeof Table>["head"];
 /** The list itself, with ticks when something can be done to many at once, and a quick look at the end of each row. */
-export function ListTable<T>({ list, id, label, head, row, look, picked, onPick, empty, name, flat }: { list: ReturnType<typeof useList<T, unknown>> | unknown; id: (r: T) => string; name?: (r: T) => string; label: string; head: Head; row: (r: T) => React.ReactNode; look?: (r: T) => React.ReactNode; picked?: string[]; onPick?: (v: string[]) => void; empty: { title: string; text: React.ReactNode; icon?: React.ComponentType<{ className?: string }>; action?: React.ReactNode }; flat?: boolean }) {
+export function ListTable<T>({ list, id, label, head, row, look, picked, onPick, empty, name, flat, fold }: { list: ReturnType<typeof useList<T, unknown>> | unknown; id: (r: T) => string; name?: (r: T) => string; label: string; head: Head; row: (r: T) => React.ReactNode; look?: (r: T) => React.ReactNode; picked?: string[]; onPick?: (v: string[]) => void; empty: { title: string; text: React.ReactNode; icon?: React.ComponentType<{ className?: string }>; action?: React.ReactNode }; flat?: boolean; fold?: (rows: T[]) => T[] }) {
   const l = list as { q: { data?: PageOf<T, unknown>; error: { message: string } | null; refetch: () => unknown; isPlaceholderData?: boolean }; filtered: boolean; set: (v: Record<string, string>) => void }, ids = (l.q.data?.data ?? []).map(id);
   const ticks = picked && onPick, some = ticks ? ids.filter((x) => picked.includes(x)).length : 0;
   const body = (
@@ -62,7 +62,7 @@ export function ListTable<T>({ list, id, label, head, row, look, picked, onPick,
       {(d) => d.data.length === 0 ? <Empty icon={empty.icon} title={l.filtered ? "Nothing matches" : empty.title} action={l.filtered ? undefined : empty.action}>{l.filtered ? "Try fewer filters or another word." : empty.text}</Empty> : (
         <>
           <Table label={label} head={[...(ticks ? [{ label: <Checkbox hidden label="Select all on this page" checked={some === 0 ? false : some === ids.length ? true : "indeterminate" as const} onChange={(v) => onPick(v ? [...new Set([...picked, ...ids])] : picked.filter((x) => !ids.includes(x)))} />, className: "w-10" }] : []), ...head, ...(look ? [{ label: <span className="sr-only">Quick look</span>, className: "sticky right-0 w-12 bg-surface" }] : [])]}>
-            {d.data.map((r) => { const k = id(r), on = picked?.includes(k); return (
+            {(fold ? fold(d.data) : d.data).map((r) => { const k = id(r), on = picked?.includes(k); return (
               <tr key={k} className={on ? "bg-soft" : "bg-surface"}>
                 {ticks && <td><Checkbox hidden label={`Select ${name?.(r) ?? "this row"}`} checked={Boolean(on)} onChange={(v) => onPick(v ? [...picked, k] : picked.filter((x) => x !== k))} /></td>}
                 {row(r)}

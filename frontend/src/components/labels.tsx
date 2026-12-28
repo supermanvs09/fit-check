@@ -71,7 +71,7 @@ export function Thing({ id, name, platform, type, person, line, className, slim 
   );
 }
 /** A team on a pale square: people are round, teams are square, the things they own carry a mark. */
-export const Team = ({ name, className }: { name: string; className?: string }) => <span aria-hidden className={cn("tag grid size-6 shrink-0 place-items-center rounded-[6px] text-[11px] font-semibold", className)} style={{ "--h": hueOf(name) } as React.CSSProperties}>{name.trim()[0]?.toUpperCase()}</span>;
+export const Team = ({ name, className }: { name: string; className?: string }) => <span aria-hidden className={cn("face tag grid size-6 shrink-0 place-items-center rounded-[6px] text-[11px] font-semibold", className)} style={{ "--h": hueOf(name) } as React.CSSProperties}>{name.trim()[0]?.toUpperCase()}</span>;
 export function Owner({ team, contact }: { team: string | null | undefined; contact?: string | null }) {
   if (!team && !contact) return <span className="inline-flex items-center gap-2 text-ink-3"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-[6px] border border-dashed border-line-strong"><UserRound className="size-3" /></span>Nobody</span>;
   const name = team ?? contact!, body = <span tabIndex={contact ? 0 : undefined} className="inline-flex min-w-0 max-w-full items-center gap-2 align-middle"><Team name={name} /><span className="truncate">{name}</span></span>;
@@ -79,10 +79,12 @@ export function Owner({ team, contact }: { team: string | null | undefined; cont
 }
 export const ROLE: Record<string, [string, string]> = { admin: ["Administrator", "Can do everything, including connections, users and exposed secrets."], operator: ["Operator", "Approves fixes, changes checks and trusted accounts, reads the whole audit log."], analyst: ["Analyst", "Works on findings, writes plans, starts reads and checks."], viewer: ["Viewer", "Sees everything and downloads reports, changes nothing."] };
 export const VERDICT: Record<string, string> = { compromised: "Somebody got in", misuse: "Misused from inside", harmless: "Harmless" };
-/** A person by name, with their face. Accounts that are not in the workspace keep their address. */
+/** ines.duarte@company.example is read as Ines Duarte; the full address stays in the tooltip. */
+const spoken = (who: string) => who.replace(/@.*$/, "").split(who.includes("@") ? /[._-]+/ : /^$/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+/** A person by name, with their face. */
 export function usePerson() {
   const list = useGet<Person[]>("/people", undefined, { stale: 60_000 }).data;
-  return (email?: string | null) => (email ? list?.find((p) => p.email === email)?.full_name || (email === "schedule" ? "The schedule" : email.replace(/^./, (x) => x.toUpperCase())) : "Nobody");
+  return (email?: string | null) => (email ? list?.find((p) => p.email === email)?.full_name || (email === "schedule" ? "The schedule" : spoken(email)) : "Nobody");
 }
 export function Who({ value, none = "Nobody", bare }: { value?: string | null; none?: string; bare?: boolean }) {
   const name = usePerson();

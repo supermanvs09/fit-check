@@ -71,6 +71,7 @@ Your document says activity stays in ClickHouse. The files held no connection or
 |---|---|---|
 | `dashboard_user` | `full_name`, `created_at`, `created_by`, `password_changed_at`, `must_change_password`, second-step fields; unique (`tenant_id`, lower(`email`)) | the API spec returns names the table did not have; the same address may exist in several workspaces, but once in each |
 | `tenant` | unique `slug` and `db_name`, checks on both | two workspaces may never share a data schema |
+| `user_session` | `example_id` | a session can look at the example company; it is a workspace with a schema of its own, never rows in yours |
 
 ## Things that did not agree with each other
 

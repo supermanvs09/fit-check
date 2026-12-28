@@ -12,7 +12,7 @@ import type { Found, Home, Todo } from "@/lib/types";
 import { PasswordForm } from "./account";
 import { PlatformMark, PlatformTile } from "./brand";
 import { Gate } from "./gate";
-import { Severity } from "./labels";
+import { Severity, usePerson } from "./labels";
 import { Mark } from "./mark";
 import { isOn, placeOf, PLACES, type Badges } from "./places";
 import { ScopePicker } from "./scope";
@@ -43,7 +43,7 @@ const todoLink = (t: Todo) => (t.kind === "alert" ? `/alerts?open=${t.id}` : t.k
 const TODO: Record<Todo["kind"], string> = { plan_review: "Approve", plan_apply: "Carry out", alert: "Alert", anomaly: "Unusual", leak: "Secret in code" };
 /** What waits for a decision, from every page. */
 function Bells({ home }: { home?: Home }) {
-  const [open, setOpen] = useState(false), n = useNames(), w = home?.waiting, total = w ? w.alerts + w.plans_review + w.plans_apply + w.anomalies + w.leaks : 0;
+  const [open, setOpen] = useState(false), n = useNames(), person = usePerson(), w = home?.waiting, total = w ? w.alerts + w.plans_review + w.plans_apply + w.anomalies + w.leaks : 0;
   return (
     <>
       <span className="relative">
@@ -56,9 +56,9 @@ function Bells({ home }: { home?: Home }) {
           <ul className="-mx-3 -mt-2">
             {home.todo.map((t) => (
               <li key={t.kind + t.id} className="border-b last:border-0">
-                <Link href={todoLink(t)} onClick={() => setOpen(false)} className="flex gap-3 rounded-md px-3 py-3.5 transition-colors hover:bg-soft">
+                <Link href={todoLink(t)} onClick={() => setOpen(false)} className="pick flex gap-3 rounded-md px-3 py-3.5">
                   <PlatformTile name={t.platform} type={t.type} className="mt-0.5" />
-                  <span className="min-w-0 flex-1"><span className="block font-medium">{t.title}</span>{t.detail && <span className="line-clamp-2 text-ink-2">{t.detail}</span>}<span className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-2"><Severity value={t.severity} />{n.short(t.platform)}{t.kind.startsWith("plan") && <Badge tone="wait">{TODO[t.kind]}</Badge>}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block font-medium">{t.title}</span>{t.detail && <span className="line-clamp-2 text-ink-2">{t.kind === "plan_review" ? t.detail.replace(/\S+@\S+/, person) : t.detail}</span>}<span className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-2"><Severity value={t.severity} />{n.short(t.platform)}{t.kind.startsWith("plan") && <Badge tone="wait">{TODO[t.kind]}</Badge>}</span></span>
                   <span className="shrink-0 text-sm text-ink-3">{ago(t.at)}</span>
                 </Link>
               </li>

@@ -9,7 +9,7 @@ export function Trail({ data, color = "var(--series-1)" }: { data: number[]; col
   const W = 96, H = 34, P = 4, top = Math.max(...data), flat = Math.min(...data) === top, span = Math.max(top - Math.min(...data), top * 0.12, 1), low = top - span;
   const at = data.map((v, i) => [P + (i / Math.max(1, data.length - 1)) * (W - 2 * P), flat ? H / 2 : H - P - ((v - low) / span) * (H - 2 * P)] as const), [x, y] = at[at.length - 1];
   return (
-    <svg aria-hidden viewBox={`0 0 ${W} ${H}`} className="h-[34px] w-24 shrink-0 overflow-visible">
+    <svg aria-hidden viewBox={`0 0 ${W} ${H}`} className="still trail h-[34px] w-24 shrink-0 overflow-visible">
       <polyline points={at.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" ")} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={x} cy={y} r="4" fill={color} stroke="var(--surface)" strokeWidth="2" />
     </svg>
@@ -25,6 +25,6 @@ export function useTrends(on = true) {
     const from = all.findIndex((n) => n > 0), used = from < 0 ? [] : all.slice(from);
     if (used.length < 2) return {};
     const by = used[used.length - 1] - used[0], when = day(days[from].date);
-    return { change: <Change by={by} good={good} about={`Since ${when}, when it was ${Math.round(used[0])}`} />, spark: used.length > 2 ? <Trail data={used} color={color} /> : undefined };
+    return { change: <Change by={by} good={good} about={`Since ${when}, when it was ${Math.round(used[0])}`} />, spark: used.length > 2 && used.some((n) => n !== used[0]) ? <Trail data={used} color={color} /> : undefined };
   };
 }

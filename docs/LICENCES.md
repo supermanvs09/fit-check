@@ -8,6 +8,8 @@ Everything that ships with the product. None of it asks you to publish your own 
 |---|---|---|
 | Deep Algorithms logo and D mark | your files | yours |
 | Logos of AWS, Okta, GitHub, GitLab, Bitbucket, Jenkins, Kubernetes, Vault, Kong, Kafka, RabbitMQ, PostgreSQL, Slack, Azure, Google Cloud, Google, Microsoft | [SVG Logos](https://github.com/gilbarbara/logos) | CC0 |
+| Icons of single AWS services, such as Lambda, S3 and RDS | [SVG Logos](https://github.com/gilbarbara/logos) | CC0 |
+| Logos of vendors on the trusted accounts, such as Datadog, Snowflake, New Relic and Terraform | [SVG Logos](https://github.com/gilbarbara/logos) | CC0 |
 | Logo of Entra ID | [Devicon](https://github.com/devicons/devicon) | MIT |
 | Logo of PingOne | [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) | Apache-2.0 |
 | Small pictures on the boards (`public/signs`) | [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) | MIT |

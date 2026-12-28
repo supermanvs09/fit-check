@@ -6,7 +6,7 @@ import { ago, date, human } from "@/lib/format";
 import { useCan, useFilters, useNames, useParam } from "@/lib/hooks";
 import type { Finding, FindingCounts } from "@/lib/types";
 import { FindingActDialog, FindingDrawer, PlanDialog, type FindingAct } from "@/components/finding";
-import { Severity, SEVS, Status, Thing } from "@/components/labels";
+import { Owner, Severity, SEVS, Status, Thing } from "@/components/labels";
 import { FilterBar, ListTable, PickBar, useList, usePicked, type Sort } from "@/components/lists";
 import { StatRow } from "@/components/stats";
 import { useTrends } from "@/components/trends";
@@ -29,7 +29,7 @@ export default function Findings() {
           <>
             <td><button type="button" onClick={() => setOpen(r.id)} className="block max-w-[17rem] truncate text-left font-medium hover:underline" title={r.rule_name}>{r.rule_name}</button><p className="max-w-[17rem] truncate text-sm text-ink-2" title={r.detail ?? undefined}>{r.detail}</p></td>
             <td><Severity value={r.severity} /></td><td><Thing id={r.subject_id} name={r.subject_name} platform={r.platform} type={r.type} line={r.connection_name} slim /></td>
-            <td>{r.owner_team ?? <span className="text-ink-3">Nobody</span>}</td><td className="whitespace-nowrap text-ink-2">{tab === "resolved" ? ago(r.resolved_at) : tab === "suppressed" ? date(r.suppressed_until) : ago(r.first_seen)}</td>
+            <td><Owner team={r.owner_team} /></td><td className="whitespace-nowrap text-ink-2">{tab === "resolved" ? ago(r.resolved_at) : tab === "suppressed" ? date(r.suppressed_until) : ago(r.first_seen)}</td>
             <td className="whitespace-nowrap">{r.plan ? <LinkButton size="sm" look="quiet" href={`/plans/${r.plan.id}`} className="-ml-2"><Status value={r.plan.status} /></LinkButton> : tab === "resolved" ? <Badge tone="good">Fixed</Badge> : <Button size="sm" onClick={() => setOpen(r.id)} aria-label={`Fix: ${r.rule_name} on ${r.subject_name}`}>Fix</Button>}</td>
           </>)} />
       <PickBar n={picked.length} clear={() => setPicked([])} label="With the chosen findings">

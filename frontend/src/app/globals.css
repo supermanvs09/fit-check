@@ -170,6 +170,7 @@
   .figure { font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: lining-nums; }
   /* The name of a kind: its hue comes from the element. */
   .tag { background: oklch(var(--tag-l) var(--tag-c) var(--h)); color: oklch(var(--tag-il) var(--tag-ic) var(--h)); }
+  input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   .skeleton { background: var(--sunken); animation: breathe 1.4s ease-in-out infinite; border-radius: 8px; }
   .pop-in { animation: pop-in 160ms var(--ease-out); }
   .sheet-in { animation: sheet-in 260ms var(--ease-out); }
@@ -186,6 +187,49 @@
 summary { list-style: none; } summary::-webkit-details-marker { display: none; }
 summary:not(.list-none)::before { content: ""; display: inline-block; width: 0.875rem; height: 0.875rem; margin-right: 0.5rem; vertical-align: -0.125rem; background: currentColor; mask: url("/arrow.svg") center / contain no-repeat; transition: rotate 160ms var(--ease-out); }
 details[open] > summary:not(.list-none)::before { rotate: 90deg; }
+/* ---- hover: everything answers the pointer ---------------------------------------------------
+   What can be pressed rises a little and its icon moves the way the action goes. What only informs
+   gets a firmer edge, never a lift, so the two stay apart. On a touch screen none of this applies. */
+.btn { transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 180ms var(--ease-out), translate 180ms var(--ease-out), scale 120ms var(--ease-out); }
+.btn svg, .icon svg, .nav svg, .item svg, .cell svg:not(.still), .face, summary svg, tbody svg { transition: scale 200ms var(--ease-out), translate 200ms var(--ease-out), rotate 240ms var(--ease-out), color 150ms; }
+.btn:active:not(:disabled) { translate: 0 0; scale: 0.975; } .icon:active:not(:disabled) { scale: 0.92; }
+.panel { transition: border-color 180ms; }
+.lift { transition: border-color 180ms, box-shadow 220ms var(--ease-out), translate 220ms var(--ease-out); }
+.icon { transition: background-color 150ms, color 150ms, scale 120ms var(--ease-out); }
+.dim { transition: opacity 180ms; } .gauge, .dial circle, .trail circle, .line { transition: stroke-width 200ms var(--ease-out), r 200ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .btn-up:hover:not(:disabled):not(:active) { translate: 0 -1px; box-shadow: 0 1px 1px hsl(var(--shade) / 0.05), 0 5px 12px -4px hsl(var(--shade) / 0.22); }
+  .lift:hover { translate: 0 -2px; border-color: var(--line-strong); box-shadow: 0 1px 2px hsl(var(--shade) / 0.04), 0 10px 24px -10px hsl(var(--shade) / 0.2); }
+  .panel:hover { border-color: var(--line-strong); }
+  /* icons: a little larger, or in the direction of what they do */
+  :is(.btn, .icon, .nav, .item):hover:not(:disabled) svg:not(.animate-spin), .item[data-highlighted] svg, .cell:hover svg:not(.still) { scale: 1.1; }
+  :is(.btn, .icon):hover:not(:disabled) :is(.lucide-plus, .lucide-x) { rotate: 90deg; }
+  :is(.btn, .icon):hover:not(:disabled) :is(.lucide-refresh-cw, .lucide-rotate-cw):not(.animate-spin) { rotate: 90deg; }
+  :is(.btn, .icon):hover:not(:disabled) :is(.lucide-undo-2, .lucide-rotate-ccw, .lucide-pencil, .lucide-wrench) { rotate: -14deg; }
+  :is(.btn, .icon, .item, a):hover:not(:disabled) :is(.lucide-arrow-right, .lucide-chevron-right) { translate: 3px 0; }
+  :is(.btn, .icon, a):hover:not(:disabled) :is(.lucide-arrow-left, .lucide-chevron-left) { translate: -3px 0; }
+  :is(.btn, .icon):hover:not(:disabled) .lucide-download { translate: 0 2px; }
+  :is(.btn, .icon, a):hover:not(:disabled) :is(.lucide-external-link, .lucide-arrow-up-right) { translate: 1px -1px; }
+  :is(.btn, .icon):hover:not(:disabled) .lucide-trash-2 { rotate: -8deg; }
+  a svg { transition: translate 200ms var(--ease-out); }
+  /* the face of a thing comes forward with its line, its name turns blue where a press opens it */
+  :is(tr, .lift, .item, .pick, .btn, .nav):hover .face { scale: 1.07; }
+  :is(tr, .pick):hover :is(a, button).font-medium:not(.btn) { color: var(--brand-ink); }
+  tr:hover .icon { color: var(--ink); }
+  .cell:hover { background-color: var(--soft); } .cell:hover svg:not(.still) { color: var(--ink); }
+  dl > div:hover > dt { color: var(--ink); }
+  summary:not(.list-none):hover::before { translate: 2px 0; } summary:hover .lucide-chevron-down { translate: 0 2px; }
+  .pick { transition: background-color 150ms; } .pick:hover { background-color: var(--sunken); }
+  /* one part of a chart is looked at: the others step back */
+  .parts:has(> .dim:hover) > .dim:not(:hover) { opacity: 0.4; }
+  figure:hover .gauge { stroke-width: 17.5px; } :is(.cell, tr, .pick, .item):hover .dial circle { stroke-width: 3.4px; } .cell:hover .trail circle { r: 5px; }
+  svg:hover > g > .line { stroke-width: 2.6px; }
+  .spark:hover > :not(:hover) { opacity: 0.45; }
+  input[type="checkbox"]:hover, [role="checkbox"]:not([data-disabled]):hover { border-color: var(--brand); }
+  [role="checkbox"][data-state="unchecked"]:not([data-disabled]):hover { background-color: var(--brand-soft); }
+  [role="switch"]:not([data-disabled]):hover { filter: brightness(0.94); }
+  select:hover + svg { color: var(--ink); }
+}
 @media print { body { background: #fff; } }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

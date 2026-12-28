@@ -55,7 +55,7 @@ export function Start({ title }: { title: string }) {
       </div>
       <h2 className="mb-3 mt-8 text-xl">Platforms you can connect</h2>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map((p) => (
-        <li key={p.key} className="flex flex-col rounded-lg border bg-surface p-5 transition-colors hover:border-line-strong">
+        <li key={p.key} className="lift flex flex-col rounded-lg border bg-surface p-5">
           <div className="flex items-center gap-3.5"><PlatformTile name={p.key} className="size-11" /><h3 className="min-w-0 flex-1 text-md font-medium leading-5">{p.name}</h3>{can && <LinkButton size="sm" href={`/integrations?add=${p.key}`} aria-label={`Connect ${p.name}`}>Connect</LinkButton>}</div>
           <p className="mt-3 text-ink-2">{p.about}</p>
         </li>))}

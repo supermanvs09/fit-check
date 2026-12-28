@@ -38,7 +38,7 @@ function Login() {
   const problem = error && <p role="alert" className="rounded-md bg-bad-soft px-3 py-2 text-bad-ink">{error}</p>, link = "text-brand-ink underline";
   if (step === "workspace") return (
     <Gate title="Choose a workspace" about={<>{email} belongs to more than one.</>}>
-      <ul className="space-y-2">{list.map((w) => <li key={w.slug}><button type="button" disabled={busy} onClick={() => { setSlug(w.slug); void go(w.slug); }} className="flex w-full items-center gap-3 rounded-md border px-4 py-3 text-left transition-colors hover:border-line-strong hover:bg-soft disabled:opacity-60"><Building2 className="size-5 text-ink-2" /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{w.name}</span><span className="block truncate text-sm text-ink-2">{w.slug}</span></span><ChevronRight className="size-4 text-ink-3" /></button></li>)}</ul>
+      <ul className="space-y-2">{list.map((w) => <li key={w.slug}><button type="button" disabled={busy} onClick={() => { setSlug(w.slug); void go(w.slug); }} className="lift flex w-full items-center gap-3 rounded-md border px-4 py-3 text-left hover:bg-soft disabled:opacity-60"><Building2 className="size-5 text-ink-2" /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{w.name}</span><span className="block truncate text-sm text-ink-2">{w.slug}</span></span><ChevronRight className="size-4 text-ink-3" /></button></li>)}</ul>
       <div className="mt-4 space-y-4">{problem}<button type="button" className={link} onClick={again}>Use another account</button></div>
     </Gate>
   );

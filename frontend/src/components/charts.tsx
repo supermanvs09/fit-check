@@ -52,7 +52,7 @@ const at12 = (d: string) => (d.length === 10 ? `${d}T12:00:00` : d);
 /** Lines over time, all on one scale. A place without a value stays empty. */
 export function Lines<T extends { date: string }>({ data, series, height = 220, label, format = int, when = dayMonth, min = 0, max: ceil, band }: { data: T[]; series: Series[]; height?: number; label: string; format?: (n: number) => string; when?: (d: string) => string; min?: number; max?: number; band?: [from: number, to: number, name: string] }) {
   const [ref, width] = useWidth();
-  const [at, setAt] = useState<number | null>(null);
+  const [at, setAt] = useState<number | null>(null), [only, setOnly] = useState("");
   const val = (d: T, k: string) => { const v = (d as Record<string, unknown>)[k]; return v === null || v === undefined ? null : Number(v); };
   const max = ceil ?? Math.max(1, ...data.flatMap((d) => series.map((s) => val(d, s.key) ?? 0)));
   const ys = ticks(max - min).map((t) => t + min).filter((t) => !ceil || t <= ceil), top = ceil ?? ys[ys.length - 1], m = { l: 34, r: 12, t: 10, b: 24 };
@@ -63,7 +63,7 @@ export function Lines<T extends { date: string }>({ data, series, height = 220, 
   const runs = (k: string) => data.reduce<[number, number][][]>((a, d, i) => { const v = val(d, k); if (v === null) a.push([]); else a[a.length - 1].push([x(i), y(v)]); return a; }, [[]]).filter((r) => r.length);
   return (
     <figure className="min-w-0">
-      {series.length > 1 && <Legend series={series} />}
+      {series.length > 1 && <Legend series={series} on={setOnly} />}
       <div ref={ref} className="relative" style={{ height }}>
         {width > 0 && data.length > 0 && (
           <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className="touch-pan-y overflow-visible"
@@ -78,7 +78,7 @@ export function Lines<T extends { date: string }>({ data, series, height = 220, 
             ))}
             {data.map((d, i) => i % every === 0 && <text key={d.date} x={x(i)} y={height - 6} textAnchor={i === 0 ? "start" : "middle"} className="fill-ink-3 text-[11px]">{when(at12(d.date))}</text>)}
             {at !== null && <line x1={x(at)} x2={x(at)} y1={m.t} y2={m.t + ih} stroke="var(--line-strong)" />}
-            {series.map((s) => <g key={s.key}>{runs(s.key).map((r, i) => r.length > 1 ? <path key={i} d={curve(r)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /> : <circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={s.color} />)}</g>)}
+            {series.map((s) => <g key={s.key} className="dim" opacity={only && only !== s.key ? 0.2 : 1}>{runs(s.key).map((r, i) => r.length > 1 ? <path key={i} className="line" d={curve(r)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /> : <circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={s.color} />)}</g>)}
             {at !== null && series.map((s) => { const v = val(data[at], s.key); return v !== null && <circle key={s.key} cx={x(at)} cy={y(v)} r={4.5} fill={s.color} stroke="var(--surface)" strokeWidth={2} />; })}
           </svg>
         )}
@@ -88,7 +88,8 @@ export function Lines<T extends { date: string }>({ data, series, height = 220, 
     </figure>
   );
 }
-const Legend = ({ series }: { series: Series[] }) => <figcaption className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">{series.map((s) => <span key={s.key} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: s.color }} />{s.label}</span>)}</figcaption>;
+/** Pointing at a name brings its line forward. */
+const Legend = ({ series, on }: { series: Series[]; on: (key: string) => void }) => <figcaption className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">{series.map((s) => <span key={s.key} onPointerEnter={() => on(s.key)} onPointerLeave={() => on("")} className="inline-flex cursor-default items-center gap-1.5 transition-colors hover:text-ink"><span className="size-2 rounded-full" style={{ background: s.color }} />{s.label}</span>)}</figcaption>;
 const Bubble = ({ x, width, title, rows }: { x: number; width: number; title: string; rows: [Series, string][] }) => (
   <div role="status" className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-md border bg-surface px-3 py-2.5 text-sm shadow-pop" style={x > width / 2 ? { right: width - x + 12 } : { left: x + 12 }}>
     <div className="mb-1 text-ink-2">{title}</div>
@@ -98,19 +99,19 @@ const Bubble = ({ x, width, title, rows }: { x: number; width: number; title: st
 
 /** Columns over time, one on top of the other. The first series stands on the ground. */
 export function Columns<T extends { date: string }>({ data, series, height = 200, label, when = dayMonth, onPick }: { data: T[]; series: Series[]; height?: number; label: string; when?: (d: string) => string; onPick?: (d: T) => void }) {
-  const [ref, width] = useWidth(), [at, setAt] = useState<number | null>(null), val = (d: T, k: string) => Number((d as Record<string, unknown>)[k] ?? 0);
+  const [ref, width] = useWidth(), [at, setAt] = useState<number | null>(null), [only, setOnly] = useState(""), val = (d: T, k: string) => Number((d as Record<string, unknown>)[k] ?? 0);
   const ys = ticks(Math.max(1, ...data.map((d) => series.reduce((a, s) => a + val(d, s.key), 0)))), top = ys[ys.length - 1], m = { l: 38, r: 4, t: 10, b: 24 }, iw = Math.max(1, width - m.l - m.r), ih = height - m.t - m.b, step = iw / Math.max(1, data.length), w = Math.min(24, Math.max(2, step * 0.62));
   const every = Math.max(1, Math.ceil(data.length / Math.max(2, Math.floor(iw / 70)))), mid = (i: number) => m.l + step * (i + 0.5);
   return (
     <figure className="min-w-0">
-      {series.length > 1 && <Legend series={series} />}
+      {series.length > 1 && <Legend series={series} on={setOnly} />}
       <div ref={ref} className="relative" style={{ height }}>
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className={cn("touch-pan-y", onPick && "cursor-pointer")} onPointerMove={(e) => setAt(Math.max(0, Math.min(data.length - 1, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - m.l) / step))))} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onClick={() => at !== null && onPick?.(data[at])}
             onKeyDown={(e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); setAt((a) => Math.max(0, Math.min(data.length - 1, (a ?? (d > 0 ? -1 : data.length)) + d))); } else if (e.key === "Enter" && at !== null) onPick?.(data[at]); }}>
             {ys.map((v) => <g key={v}><line x1={m.l} x2={width - m.r} y1={m.t + ih - (v / top) * ih} y2={m.t + ih - (v / top) * ih} stroke="var(--grid)" /><text x={m.l - 8} y={m.t + ih - (v / top) * ih + 4} textAnchor="end" className="num fill-ink-3 text-[11px]">{short(v)}</text></g>)}
             {at !== null && <rect x={m.l + step * at} y={m.t} width={step} height={ih} fill="var(--sunken)" />}
-            {data.map((d, i) => { let base = m.t + ih; const parts = series.map((s) => ({ s, h: (val(d, s.key) / top) * ih })).filter((p) => p.h > 0); return <g key={d.date}>{parts.map((p, n) => { const last = n === parts.length - 1, h = Math.max(1.5, p.h - (last ? 0 : 2)), r = last ? Math.min(4, w / 2, h) : 0; base -= p.h; const yy = base + (last ? 0 : 2) + (p.h - (last ? 0 : 2) - h), x0 = mid(i) - w / 2; return <path key={p.s.key} fill={p.s.color} d={`M${x0},${yy + h}V${yy + r}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}V${yy + h}z`} />; })}</g>; })}
+            {data.map((d, i) => { let base = m.t + ih; const parts = series.map((s) => ({ s, h: (val(d, s.key) / top) * ih })).filter((p) => p.h > 0); return <g key={d.date}>{parts.map((p, n) => { const last = n === parts.length - 1, h = Math.max(1.5, p.h - (last ? 0 : 2)), r = last ? Math.min(4, w / 2, h) : 0; base -= p.h; const yy = base + (last ? 0 : 2) + (p.h - (last ? 0 : 2) - h), x0 = mid(i) - w / 2; return <path key={p.s.key} className="dim" opacity={only && only !== p.s.key ? 0.2 : 1} fill={p.s.color} d={`M${x0},${yy + h}V${yy + r}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}V${yy + h}z`} />; })}</g>; })}
             {data.map((d, i) => i % every === 0 && <text key={d.date} x={mid(i)} y={height - 6} textAnchor="middle" className="fill-ink-3 text-[11px]">{when(at12(d.date))}</text>)}
           </svg>
         )}
@@ -128,7 +129,7 @@ export function WeekHours({ hours, label }: { hours: number[]; label: string }) 
   return (
     <figure className="min-w-0">
       <div role="img" aria-label={label} className="grid grid-cols-[2.25rem_repeat(24,minmax(0,1fr))] gap-[3px]" onPointerLeave={() => setAt(null)}>
-        {WEEK.map((d, r) => [<span key={d} className="self-center text-xs text-ink-3">{d.slice(0, 3)}</span>, ...Array.from({ length: 24 }, (_, h) => { const i = r * 24 + h, n = hours[i] ?? 0; return <span key={i} onPointerEnter={() => setAt(i)} className="h-[18px] rounded-[3px]" style={{ background: n ? `color-mix(in oklab, var(--series-1) ${Math.round(18 + 82 * Math.sqrt(n / top))}%, var(--sunken))` : "var(--sunken)" }} />; })])}
+        {WEEK.map((d, r) => [<span key={d} className="self-center text-xs text-ink-3">{d.slice(0, 3)}</span>, ...Array.from({ length: 24 }, (_, h) => { const i = r * 24 + h, n = hours[i] ?? 0; return <span key={i} onPointerEnter={() => setAt(i)} className="h-[18px] rounded-[3px] outline-offset-1 outline-ink-3 hover:outline-[1.5px]" style={{ background: n ? `color-mix(in oklab, var(--series-1) ${Math.round(18 + 82 * Math.sqrt(n / top))}%, var(--sunken))` : "var(--sunken)" }} />; })])}
         <span />{Array.from({ length: 24 }, (_, h) => <span key={h} className="num text-center text-[10px] text-ink-3">{h % 6 === 0 ? h : ""}</span>)}
       </div>
       <figcaption className="num mt-1 h-5 text-sm text-ink-2">{at !== null ? say(at) : ""}</figcaption>
@@ -137,18 +138,18 @@ export function WeekHours({ hours, label }: { hours: number[]; label: string }) 
   );
 }
 
-export type Bar = { key: string; label: React.ReactNode; value: number; text?: string; note?: React.ReactNode; href?: string };
+export type Bar = { key: string; label: React.ReactNode; face?: React.ReactNode; value: number; text?: string; note?: React.ReactNode; href?: string };
 /** Horizontal bars with the value at the tip. Good for ranked categories and for a funnel. */
 export function Bars({ data, label, color = "var(--progress)", max, onPick, picked }: { data: Bar[]; label: string; color?: string; max?: number; onPick?: (key: string) => void; picked?: string }) {
   const top = max ?? Math.max(1, ...data.map((d) => d.value));
   return (
-    <ul aria-label={label} className="space-y-2.5">
+    <ul aria-label={label} className="parts space-y-2.5">
       {data.map((d) => {
         const Row = onPick ? "button" : "div";
         return (
-          <li key={d.key}>
+          <li key={d.key} className="dim">
             <Row type={onPick ? "button" : undefined} onClick={onPick ? () => onPick(d.key) : undefined} className={cn("group grid w-full grid-cols-[minmax(6.5rem,9.5rem)_1fr] items-center gap-3 text-left", onPick && "rounded-md hover:bg-sunken", picked === d.key && "bg-sunken")}>
-              {d.href ? <Link href={d.href} className="truncate text-ink-2 hover:underline">{d.label}</Link> : <span className="truncate text-ink-2">{d.label}</span>}
+              {d.href ? <Link href={d.href} className="truncate text-ink-2 hover:underline">{d.label}</Link> : <span className="flex min-w-0 items-center gap-2 text-ink-2">{d.face}<span className="truncate">{d.label}</span></span>}
               <span className="flex min-w-0 items-center gap-2">
                 <span className="relative h-2.5 w-[62%] bg-[var(--track)] shrink-0 overflow-hidden rounded-full"><span className="absolute inset-y-0 left-0 min-w-0 rounded-full transition-[width] duration-300" style={{ width: d.value > 0 ? `max(0.625rem, ${(d.value / top) * 100}%)` : 0, background: color }} /></span>
                 <span className={cn("shrink-0 font-medium", !d.text && "num")}>{d.text ?? int(d.value)}</span>
@@ -180,8 +181,8 @@ export function Split({ parts, label }: { parts: { key: string; label: string; v
   if (!total) return null;
   return (
     <figure aria-labelledby={id}>
-      <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={`${label}: ${parts.map((p) => `${p.label} ${p.value}`).join(", ")}`}>
-        {parts.filter((p) => p.value > 0).map((p) => <span key={p.key} title={`${p.label}: ${p.text ?? int(p.value)}`} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />)}
+      <div className="parts flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={`${label}: ${parts.map((p) => `${p.label} ${p.value}`).join(", ")}`}>
+        {parts.filter((p) => p.value > 0).map((p) => <span key={p.key} className="dim" title={`${p.label}: ${p.text ?? int(p.value)}`} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />)}
       </div>
       <figcaption id={id} className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">
         {parts.map((p) => <span key={p.key} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: p.color }} />{p.label} <b className="num font-semibold text-ink">{p.text ?? int(p.value)}</b></span>)}

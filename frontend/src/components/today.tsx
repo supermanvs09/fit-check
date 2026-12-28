@@ -12,10 +12,10 @@ import { Severity } from "./labels";
 /** The date at the top of every page. Pressed, it says what expires and which fixes are due. */
 export function Today({ className }: { className?: string }) {
   const [open, setOpen] = useState(false), h = useHome().data, close = () => setOpen(false), plans = (h?.todo ?? []).filter((t) => t.kind === "plan_apply").slice(0, 3);
-  const head = "px-3 pb-1 pt-2.5 text-xs font-medium uppercase tracking-[0.06em] text-ink-3", row = "flex items-center gap-3 rounded-md px-3 py-2 hover:bg-sunken";
+  const head = "px-3 pb-1 pt-2.5 text-xs font-medium uppercase tracking-[0.06em] text-ink-3", row = "item flex items-center gap-3 rounded-md px-3 py-2 hover:bg-sunken";
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className={cn("-ml-2 flex h-10 items-center gap-2.5 rounded-md px-2 text-md font-medium transition-colors hover:bg-active", className)}>
+      <Popover.Trigger className={cn("item -ml-2 flex h-10 items-center gap-2.5 rounded-md px-2 text-md font-medium transition-colors hover:bg-active", className)}>
         <CalendarBlankIcon aria-hidden className="size-5 text-ink-2" />{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date())}<CaretUpDownIcon aria-hidden className="size-3.5 text-ink-3" />
       </Popover.Trigger>
       <Popover.Portal>

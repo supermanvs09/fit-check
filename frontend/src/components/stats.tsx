@@ -8,8 +8,8 @@ import { Tip } from "./ui";
 export function Spark({ data, color = "var(--series-1)", className }: { data: number[]; color?: string; className?: string }) {
   const size = Math.ceil(data.length / 15), days = Array.from({ length: Math.ceil(data.length / size) }, (_, i) => data.slice(i * size, i * size + size).reduce((a, b) => a + b, 0)), top = Math.max(1, ...days);
   return (
-    <span aria-hidden className={cn("flex h-11 items-end gap-[3px]", className)}>
-      {days.map((n, i) => <span key={i} className={cn("w-[5px] rounded-[2px]", !n && "bg-[var(--track)]")} style={{ height: `${n ? Math.max(16, (n / top) * 100) : 10}%`, background: n ? color : undefined }} />)}
+    <span aria-hidden className={cn("spark flex h-11 items-end gap-[3px]", className)}>
+      {days.map((n, i) => <span key={i} className={cn("w-[5px] rounded-[2px] transition-opacity", !n && "bg-[var(--track)]")} style={{ height: `${n ? Math.max(16, (n / top) * 100) : 10}%`, background: n ? color : undefined }} />)}
     </span>
   );
 }
@@ -27,7 +27,7 @@ export function Stats({ items, className, label, two }: { items: Stat[]; classNa
   return (
     <ul aria-label={label} className={cn(STRIP, "grid-cols-2", two ? "" : items.length === 3 ? "md:grid-cols-3" : "lg:grid-cols-4", className)}>
       {items.map((s) => (
-        <li key={s.key} className={cn("p-4 md:p-5", s.href && "transition-colors hover:!bg-soft")}>
+        <li key={s.key} className="cell p-4 transition-colors md:p-5">
           <Name s={s} />
           <div className="mt-3 flex items-end justify-between gap-3">
             <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="figure text-3xl max-md:text-2xl">{s.value}</span>{s.change}</div>{s.note && <div className="mt-0.5 text-sm text-ink-2">{s.note}</div>}</div>
@@ -44,7 +44,7 @@ export function StatRow({ items, label, className }: { items: Stat[]; label: str
   return (
     <ul aria-label={label} className={cn(STRIP, "mb-6 max-md:hidden", items.length === 3 ? "grid-cols-3" : "grid-cols-2 xl:grid-cols-4", className)}>
       {items.map((s) => (
-        <li key={s.key} className={cn("px-5 py-4", s.href && "transition-colors hover:!bg-soft")}>
+        <li key={s.key} className="cell px-5 py-4 transition-colors">
           <Name s={s} />
           <div className="mt-1.5 flex items-end justify-between gap-3">
             <div className="min-w-0"><div className="flex items-center gap-2.5"><span className="figure text-2xl">{s.value}</span><span className="relative">{s.change}</span></div>{s.note && <div className="truncate text-sm text-ink-3">{s.note}</div>}</div>

@@ -1,16 +1,19 @@
 "use client";
-import { FingerprintIcon, GlobeSimpleIcon, PencilSimpleIcon, PulseIcon } from "@phosphor-icons/react";
+import { EyeIcon, FingerprintIcon, GlobeSimpleIcon, PencilSimpleIcon, PulseIcon } from "@phosphor-icons/react";
 import { Info, X } from "lucide-react";
 import type { Query } from "@/lib/api";
 import { country, dateTime, dayMonth, int, percent, plural, time } from "@/lib/format";
 import { useGet, useSetParams } from "@/lib/hooks";
 import type { Event, PageOf, Rec, Summary } from "@/lib/types";
 import { Bars, Columns } from "@/components/charts";
+import { PlatformTile } from "@/components/brand";
 import { FilterBar, useList } from "@/components/lists";
 import { EventTable } from "@/components/record";
 import { Stats } from "@/components/stats";
-import { Badge, Button, Empty, Load, Note, Page, Pager, Panel, Segmented } from "@/components/ui";
+import { Badge, Button, Empty, Load, Note, Page, Pager, Panel, Segmented, Tile, hueOf } from "@/components/ui";
 
+const Flag = ({ code }: { code: string }) => <span aria-hidden className="tag grid size-6 shrink-0 place-items-center rounded-[6px] text-[10px] font-semibold" style={{ "--h": hueOf(code) } as React.CSSProperties}>{code}</span>;
+const Kind = ({ write }: { write: boolean }) => <Tile icon={write ? PencilSimpleIcon : EyeIcon} hue={write ? 62 : 232} className="size-6 rounded-[6px]" />;
 const WINDOWS = [["24h", "24 hours"], ["3d", "3 days"], ["7d", "7 days"], ["30d", "30 days"], ["90d", "90 days"]];
 export default function ActivityPage() {
   const set = useSetParams(), list = useList<Event>("/activity", { fixed: { window: "7d" }, fields: [
@@ -28,9 +31,9 @@ export default function ActivityPage() {
       <Panel title="Calls" about={s?.step === "hour" ? "Per hour" : "Per day"} className="mt-4"><Load q={sum}>{(d) => d.total ? <Columns label="Calls over time" height={190} data={d.series.map((x) => ({ date: x.at, ok: x.total - x.denied - x.errors, errors: x.errors, denied: x.denied }))} series={[{ key: "ok", label: "Allowed", color: "var(--series-1)" }, { key: "errors", label: "Failed", color: "var(--ink-3)" }, { key: "denied", label: "Refused", color: "var(--series-2)" }]} when={d.step === "hour" ? (x) => (window === "24h" ? time(x) : dateTime(x)) : dayMonth} /> : <Empty title="No calls" className="py-6">Nothing in this period fits.</Empty>}</Load></Panel>
       {s && s.total > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <Panel title="Busiest identities"><Bars label="Busiest identities" data={s.identities_top.map((x) => ({ key: x.id, label: x.name, value: x.count }))} onPick={(k) => set({ identity: k === who ? "" : k })} picked={who ?? ""} /></Panel>
-          <Panel title="What they do"><Bars label="Actions" data={s.actions.map((x) => ({ key: x.name, label: x.name, value: x.count }))} onPick={(k) => set({ action: k === p.get("action") ? "" : k })} picked={p.get("action") ?? ""} /></Panel>
-          <Panel title="Where from"><Bars label="Countries" data={s.countries.map((x) => ({ key: x.name, label: country(x.name), value: x.count }))} onPick={(k) => set({ country: k === p.get("country") ? "" : k })} picked={p.get("country") ?? ""} /></Panel>
+          <Panel title="Busiest identities"><Bars label="Busiest identities" data={s.identities_top.map((x) => ({ key: x.id, face: <PlatformTile name={x.platform} type={x.type} className="size-6 rounded-[6px]" />, label: x.name, value: x.count }))} onPick={(k) => set({ identity: k === who ? "" : k })} picked={who ?? ""} /></Panel>
+          <Panel title="What they do"><Bars label="Actions" data={s.actions.map((x) => ({ key: x.name, face: <Kind write={x.is_write} />, label: x.name, value: x.count }))} onPick={(k) => set({ action: k === p.get("action") ? "" : k })} picked={p.get("action") ?? ""} /></Panel>
+          <Panel title="Where from"><Bars label="Countries" data={s.countries.map((x) => ({ key: x.name, face: <Flag code={x.name} />, label: country(x.name), value: x.count }))} onPick={(k) => set({ country: k === p.get("country") ? "" : k })} picked={p.get("country") ?? ""} /></Panel>
         </div>
       )}
       <FilterBar list={list} placeholder="Identity, action or resource" />

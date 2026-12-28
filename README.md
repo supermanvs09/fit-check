@@ -23,7 +23,7 @@ docker compose -f deploy/docker-compose.yml --env-file .env run --rm api tenant 
 docker compose -f deploy/docker-compose.yml --env-file .env run --rm api user add -workspace acme -email you@acme.com -name "Your Name" -role admin
 ```
 
-Open http://localhost:3000. To look around with example data first, run `... run --rm api demo` instead. It adds two workspaces and prints how to sign in.
+Open http://localhost:3000. To look around with example data first, press **Open the example company** on the empty start page. Or run `... run --rm api demo` instead of making a workspace. It adds two and prints how to sign in.
 
 ## Start it for development
 

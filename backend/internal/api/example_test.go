@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -70,6 +71,7 @@ func TestExampleCompany(t *testing.T) {
 	if n, _ := list.Data["counts"].(map[string]any); n["total"] == nil || n["total"].(float64) < 50 {
 		t.Errorf("the example is empty: %.200s", list.Raw)
 	}
+	numbersAgree(t, k, in, ola)
 	for _, c := range [][2]string{{"/connections", `{"platform":"aws","scope_id":"1"}`}, {"/users", `{"email":"x@y.example","role":"viewer","password":"a-long-enough-one"}`}} {
 		if a := k.Call(in, "POST", c[0], c[1]); a.Status != 409 || a.Error != "EXAMPLE_WORKSPACE" {
 			t.Errorf("%s in the example: %d %s", c[0], a.Status, a.Raw)
@@ -91,5 +93,89 @@ func TestExampleCompany(t *testing.T) {
 	back := k.Login("acme", "ana@acme.example")
 	if w, _ := k.Call(back, "GET", "/me", nil).Data["workspace"].(map[string]any); w["slug"] != "acme" {
 		t.Errorf("not back home: %v", w)
+	}
+}
+
+// The number rows above the lists, the lines of the last month and the
+// decisions on the home page all come from the same rows. They must agree.
+func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
+	t.Helper()
+	num := func(m map[string]any, key string) int { v, _ := m[key].(float64); return int(v) }
+	counts := func(tok, path string) (map[string]any, int) {
+		a := k.Call(tok, "GET", path, nil)
+		if a.Status != 200 {
+			t.Fatalf("%s: %d %s", path, a.Status, a.Raw)
+		}
+		c, _ := a.Data["counts"].(map[string]any)
+		page, _ := a.Data["pagination"].(map[string]any)
+		return c, num(page, "total_count")
+	}
+	for path, parts := range map[string][]string{"/roles": {"admin", "unused", "failing"}, "/resources": {"sensitive", "public", "unowned"}, "/investigations": {"open", "contained", "closed"}} {
+		c, rows := counts(in, path)
+		if num(c, "total") == 0 || num(c, "total") != rows {
+			t.Errorf("%s: %v for %d rows", path, c, rows)
+		}
+		for _, x := range parts {
+			if _, there := c[x]; !there || num(c, x) > num(c, "total") {
+				t.Errorf("%s: %s in %v", path, x, c)
+			}
+		}
+		if c, _ := counts(ola, path); num(c, "total") != 0 {
+			t.Errorf("%s: another company sees %v", path, c)
+		}
+	}
+	if c, _ := counts(in, "/changes"); num(c, "total") == 0 || num(c, "created")+num(c, "modified")+num(c, "deleted")+num(c, "access") < num(c, "total") {
+		t.Errorf("changes do not add up: %v", c)
+	}
+
+	days := []map[string]any{}
+	list := func(tok, path string) {
+		days = days[:0]
+		var body struct{ Data []map[string]any }
+		if err := json.Unmarshal(k.Call(tok, "GET", path, nil).Raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		days = append(days, body.Data...)
+	}
+	home := k.Call(in, "GET", "/home", nil).Data
+	now, _ := home["counts"].(map[string]any)
+	list(in, "/trends")
+	if len(days) != 30 {
+		t.Fatalf("%d days", len(days))
+	}
+	if last := days[29]; num(last, "identities") != num(now, "identities") || num(last, "credentials") != num(now, "credentials") || last["score"] == nil {
+		t.Errorf("today is %v, the home page says %v", last, now)
+	}
+	if list(ola, "/trends"); num(days[29], "identities") != 0 || days[29]["score"] != nil {
+		t.Errorf("another company sees %v", days[29])
+	}
+	if a := k.Call(in, "GET", "/trends?platform=nope", nil); a.Status == 500 {
+		t.Errorf("an unknown platform breaks it: %s", a.Raw)
+	}
+
+	kinds := map[string]map[string]any{}
+	todo, _ := home["todo"].([]any)
+	for _, x := range todo {
+		if m, ok := x.(map[string]any); ok && kinds[m["kind"].(string)] == nil {
+			kinds[m["kind"].(string)] = m
+		}
+	}
+	for _, x := range []string{"alert", "anomaly", "leak"} {
+		if kinds[x] == nil {
+			t.Fatalf("no %s to decide in %d things", x, len(todo))
+		}
+	}
+	// what was decided is gone from the list
+	for kind, act := range map[string][2]string{"alert": {"/alerts/actions", "acknowledge"}, "anomaly": {"/anomalies/actions", "expected"}, "leak": {"/exposure/actions", "false_alarm"}} {
+		id := kinds[kind]["id"]
+		if a := k.Call(in, "POST", act[0], map[string]any{"ids": []any{id}, "action": act[1], "note": "seen in a test"}); a.Status != 200 {
+			t.Errorf("%s: %d %s", kind, a.Status, a.Raw)
+		}
+		rest, _ := k.Call(in, "GET", "/home", nil).Data["todo"].([]any)
+		for _, x := range rest {
+			if m := x.(map[string]any); m["kind"] == kind && m["id"] == id {
+				t.Errorf("the %s is still there", kind)
+			}
+		}
 	}
 }

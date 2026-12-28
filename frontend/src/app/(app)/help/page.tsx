@@ -1,10 +1,16 @@
+"use client";
+import { GaugeIcon, PlugsConnectedIcon, SirenIcon, SunHorizonIcon, WrenchIcon, type Icon } from "@phosphor-icons/react";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { Page, Panel } from "@/components/ui";
+import type { Band, Sev } from "@/lib/types";
+import { BandBadge, Severity } from "@/components/labels";
+import { Page, Panel, Tile } from "@/components/ui";
 
 const A = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="text-brand-ink underline">{children}</Link>;
 const QA: [string, [string, React.ReactNode][]][] = [
   ["Your day", [
     ["What should I do each morning?", <>Open <A href="/home">Home</A>. What needs you stands at the top: a fix to approve, a fix to carry out, an alert to look at. The list beside it shows the few fixes that raise the score most.</>],
+    ["I only want to look around", <>Before the first platform is connected, <A href="/home">Home</A> offers an example company with one click. It is a separate workspace: nothing in it touches your own, and you can remove it again.</>],
     ["What is a non-human identity?", "Anything that signs in without being a person: a service account, a cloud role, an application, a pipeline, a bot, and the keys, tokens, secrets and certificates they use."],
   ]],
   ["The score", [
@@ -28,6 +34,27 @@ const QA: [string, [string, React.ReactNode][]][] = [
     ["Where do exposed secrets come from?", "From the scanner of your source code. It delivers where a secret was found and whether it still works. Only administrators see this list."],
   ]],
 ];
+const SIGNS: [icon: Icon, hue: number][] = [[SunHorizonIcon, 62], [GaugeIcon, 145], [WrenchIcon, 262], [PlugsConnectedIcon, 185], [SirenIcon, 25]];
+const KEYS: [string, string[]][] = [["Find anything", ["Ctrl", "K"]], ["Next in the list on Home", ["J"]], ["The one before", ["K"]], ["Close a drawer or dialog", ["Esc"]]];
+const BANDS: [Band, string][] = [["healthy", "80 to 100"], ["fair", "60 to 79"], ["poor", "40 to 59"], ["critical", "Below 40"]];
+const COST: [Sev, number][] = [["critical", 30], ["high", 16], ["medium", 9], ["low", 4]];
+const Key = ({ children }: { children: string }) => <kbd className="rounded-sm border bg-surface px-1.5 py-0.5 text-xs font-medium text-ink-2 shadow-btn">{children}</kbd>;
 export default function Help() {
-  return <Page title="How this works"><div className="max-w-3xl space-y-5">{QA.map(([t, list]) => <Panel key={t} title={t}><div className="-my-3 divide-y">{list.map(([q, a]) => <details key={q} className="group py-3"><summary className="cursor-pointer font-medium marker:text-ink-3">{q}</summary><p className="mt-1.5 max-w-prose pl-4 text-ink-2">{a}</p></details>)}</div></Panel>)}<p className="text-ink-2">Press <kbd className="rounded border bg-surface px-1.5 font-mono text-sm">Ctrl K</kbd> anywhere to find identities, secrets, checks and pages.</p></div></Page>;
+  return (
+    <Page wide title="How this works" about="Short answers, and what the colours mean.">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="space-y-5">{QA.map(([t, list], i) => (
+          <section key={t} aria-labelledby={`h${i}`} className="overflow-hidden rounded-lg border bg-surface">
+            <div className="flex items-center gap-3 border-b px-5 py-4"><Tile icon={SIGNS[i][0]} hue={SIGNS[i][1]} className="size-8" /><h2 id={`h${i}`} className="text-md">{t}</h2></div>
+            <div className="divide-y">{list.map(([q, a]) => <details key={q} name="help" className="group"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3.5 font-medium hover:bg-soft [&::-webkit-details-marker]:hidden">{q}<ChevronDown aria-hidden className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-180" /></summary><p className="max-w-prose px-5 pb-5 text-ink-2">{a}</p></details>)}</div>
+          </section>))}
+        </div>
+        <div className="space-y-5 lg:sticky lg:top-0">
+          <Panel title="The score"><dl className="space-y-3">{BANDS.map(([b, n]) => <div key={b} className="flex justify-between gap-3"><dt><BandBadge value={b} /></dt><dd className="num text-ink-2">{n}</dd></div>)}</dl></Panel>
+          <Panel title="What a failed check costs"><dl className="space-y-3">{COST.map(([s, n]) => <div key={s} className="flex justify-between gap-3"><dt><Severity value={s} /></dt><dd className="num text-ink-2">{n} points</dd></div>)}</dl></Panel>
+          <Panel title="Keys"><dl className="space-y-3">{KEYS.map(([w, k]) => <div key={w} className="flex justify-between gap-3"><dt>{w}</dt><dd className="flex gap-1">{k.map((x) => <Key key={x}>{x}</Key>)}</dd></div>)}</dl></Panel>
+        </div>
+      </div>
+    </Page>
+  );
 }

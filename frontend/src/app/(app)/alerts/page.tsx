@@ -9,7 +9,7 @@ import { useAct, useCan, useGet, useParam } from "@/lib/hooks";
 import type { Alert, AlertCounts, PageOf } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { FindingDrawer, PersonSelect, Said } from "@/components/finding";
-import { Score, Severity, SEVS, Status, TypeTag, usePerson, Who } from "@/components/labels";
+import { Owner, Score, Severity, SEVS, Status, TypeTag, usePerson, Who } from "@/components/labels";
 import { FilterBar, ListTable, PickBar, useList, usePicked } from "@/components/lists";
 import { Checks, Links } from "@/components/record";
 import { StatRow } from "@/components/stats";
@@ -55,7 +55,7 @@ function AlertDrawer({ id, row, onClose }: { id: string; row?: Alert; onClose: (
   const go = !a ? null : a.kind === "critical_finding" && a.ref_id ? <Button look="primary" onClick={() => setFinding(a.ref_id!)}>See how to fix it</Button> : a.kind === "exposed_secret" ? <LinkButton look="primary" href="/exposure">Open exposed secrets</LinkButton> : a.kind === "anomaly" && a.subject_id ? <LinkButton look="primary" href={`/behaviour/${a.subject_id}`}>See what is unusual</LinkButton> : a.kind === "sync_failed" && a.connection_id ? <LinkButton look="primary" href={`/integrations/${a.connection_id}`}>Open the connection</LinkButton> : null;
   return (
     <>
-      <Dialog open side onClose={onClose} title={a?.title ?? "Alert"} tools={a && can("write") && <Button size="sm" look="quiet" onClick={() => setAssign(true)}><UserCheck />Assign</Button>}
+      <Dialog open side onClose={onClose} face={a && <PlatformTile name={a.platform} type={a.type} className="size-12" />} title={a?.title ?? "Alert"} tools={a && can("write") && <Button size="sm" look="quiet" onClick={() => setAssign(true)}><UserCheck />Assign</Button>}
         footer={a && <>{can("write") && (a.status === "closed" ? <Button onClick={() => act.mutate({ ids: [a.id], action: "reopen" })}>Open again</Button> : <><Button busy={act.isPending} onClick={() => act.mutate({ ids: [a.id], action: "close" })}><Check />Close</Button>{a.status === "open" && <Button onClick={() => act.mutate({ ids: [a.id], action: "acknowledge" })}><Eye />Mark as seen</Button>}</>)}{go}</>}>
         {!a ? all.data ? <p className="text-ink-2">This alert is not there any more.</p> : <Loading rows={5} className="p-0" /> : (
           <>
@@ -63,7 +63,7 @@ function AlertDrawer({ id, row, onClose }: { id: string; row?: Alert; onClose: (
               ["Severity", <Severity key="s" value={a.severity} />, WarningIcon], ["Status", <Status key="t" value={a.status} />, SpinnerIcon], ["Kind", KIND[a.kind] ?? human(a.kind), FolderSimpleIcon],
               ...(a.subject_id ? [["About", <span key="a" className="flex items-center gap-2.5"><PlatformTile name={a.platform} type={a.type} className="size-7" /><Link href={`/records/${a.subject_id}`} className="min-w-0 break-words font-medium hover:underline">{a.subject_name}</Link></span>, IdentificationBadgeIcon] as Row, ["Type", <TypeTag key="ty" type={a.type} platform={a.platform} />, FolderSimpleIcon] as Row] : []),
               ...(a.connection_id ? [["Connection", <Link key="c" href={`/integrations/${a.connection_id}`} className="hover:underline">{a.connection_name}</Link>, PlugsConnectedIcon] as Row] : []), ...(a.score !== null ? [["Score", <Score key="sc" value={a.score} />, ChartLineUpIcon] as Row] : []),
-              ["Owner", a.owner_team ?? "Nobody", UsersIcon], ["Assigned to", <Who key="w" value={a.assigned_to} />, UserIcon], ["When", dateTime(a.created_at), CalendarBlankIcon], ...(a.closed_at ? [["Closed", `${dateTime(a.closed_at)}${a.closed_by === "system" ? ", by itself because it was fixed" : `, by ${person(a.closed_by)}`}`, CheckCircleIcon] as Row] : []),
+              ["Owner", <Owner key="ow" team={a.owner_team} />, UsersIcon], ["Assigned to", <Who key="w" value={a.assigned_to} />, UserIcon], ["When", dateTime(a.created_at), CalendarBlankIcon], ...(a.closed_at ? [["Closed", `${dateTime(a.closed_at)}${a.closed_by === "system" ? ", by itself because it was fixed" : `, by ${person(a.closed_by)}`}`, CheckCircleIcon] as Row] : []),
             ]} />
             {a.detail && <Said>{a.detail}</Said>}
             {rec && <><Tabs label="More about it" value={tab} onChange={setTab} className="-mx-4 mt-8 px-4 sm:-mx-7 sm:px-7" items={[{ key: "checks", label: "To fix", count: rec.checks.filter((c) => c.status === "fail").length }, { key: "links", label: "Access", count: rec.counts.uses + rec.counts.used_by }]} /><div className="mt-5">{tab === "checks" ? <Checks items={rec.checks} compact /> : <Links id={rec.id} compact />}</div><LinkButton className="mt-6" size="sm" href={`/records/${rec.id}`}><ArrowSquareOutIcon />Open full page</LinkButton></>}

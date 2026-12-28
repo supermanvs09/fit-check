@@ -10,6 +10,8 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 - **One family**, Wix Madefor Display. Titles and figures are large and regular, not bold.
 - **Things have faces**: platforms their real logo, people an avatar.
 - **Lists** lose columns when there is no room, least important first. Each column has a `cut` number. A drawer shows a record without leaving the list.
+- **Everything answers the pointer.** What can be pressed rises a little, and its icon moves the way the action goes. What only informs gets a firmer edge, never a lift. In a chart the part you point at stays and the rest steps back. The classes are in `globals.css` under "hover": `btn`, `icon`, `nav`, `item`, `lift`, `panel`, `cell`, `pick`, `parts`. Touch screens and reduced motion get none of the movement.
+- **Numbers come first.** A list starts with a row of three or four numbers, with a small line for the month where there is one.
 - **Plain words**, no codes where a name will do. A button names what it does.
 
 ## The score

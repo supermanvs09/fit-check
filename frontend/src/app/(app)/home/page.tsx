@@ -64,7 +64,7 @@ function Brief({ h }: { h: Home }) {
 function Expiring({ h }: { h: Home }) {
   return (
     <Panel title="Expires soon" actions={<LinkButton size="sm" look="quiet" href="/credentials?expires=30">All</LinkButton>} body="pt-3 pb-3 px-3">
-      {!h.expiring.length ? <p className="px-2 pb-2 text-ink-2">Nothing in the next 30 days.</p> : <ul>{h.expiring.slice(0, 5).map((c) => { const at = new Date(c.expires_at); return <li key={c.id}><Link href={`/records/${c.id}`} className="flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><span aria-hidden className="grid size-11 shrink-0 place-content-center rounded-md bg-sunken text-center leading-none"><span className="text-[10px] text-ink-2">{at.toLocaleDateString("en-GB", { month: "short" })}</span><span className="num mt-0.5 text-lg font-medium leading-none">{at.getDate()}</span></span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span><span className="block truncate text-sm text-ink-2">{c.holder ?? "No holder"}, {ago(c.expires_at)}</span></span><PlatformTile name={c.platform} type={c.type} className="size-8" tip /></Link></li>; })}</ul>}
+      {!h.expiring.length ? <p className="px-2 pb-2 text-ink-2">Nothing in the next 30 days.</p> : <ul>{h.expiring.slice(0, 5).map((c) => { const at = new Date(c.expires_at); return <li key={c.id}><Link href={`/records/${c.id}`} className="item flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><span aria-hidden className="grid size-11 shrink-0 place-content-center rounded-md bg-sunken text-center leading-none"><span className="text-[10px] text-ink-2">{at.toLocaleDateString("en-GB", { month: "short" })}</span><span className="num mt-0.5 text-lg font-medium leading-none">{at.getDate()}</span></span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span><span className="block truncate text-sm text-ink-2">{c.holder ?? "No holder"}, {ago(c.expires_at)}</span></span><PlatformTile name={c.platform} type={c.type} className="size-8" tip /></Link></li>; })}</ul>}
     </Panel>
   );
 }
@@ -72,7 +72,7 @@ function Connected({ h }: { h: Home }) {
   const list = [...h.connections].sort((a, b) => Number(troubled(b)) - Number(troubled(a)) || (a.score ?? 101) - (b.score ?? 101)).slice(0, 7);
   return (
     <Panel title="Platforms" about={`${plural(h.connections.length, "connection")}, weakest first`} actions={<LinkButton size="sm" look="quiet" href="/integrations">All</LinkButton>} body="pt-3 pb-3 px-3">
-      <ul>{list.map((c) => <li key={c.id}><Link href={`/integrations/${c.id}`} className="flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><PlatformTile name={c.platform} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span><span className={cn("block truncate text-sm", troubled(c) ? "text-bad-ink" : "text-ink-2")}>{troubled(c) ? "Cannot be read" : plural(c.identities, "identity", "identities")}</span></span><Score value={c.score} /></Link></li>)}</ul>
+      <ul>{list.map((c) => <li key={c.id}><Link href={`/integrations/${c.id}`} className="item flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><PlatformTile name={c.platform} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span><span className={cn("block truncate text-sm", troubled(c) ? "text-bad-ink" : "text-ink-2")}>{troubled(c) ? "Cannot be read" : plural(c.identities, "identity", "identities")}</span></span><Score value={c.score} /></Link></li>)}</ul>
     </Panel>
   );
 }
@@ -80,7 +80,7 @@ const DID: Record<string, string> = { created: "Added", modified: "Changed", del
 function Changes({ h }: { h: Home }) {
   return (
     <Panel title="Latest changes" actions={<LinkButton size="sm" look="quiet" href="/changes">All</LinkButton>} body="pt-3 pb-3 px-3">
-      {!h.changes.length ? <p className="px-2 pb-2 text-ink-2">Nothing has changed since the first read.</p> : <ul>{h.changes.slice(0, 5).map((c) => <li key={c.id}><Link href={`/records/${c.object_id}`} className="flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><PlatformTile name={c.platform} type={c.type} /><span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{c.name}</span><span className="shrink-0 text-sm text-ink-3">{ago(c.at)}</span></span><span className="block truncate text-sm text-ink-2">{DID[c.change_type] ?? human(c.change_type)}{c.fields?.length ? `: ${c.fields.map((f) => human(f).toLowerCase()).join(", ")}` : ""}{c.actor && `, by ${c.actor}`}</span></span></Link></li>)}</ul>}
+      {!h.changes.length ? <p className="px-2 pb-2 text-ink-2">Nothing has changed since the first read.</p> : <ul>{h.changes.slice(0, 5).map((c) => <li key={c.id}><Link href={`/records/${c.object_id}`} className="item flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><PlatformTile name={c.platform} type={c.type} /><span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{c.name}</span><span className="shrink-0 text-sm text-ink-3">{ago(c.at)}</span></span><span className="block truncate text-sm text-ink-2">{DID[c.change_type] ?? human(c.change_type)}{c.fields?.length ? `: ${c.fields.map((f) => human(f).toLowerCase()).join(", ")}` : ""}{c.actor && `, by ${c.actor}`}</span></span></Link></li>)}</ul>}
     </Panel>
   );
 }
@@ -89,7 +89,7 @@ function Weakest({ h }: { h: Home }) {
   const n = useNames();
   return (
     <Panel title="Weakest identities" actions={<LinkButton size="sm" look="quiet" href="/identities?sort=score">All</LinkButton>} body="pt-3 pb-3 px-3">
-      <ul>{h.weakest.slice(0, 5).map((w) => <li key={w.id} className="flex items-center gap-3 rounded-md px-2.5 py-2"><Thing id={w.id} name={w.name} platform={w.platform} type={w.type} line={`${n.type(w.type)}, ${plural(w.failed_checks, "finding")}`} className="flex-1" /><Score value={w.score} /></li>)}</ul>
+      <ul>{h.weakest.slice(0, 5).map((w) => <li key={w.id} className="pick flex items-center gap-3 rounded-md px-2.5 py-2"><Thing id={w.id} name={w.name} platform={w.platform} type={w.type} line={`${n.type(w.type)}, ${plural(w.failed_checks, "finding")}`} className="flex-1" /><Score value={w.score} /></li>)}</ul>
     </Panel>
   );
 }
