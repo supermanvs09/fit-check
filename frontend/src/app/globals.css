@@ -199,12 +199,7 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 .btn:active:not(:disabled) { translate: 0 0; scale: 0.975; } .icon:active:not(:disabled) { scale: 0.92; }
 .panel { transition: border-color 180ms; }
 /* The way in is always dark, in both themes, and a little bluer than the app. */
-html:has(.door) { --frame: #0f141d; --surface: #19202c; --soft: #1f2836; --sunken: #232d3d; --active: #2b3648; --line: #263042; --line-strong: #35425a; --ink: #f4f6f9; --ink-2: #a8b3c4; --ink-3: #8996a9; --accent: #5bc8ee; --ridge: #1b2432; }
-.ridge { stroke: var(--ridge); stroke-width: 13; transition: stroke 1500ms ease-out; animation: fade-in 700ms var(--turn) backwards; }
-.ridge.lit { stroke: #1f6f94; transition-duration: 90ms; }
-.run { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 90 1910; stroke-dashoffset: 90; animation: run 9s var(--turn) linear infinite; }
-@keyframes run { to { stroke-dashoffset: -1910; } }
-.end { fill: var(--frame); stroke: #33435a; stroke-width: 2.5; }
+html:has(.door) { --frame: #141721; --surface: #222634; --soft: #21293d; --sunken: #2a3042; --active: #323950; --line: #2f3650; --line-strong: #3a435f; --ink: #ffffff; --ink-2: #a9afbf; --ink-3: #8b93a7; --band: #191c28; --dash: #3c404d; }
 .lift { transition: border-color 180ms, box-shadow 220ms var(--ease-out), translate 220ms var(--ease-out); }
 .icon { transition: background-color 150ms, color 150ms, scale 120ms var(--ease-out); }
 .dim { transition: opacity 180ms; } .gauge, .dial circle, .trail circle, .line { transition: stroke-width 200ms var(--ease-out), r 200ms var(--ease-out); }

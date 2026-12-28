@@ -22,9 +22,9 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 
 `components/gate.tsx` is one dark page for every step before the workspace: sign in, choose a workspace, the code, adding a second step, single sign-on, choosing a password. It is dark in both themes, a little bluer than the app; its tokens are `html:has(.door)` in `globals.css`, so the dialogs opened from it match.
 
-On the left stands one idea: every machine has an identity. A very large fingerprint (`components/print.tsx`) lies behind the sentence. Its ridges are close to the colour of the page, and a few thin lights run along them. The ridges near the pointer light up and go out slowly. With less motion asked for, it stands still. The print is invented: `scripts/print.py` grows it from noise and writes `print-lines.ts`. It is nobody's finger.
+On the left stand three things with much empty space between them: the logo, one sentence in the middle, and three facts in words at the bottom. Behind them lies one very large key (`components/key.tsx`), drawn like a road on a map: flat bands about two per cent lighter than the page, with a thin dashed line down the middle. It must stay that quiet; if it is the first thing you see, it is too loud. It does not move.
 
-On the right is the form, on the page itself, without a card. Under 1024 px the print becomes a band above the form.
+On the right is the form, on the page itself, without a card, about a third of the page wide. Under 1024 px the left side becomes a band with the logo above the form.
 
 The page names no numbers (platforms, checks, standards), no certificates, and no customer names or quotes without their consent.
 
