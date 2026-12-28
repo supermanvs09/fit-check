@@ -478,11 +478,12 @@ func (s *Service) Refresh(r *http.Request, token string) (*Session, error) {
 	err := s.db.Tx(ctx, func(tx pgx.Tx) error {
 		var sid, uid, tid string
 		var used *time.Time
+		var example *string
 		var expired, revoked bool
-		err := tx.QueryRow(ctx, s.db.Registry.SQL(`SELECT f.session_id, s.user_id, s.tenant_id, f.used_at,
+		err := tx.QueryRow(ctx, s.db.Registry.SQL(`SELECT f.session_id, s.user_id, s.tenant_id, s.example_id, f.used_at,
 				f.expires_at <= now() OR s.expires_at <= now(), s.revoked_at IS NOT NULL
 			FROM {refresh_token} f JOIN {user_session} s ON s.id = f.session_id WHERE f.token_hash = $1 FOR UPDATE OF f`),
-			ids.Hash(token)).Scan(&sid, &uid, &tid, &used, &expired, &revoked)
+			ids.Hash(token)).Scan(&sid, &uid, &tid, &example, &used, &expired, &revoked)
 		if errors.Is(err, pgx.ErrNoRows) {
 			refusal = invalid
 			return nil
@@ -523,6 +524,9 @@ func (s *Service) Refresh(r *http.Request, token string) (*Session, error) {
 			return err
 		}
 		if _, err := tx.Exec(ctx, s.db.Registry.SQL("UPDATE {user_session} SET last_seen_at = now() WHERE id = $1"), sid); err != nil {
+			return err
+		}
+		if t, err = s.shown(ctx, t, example); err != nil {
 			return err
 		}
 		out, err = s.issue(ctx, tx, t, a, sid)
@@ -626,9 +630,10 @@ func (s *Service) Identify(r *http.Request) (*web.User, *store.Tenant, error) {
 func (s *Service) load(ctx context.Context, sid string) (*web.User, *store.Tenant, error) {
 	var u web.User
 	var role, tid string
-	err := s.db.Pool.QueryRow(ctx, s.db.Registry.SQL(`SELECT u.id, u.email, u.full_name, u.role, u.tenant_id
+	var example *string
+	err := s.db.Pool.QueryRow(ctx, s.db.Registry.SQL(`SELECT u.id, u.email, u.full_name, u.role, u.tenant_id, s.example_id
 		FROM {user_session} s JOIN {dashboard_user} u ON u.id = s.user_id
-		WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.is_active`), sid).Scan(&u.ID, &u.Email, &u.Name, &role, &tid)
+		WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.is_active`), sid).Scan(&u.ID, &u.Email, &u.Name, &role, &tid, &example)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, nil
 	}
@@ -639,6 +644,31 @@ func (s *Service) load(ctx context.Context, sid string) (*web.User, *store.Tenan
 	if err != nil || t == nil || t.Status != "active" {
 		return nil, nil, err
 	}
-	u.Role, u.SessionID = authz.Normalize(role), sid
-	return &u, t, nil
+	u.Role, u.SessionID, u.Home = authz.Normalize(role), sid, t.ID
+	t, err = s.shown(ctx, t, example)
+	return &u, t, err
+}
+
+// shown is the workspace a session looks at: its own, or the example company
+// that was made for it. Anything else in the registry counts as its own.
+func (s *Service) shown(ctx context.Context, home *store.Tenant, example *string) (*store.Tenant, error) {
+	if example == nil {
+		return home, nil
+	}
+	e, err := s.db.TenantByID(ctx, *example)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil || e.Status != "active" || e.Settings.Example == nil || e.Settings.Example.Of != home.ID || e.Settings.Example.State != "ready" {
+		return home, nil
+	}
+	return e, nil
+}
+
+// Look turns a session to an example company, or back with an empty id. The
+// token of the session names the workspace, so the next request renews it.
+func (s *Service) Look(c *web.Ctx, example string) error {
+	_, err := s.db.Pool.Exec(c, s.db.Registry.SQL("UPDATE {user_session} SET example_id = nullif($2,'') WHERE id = $1"), c.User.SessionID, example)
+	s.drop(c.User.SessionID)
+	return err
 }

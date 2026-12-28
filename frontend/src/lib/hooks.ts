@@ -3,8 +3,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { api, ApiError, type Query } from "./api";
-import type { Can, Connection, Filters, Home, Me, Meta, Settings } from "./types";
+import { api, ApiError, forget, type Query } from "./api";
+import type { Can, Connection, Filters, Home, Me, Meta, Sample, Settings } from "./types";
 
 export function useGet<T>(path: string | null, query?: Query, o: { every?: number | ((data?: T) => number); keep?: boolean; stale?: number } = {}) {
   return useQuery<T, ApiError>({
@@ -35,7 +35,8 @@ export function useAct<V = void, R = unknown>(fn: (v: V) => Promise<R>, o: { don
 export const useMe = () => useGet<Me>("/me", undefined, { stale: 60_000 });
 export function useCan() {
   const { data } = useMe();
-  return useCallback((c: Can) => Boolean(data?.user.capabilities.includes(c)), [data]);
+  // Nothing real can be connected to the example company, so the buttons for it are not there either.
+  return useCallback((c: Can) => Boolean(data?.user.capabilities.includes(c)) && !(c === "integrations" && data?.workspace.example), [data]);
 }
 export const useHome = () => useGet<Home>("/home", undefined, { every: 60_000 });
 const moving = (list?: Connection[]) => (list ?? []).filter((c) => ["queued", "running"].includes(c.last_run?.status ?? ""));
@@ -47,6 +48,19 @@ export function useFreshAfterRead() {
 }
 export const useFilters = () => useGet<Filters>("/filters", undefined, { stale: 60_000 });
 
+/** The example company: a second, separate workspace with invented data that shows every page. */
+export function useExample(on = true) {
+  const qc = useQueryClient(), router = useRouter(), me = useMe().data, can = Boolean(me?.user.capabilities.includes("integrations"));
+  const q = useGet<Sample>(on ? "/example" : null, undefined, { every: (d) => (d?.state === "preparing" ? 1_000 : 0), stale: 30_000 });
+  const go = useMutation<unknown, ApiError, "open" | "close">({
+    // The token says which workspace it is for, so a new one is fetched and nothing of the other one is kept.
+    mutationFn: async (to) => { await api.post(`/example/${to}`, {}); forget(); },
+    onSuccess: async () => { router.push("/home"); await qc.resetQueries(); },
+    onError: (e) => { toast.error(e.message); },
+  });
+  const make = useAct(() => api.post("/example", {})), drop = useAct(() => api.del("/example"), { done: "The example company is gone" });
+  return { ...q.data, inside: Boolean(me?.workspace.example), can, loaded: Boolean(q.data), make: () => make.mutate(), making: make.isPending, open: () => go.mutate("open"), leave: () => go.mutate("close"), going: go.isPending, drop: () => drop.mutate(), dropping: drop.isPending };
+}
 /** Places where source code is kept that are not connected themselves. */
 export const HOST: Record<string, string> = { github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", azure_devops: "Azure DevOps" };
 /** Names of platforms and of every type of object, from the server, so that both sides use the same words. */

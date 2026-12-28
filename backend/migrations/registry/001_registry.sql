@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS {{registry}}.user_session (
     revoked_at   timestamptz,
     revoked_why  varchar(64)
 );
+-- A session may look at the example company of its own workspace. Which one is
+-- decided here, so a request cannot choose a workspace.
+ALTER TABLE {{registry}}.user_session ADD COLUMN IF NOT EXISTS example_id varchar(64)
+    REFERENCES {{registry}}.tenant (tenant_id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS user_session_user_ix ON {{registry}}.user_session (user_id) WHERE revoked_at IS NULL;
 
 -- Refresh tokens are stored hashed and work once.

@@ -7,18 +7,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, forget } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ago } from "@/lib/format";
-import { useCan, useConnections, useDebounced, useGet, useMe, useNames, useFreshAfterRead } from "@/lib/hooks";
+import { useCan, useConnections, useDebounced, useExample, useGet, useMe, useNames, useFreshAfterRead } from "@/lib/hooks";
 import type { Found, Home, Todo } from "@/lib/types";
 import { PasswordForm } from "./account";
-import { PlatformMark } from "./brand";
+import { PlatformMark, PlatformTile } from "./brand";
 import { Gate } from "./gate";
 import { Severity } from "./labels";
 import { Mark } from "./mark";
 import { isOn, placeOf, PLACES, type Badges } from "./places";
 import { ScopePicker } from "./scope";
 import { Side } from "./side";
+import { NothingYet } from "./start";
 import { Today } from "./today";
-import { Avatar, Badge, Count, Dialog, IconButton, LinkButton, Loading, Menu, Problem, Tip } from "./ui";
+import { Avatar, Badge, Count, Dialog, IconButton, LinkButton, Loading, Menu, Page, Problem, Tip } from "./ui";
 
 /** The pages inside the place you are in. */
 function Inside({ badges, className }: { badges?: Badges; className?: string }) {
@@ -38,11 +39,11 @@ function Inside({ badges, className }: { badges?: Badges; className?: string }) 
   );
 }
 
-export const todoLink = (t: Todo) => (t.kind === "alert" ? `/alerts?open=${t.id}` : `/plans/${t.id}`);
-export const TODO: Record<Todo["kind"], string> = { plan_review: "Approve", plan_apply: "Carry out", alert: "Look at" };
+const todoLink = (t: Todo) => (t.kind === "alert" ? `/alerts?open=${t.id}` : t.kind === "anomaly" ? `/behaviour/${t.subject_id}` : t.kind === "leak" ? "/exposure" : `/plans/${t.id}`);
+const TODO: Record<Todo["kind"], string> = { plan_review: "Approve", plan_apply: "Carry out", alert: "Alert", anomaly: "Unusual", leak: "Secret in code" };
 /** What waits for a decision, from every page. */
 function Bells({ home }: { home?: Home }) {
-  const [open, setOpen] = useState(false), n = useNames(), w = home?.waiting, total = w ? w.alerts + w.plans_review + w.plans_apply : 0;
+  const [open, setOpen] = useState(false), n = useNames(), w = home?.waiting, total = w ? w.alerts + w.plans_review + w.plans_apply + w.anomalies + w.leaks : 0;
   return (
     <>
       <span className="relative">
@@ -56,8 +57,8 @@ function Bells({ home }: { home?: Home }) {
             {home.todo.map((t) => (
               <li key={t.kind + t.id} className="border-b last:border-0">
                 <Link href={todoLink(t)} onClick={() => setOpen(false)} className="flex gap-3 rounded-md px-3 py-3.5 transition-colors hover:bg-soft">
-                  <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-md border bg-white text-[#111318]"><PlatformMark name={t.platform} className="size-[18px]" /></span>
-                  <span className="min-w-0 flex-1"><span className="block font-medium">{t.title}</span>{t.detail && <span className="line-clamp-2 text-ink-2">{t.detail}</span>}<span className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-2"><Severity value={t.severity} />{n.short(t.platform)}{t.kind !== "alert" && <Badge tone="wait">{TODO[t.kind]}</Badge>}</span></span>
+                  <PlatformTile name={t.platform} type={t.type} className="mt-0.5" />
+                  <span className="min-w-0 flex-1"><span className="block font-medium">{t.title}</span>{t.detail && <span className="line-clamp-2 text-ink-2">{t.detail}</span>}<span className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-2"><Severity value={t.severity} />{n.short(t.platform)}{t.kind.startsWith("plan") && <Badge tone="wait">{TODO[t.kind]}</Badge>}</span></span>
                   <span className="shrink-0 text-sm text-ink-3">{ago(t.at)}</span>
                 </Link>
               </li>
@@ -134,9 +135,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const fold = () => { setRail(!rail); localStorage.setItem("menu", rail ? "wide" : "narrow"); };
   const out = async () => { try { await api.open("POST", "/logout"); } catch { /* the cookie is worthless without the server anyway */ } forget(); location.assign("/login"); };
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setFind((v) => !v); } }, p = () => { back.current = true; };
-    addEventListener("keydown", k); addEventListener("popstate", p);
-    return () => { removeEventListener("keydown", k); removeEventListener("popstate", p); };
+    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setFind((v) => !v); } }, p = () => { back.current = true; }, f = () => setFind(true);
+    addEventListener("keydown", k); addEventListener("popstate", p); addEventListener("find", f);
+    return () => { removeEventListener("keydown", k); removeEventListener("popstate", p); removeEventListener("find", f); };
   }, []);
   const first = useRef(true);
   useEffect(() => {
@@ -181,7 +182,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
           <Inside badges={b} className="-mx-3 px-3 pb-2 md:hidden" />
         </header>
-        <main id="main" ref={main} tabIndex={-1} onScroll={(e) => { seen.current[path] = e.currentTarget.scrollTop; }} className="outline-none md:min-h-0 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:bg-surface print:overflow-visible print:border-0">{children}</main>
+        <main id="main" ref={main} tabIndex={-1} onScroll={(e) => { seen.current[path] = e.currentTarget.scrollTop; }} className="outline-none md:min-h-0 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:bg-surface print:overflow-visible print:border-0"><Filled>{children}</Filled></main>
       </div>
       <nav aria-label="Main, mobile" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-surface px-1 pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
         {PHONE.map((name) => PLACES.find((p) => p.label === name)!).map((p) => {
@@ -205,9 +206,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
-/** Says so plainly when what is on the screen was made up to show the product. */
+/** A page about data has nothing to say before a platform is connected, so it says what it will hold instead of showing zeros. */
+function Filled({ children }: { children: React.ReactNode }) {
+  const path = usePathname(), list = useConnections().data, item = placeOf(path)?.items.find((i) => i.href === path);
+  return list && !list.length && item?.empty ? <Page wide title={item.label === "Non-human" ? "Identities" : item.label}><NothingYet about={item.empty} /></Page> : children;
+}
+/** Says so plainly when what is on the screen was made up to show the product, and leads back to the real workspace. */
 function Example({ tight }: { tight: boolean }) {
-  const list = useConnections().data;
+  const list = useConnections().data, x = useExample(), look = "mr-1.5 inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-md px-3 font-medium";
+  if (x.inside) return <button type="button" disabled={x.going} onClick={x.leave} title={x.home ? `Back to ${x.home}` : "Back to your own workspace"} className={cn(look, "bg-active text-ink transition-colors hover:bg-line-strong")}><SignOutIcon aria-hidden className="size-[18px] text-ink-2" /><span className="max-sm:sr-only">Leave the example</span></button>;
   if (!list?.length || !list.every((c) => c.is_example)) return null;
   return <Tip text="Made-up identities to try things with. Nothing here belongs to a real company."><Link href="/integrations" className={cn("mr-1.5 inline-flex h-7 items-center whitespace-nowrap rounded-sm bg-active px-2.5 text-sm font-medium text-ink-2 hover:text-ink max-xl:hidden", tight && "max-2xl:hidden")}>Example data</Link></Tip>;
 }

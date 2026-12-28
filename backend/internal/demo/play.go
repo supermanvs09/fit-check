@@ -3,7 +3,6 @@ package demo
 import (
 	"context"
 	"fmt"
-	"io"
 	"slices"
 	"time"
 
@@ -340,8 +339,9 @@ func (w *world) storeLeaks(ctx context.Context, db *store.DB, t *store.Tenant) e
 	})
 }
 
-// Play fills a tenant with the example company.
-func Play(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time, log io.Writer) error {
+// Play fills a tenant with the example company, one day after the other from
+// day -90 to day 0, and tells after each.
+func Play(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time, told func(day int, sum *engine.Summary)) error {
 	w := newWorld(now.UTC().Truncate(time.Minute))
 	s := t.Schema
 	for _, c := range w.conns {
@@ -429,9 +429,7 @@ func Play(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time, log
 		if err != nil {
 			return err
 		}
-		if w.day%15 == 0 {
-			fmt.Fprintf(log, "  day %3d: %d identities, score %.1f, %d open findings\n", w.day, sum.Subjects, sum.Score, sum.Open)
-		}
+		told(w.day, sum)
 	}
 	return nil
 }

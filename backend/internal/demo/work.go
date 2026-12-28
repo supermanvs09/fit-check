@@ -60,6 +60,13 @@ type page[T any] struct {
 }
 type m = map[string]any
 
+// Person is somebody who works at the example company.
+type Person struct{ Email, Name, Role string }
+
+// People have an account in the example, one with each role.
+var People = []Person{{"elena.rossi@aster.example", "Elena Rossi", "admin"}, {"priya.nair@aster.example", "Priya Nair", "operator"},
+	{"aisha.khan@aster.example", "Aisha Khan", "analyst"}, {"daniel.osei@aster.example", "Daniel Osei", "viewer"}}
+
 // Work lets the people of the example use the console: they plan fixes,
 // review each other, look into something odd and make reports.
 func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, password string, now time.Time) error {

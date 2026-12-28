@@ -331,6 +331,9 @@ func (s *Service) AddUser(c *web.Ctx) (any, error) {
 	if err := web.Body(c.W, c.R, &in); err != nil {
 		return nil, err
 	}
+	if c.InExample() {
+		return nil, web.InExample()
+	}
 	if in.Email == nil || in.Role == nil {
 		return nil, web.Bad("Enter an email and choose a role")
 	}

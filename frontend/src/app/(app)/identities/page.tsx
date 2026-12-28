@@ -8,13 +8,14 @@ import type { Identity } from "@/lib/types";
 import { FilterBar, ListTable, Look, OwnerDialog, PickBar, useList, usePicked, type Sort } from "@/components/lists";
 import { BAND, BANDS, Owner, Score, Thing, TypeTag } from "@/components/labels";
 import { StatRow } from "@/components/stats";
+import { useTrends } from "@/components/trends";
 import { Badge, Button, LinkButton, Page, Tabs } from "@/components/ui";
 
 const SORTS: Sort[] = [["", "Last used", { sort_by: "last_active_at" }], ["score", "Lowest score", { sort_by: "score", sort_order: "asc" }], ["name", "Name", { sort_by: "display_name", sort_order: "asc" }], ["new", "Newest here", { sort_by: "first_seen" }], ["quiet", "Longest unused", { sort_by: "last_active_at", sort_order: "asc" }]];
 type Counts = { total: number; privileged: number; unowned: number; idle: number; disabled: number; new_last_30d: number };
 
 export default function Identities() {
-  const n = useNames(), f = useFilters().data, can = useCan(), [owner, setOwner] = useState(false);
+  const move = useTrends(), n = useNames(), f = useFilters().data, can = useCan(), [owner, setOwner] = useState(false);
   const list = useList<Identity, Counts>("/identities", { fixed: { identity_class: "non_human" }, sorts: SORTS, fields: [
     { key: "type", param: "principal_type", label: "Type", options: (f?.machine_types ?? []).map((t) => [t.type, n.type(t.type)]) },
     { key: "team", param: "owner_team", label: "Owner", options: (f?.owner_teams ?? []).map((t) => [t.type, t.type]) },
@@ -29,15 +30,15 @@ export default function Identities() {
     <Page wide title="Identities" about="Everything that signs in without being a person: roles, service accounts, applications, workloads and machines."
       actions={<>{can("export") && <LinkButton href="/reports?new=identities"><Download />Report</LinkButton>}{can("integrations") && <LinkButton look="primary" href="/integrations?add=1"><Plug />Connect a platform</LinkButton>}</>}>
       <StatRow label="Identities in numbers" items={[
-        { key: "a", label: "Identities", value: c?.total ?? "–", icon: FingerprintIcon, note: c ? `${c.new_last_30d} new in 30 days` : "" }, { key: "p", label: "Administrators", value: c?.privileged ?? "–", icon: CrownIcon, note: "Can do everything" },
-        { key: "o", label: "No owner", value: c?.unowned ?? "–", icon: UserMinusIcon, note: "Nobody to ask" }, { key: "i", label: "Not used", value: c?.idle ?? "–", icon: MoonIcon, note: "For 90 days" }]} />
+        { key: "a", label: "Identities", value: c?.total ?? "–", icon: FingerprintIcon, note: c ? `${c.new_last_30d} new in 30 days` : "", ...move("identities") }, { key: "p", label: "Administrators", value: c?.privileged ?? "–", icon: CrownIcon, note: "Can do everything", ...move("privileged", "down", "var(--series-2)") },
+        { key: "o", label: "No owner", value: c?.unowned ?? "–", icon: UserMinusIcon, note: "Nobody to ask", ...move("unowned", "down", "var(--good)") }, { key: "i", label: "Not used", value: c?.idle ?? "–", icon: MoonIcon, note: "For 90 days", ...move("idle", "down", "var(--ink-3)") }]} />
       <Tabs label="Which identities" value={tab} onChange={(v) => list.set({ privileged: v === "privileged" ? "1" : "", unowned: v === "unowned" ? "1" : "", idle: v === "idle" ? "90" : "" })} items={[{ key: "", label: "All", count: c?.total }, { key: "privileged", label: "Administrators", count: c?.privileged }, { key: "unowned", label: "No owner", count: c?.unowned }, { key: "idle", label: "Not used", count: c?.idle }]} />
       <FilterBar list={list} placeholder="Name, id or team" />
       <ListTable<Identity> list={list} id={(r) => r.id} name={(r) => r.display_name} label="Identities" picked={can("write") ? picked : undefined} onPick={setPicked} head={["Identity", { label: "Type", cut: 3 }, "Score", "To fix", { label: "Owner", cut: 2 }, { label: "Credentials", cut: 1 }, "Last used"]}
         look={(r) => <Look id={r.id} name={r.display_name} />} empty={{ title: "No identities yet", text: "They appear after the first read of a connected platform.", icon: Fingerprint }}
         row={(r) => (
           <>
-            <td><Thing id={r.id} name={r.display_name} platform={r.platform} line={[r.connection_name, r.region].filter(Boolean).join(", ")} /></td>
+            <td><Thing id={r.id} name={r.display_name} platform={r.platform} type={r.principal_type} line={[r.connection_name, r.region].filter(Boolean).join(", ")} /></td>
             <td><span className="flex flex-wrap items-center gap-1.5"><TypeTag type={r.principal_type} platform={r.platform} />{r.is_privileged && <Badge tone="bad"><CrownIcon aria-hidden />Administrator</Badge>}{!r.is_enabled && <Badge>Switched off</Badge>}</span></td>
             <td><Score value={r.score} /></td><td className="num text-ink-2">{r.checks_failed || "–"}</td><td><Owner team={r.owner_team} contact={r.owner_contact} /></td><td className="num text-ink-2">{r.credential_count || "–"}</td>
             <td className="whitespace-nowrap text-ink-2">{r.last_active_at ? ago(r.last_active_at) : "Never seen"}</td>

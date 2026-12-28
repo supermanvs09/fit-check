@@ -1,12 +1,12 @@
 "use client";
-import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Eye, Hand, OctagonAlert, ShieldCheck, ShieldOff, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Eye, Hand, OctagonAlert, ShieldCheck, ShieldOff, UserRound, XCircle } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { human } from "@/lib/format";
 import { useGet, useNames } from "@/lib/hooks";
 import type { Band, Person, Sev } from "@/lib/types";
 import { PlatformTile } from "./brand";
-import { Avatar, Badge, Ring, Tag, Tip, type Tone } from "./ui";
+import { Avatar, Badge, hueOf, Ring, Tag, Tip, type Tone } from "./ui";
 
 export const SEVS: Sev[] = ["critical", "high", "medium", "low"];
 export const BANDS: Band[] = ["healthy", "fair", "poor", "critical"];
@@ -53,16 +53,16 @@ export function TypeTag({ type, platform }: { type?: string | null; platform: st
   return type ? <Tag hue={HUE[n.of(platform)?.group ?? ""] ?? 232}>{n.type(type)}</Tag> : null;
 }
 /** What stands for a thing: the platform's own mark, or for a person their letters with the mark beside it. */
-export function Face({ platform, person, name, className }: { platform: string; person?: boolean; name: string; className?: string }) {
-  if (!person) return <PlatformTile name={platform} className={className} />;
+export function Face({ platform, type, person, name, className }: { platform: string; type?: string | null; person?: boolean; name: string; className?: string }) {
+  if (!person) return <PlatformTile name={platform} type={type} className={className} />;
   return <span className="relative shrink-0"><Avatar name={name} className={cn("size-9", className)} /><PlatformTile name={platform} className="absolute -bottom-1 -right-1.5 size-[18px] rounded-[5px] shadow-none" /></span>;
 }
 /** A thing in a list: face, name that opens it, and one line about where it is. */
-export function Thing({ id, name, platform, person, line, className, slim }: { id?: string | null; name: string; platform: string; person?: boolean; line?: React.ReactNode; className?: string; slim?: boolean }) {
+export function Thing({ id, name, platform, type, person, line, className, slim }: { id?: string | null; name: string; platform: string; type?: string | null; person?: boolean; line?: React.ReactNode; className?: string; slim?: boolean }) {
   const w = slim ? "max-w-[15rem]" : "max-w-[26rem]";
   return (
     <div className={cn("flex min-w-0 items-center gap-3", className)}>
-      <Face platform={platform} person={person} name={name} />
+      <Face platform={platform} type={type} person={person} name={name} />
       <div className="min-w-0">
         {id ? <Link href={`/records/${id}`} className={cn("block truncate font-medium hover:underline", w)} title={name}>{name}</Link> : <span className={cn("block truncate font-medium", w)} title={name}>{name}</span>}
         {line && <div title={typeof line === "string" ? line : undefined} className={cn("truncate text-sm text-ink-2", w)}>{line}</div>}
@@ -70,9 +70,12 @@ export function Thing({ id, name, platform, person, line, className, slim }: { i
     </div>
   );
 }
+/** A team on a pale square: people are round, teams are square, the things they own carry a mark. */
+export const Team = ({ name, className }: { name: string; className?: string }) => <span aria-hidden className={cn("tag grid size-6 shrink-0 place-items-center rounded-[6px] text-[11px] font-semibold", className)} style={{ "--h": hueOf(name) } as React.CSSProperties}>{name.trim()[0]?.toUpperCase()}</span>;
 export function Owner({ team, contact }: { team: string | null | undefined; contact?: string | null }) {
-  if (!team && !contact) return <span className="text-ink-3">Nobody</span>;
-  return contact ? <Tip text={contact}><span tabIndex={0}>{team ?? contact}</span></Tip> : <span>{team}</span>;
+  if (!team && !contact) return <span className="inline-flex items-center gap-2 text-ink-3"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-[6px] border border-dashed border-line-strong"><UserRound className="size-3" /></span>Nobody</span>;
+  const name = team ?? contact!, body = <span tabIndex={contact ? 0 : undefined} className="inline-flex min-w-0 max-w-full items-center gap-2 align-middle"><Team name={name} /><span className="truncate">{name}</span></span>;
+  return contact ? <Tip text={contact}>{body}</Tip> : body;
 }
 export const ROLE: Record<string, [string, string]> = { admin: ["Administrator", "Can do everything, including connections, users and exposed secrets."], operator: ["Operator", "Approves fixes, changes checks and trusted accounts, reads the whole audit log."], analyst: ["Analyst", "Works on findings, writes plans, starts reads and checks."], viewer: ["Viewer", "Sees everything and downloads reports, changes nothing."] };
 export const VERDICT: Record<string, string> = { compromised: "Somebody got in", misuse: "Misused from inside", harmless: "Harmless" };

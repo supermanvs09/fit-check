@@ -70,11 +70,19 @@ func (a *API) Handler() http.Handler {
 	on("GET /people", authz.Read, "USERS_LOAD_FAILED", a.people)
 	on("GET /audit", authz.Read, "AUDIT_LOAD_FAILED", a.auditLog)
 
+	// the example company
+	on("GET /example", authz.Read, "EXAMPLE_LOAD_FAILED", a.example)
+	on("POST /example", authz.Integrations, "EXAMPLE_FAILED", a.makeExample)
+	on("DELETE /example", authz.Integrations, "EXAMPLE_FAILED", a.dropExample)
+	on("POST /example/open", authz.Read, "EXAMPLE_FAILED", a.openExample)
+	on("POST /example/close", authz.Read, "EXAMPLE_FAILED", a.closeExample)
+
 	// discovery
 	on("GET /meta", authz.Read, "META_LOAD_FAILED", a.meta)
 	on("GET /filters", authz.Read, "FILTERS_LOAD_FAILED", a.filters)
 	on("GET /dashboard/overview", authz.Read, "DASHBOARD_LOAD_FAILED", a.overview)
 	on("GET /home", authz.Read, "HOME_LOAD_FAILED", a.home)
+	on("GET /trends", authz.Read, "TRENDS_LOAD_FAILED", a.trends)
 	on("GET /identities", authz.Read, "IDENTITIES_LOAD_FAILED", a.identities)
 	on("GET /identities/{id}", authz.Read, "IDENTITY_LOAD_FAILED", a.identity)
 	on("GET /credentials", authz.Read, "CREDENTIALS_LOAD_FAILED", a.credentials)

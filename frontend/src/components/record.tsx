@@ -88,7 +88,7 @@ export function Links({ id, compact }: { id: string; compact?: boolean }) {
               <ul className="space-y-3.5">
                 {d[k].slice(0, compact ? 8 : 100).map((l, i) => (
                   <li key={l.id + l.relation + i} className="flex items-center gap-3">
-                    <Face platform={l.platform} person={l.identity_class === "human"} name={l.name} />
+                    <Face platform={l.platform} type={l.native_type} person={l.identity_class === "human"} name={l.name} />
                     <div className="min-w-0 flex-1">{l.known ? <Link href={`/records/${l.id}`} className="block truncate font-medium hover:underline" title={l.name}>{l.name}</Link> : <span className="block truncate font-medium" title={l.name}>{l.name}</span>}<p className="truncate text-sm text-ink-2">{RELATION[l.relation]?.[way] ?? human(l.relation)}{Boolean(l.attributes.through) && ` through ${String(l.attributes.through)}`}{l.relation === "can_reach" && (l.attributes.writes ? ", can change it" : ", reads only")}{l.last_used_at ? `, used ${ago(l.last_used_at)}` : ""}{!l.known && ", outside what is read"}</p></div>
                     {l.score !== null && <Score value={l.score} />}
                   </li>
@@ -125,7 +125,7 @@ export function EventTable({ rows, who = true }: { rows: Event[]; who?: boolean 
       {rows.map((e) => (
         <tr key={e.id}>
           <td className="whitespace-nowrap text-ink-2"><time dateTime={e.at} title={dateTime(e.at)}>{ago(e.at)}</time></td>
-          {who && <td><div className="flex items-center gap-2.5"><PlatformTile name={e.platform} tip className="size-7" />{e.principal_id ? <Link href={`/records/${e.principal_id}`} className="max-w-48 truncate font-medium hover:underline" title={e.actor}>{e.actor}</Link> : <span className="max-w-48 truncate">{e.actor}</span>}</div></td>}
+          {who && <td><div className="flex items-center gap-2.5"><PlatformTile name={e.platform} type={e.type} tip className="size-7" />{e.principal_id ? <Link href={`/records/${e.principal_id}`} className="max-w-48 truncate font-medium hover:underline" title={e.actor}>{e.actor}</Link> : <span className="max-w-48 truncate">{e.actor}</span>}</div></td>}
           <td><span className="flex items-center gap-2"><span className="max-w-64 truncate font-medium" title={e.action}>{e.action}</span>{e.is_write && <Badge>Changes</Badge>}</span></td>
           <td className="text-ink-2"><span className="block max-w-56 truncate" title={e.resource ?? undefined}>{e.resource ?? "–"}</span></td>
           <td><Result value={e.result} code={e.error_code} /></td>
@@ -169,7 +169,7 @@ export function Roles({ items }: { items: NonNullable<Rec["roles"]> }) {
 }
 export function Holders({ items, platform }: { items: NonNullable<Rec["holders"]>; platform: string }) {
   const n = useNames();
-  return <ul className="divide-y">{items.map((h) => <li key={h.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"><Face platform={platform} person={h.identity_class === "human"} name={h.name} /><div className="min-w-0 flex-1"><Link href={`/records/${h.id}`} className="block truncate font-medium hover:underline">{h.name}</Link><p className="truncate text-sm text-ink-2">{n.type(h.type)}{h.scope && `, on ${h.scope}`}{h.eligible && ", only when switched on"}</p></div>{h.score !== null && <Score value={h.score} />}</li>)}</ul>;
+  return <ul className="divide-y">{items.map((h) => <li key={h.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"><Face platform={platform} type={h.type} person={h.identity_class === "human"} name={h.name} /><div className="min-w-0 flex-1"><Link href={`/records/${h.id}`} className="block truncate font-medium hover:underline">{h.name}</Link><p className="truncate text-sm text-ink-2">{n.type(h.type)}{h.scope && `, on ${h.scope}`}{h.eligible && ", only when switched on"}</p></div>{h.score !== null && <Score value={h.score} />}</li>)}</ul>;
 }
 /** How long a credential still lives, in words, red when it is over. */
 export function Expiry({ c }: { c: Pick<Credential, "expires_at" | "days_until_expiry"> }) {

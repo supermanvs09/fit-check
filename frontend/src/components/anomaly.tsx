@@ -11,7 +11,7 @@ import { Severity, Status, usePerson } from "./labels";
 import { Button, Dialog, Field, Textarea } from "./ui";
 
 /** Countries are kept as codes and read as names. */
-const land = (a: { kind: string }, text?: string | null) => (a.kind === "new_country" ? text?.replace(/\b[A-Z]{2}\b/g, (c) => country(c)) : text);
+export const land = (a: { kind: string }, text?: string | null) => (a.kind === "new_country" ? text?.replace(/\b[A-Z]{2}\b/g, (c) => country(c)) : text);
 /** Whether something unusual was fine. The answer is learned: what is expected is not reported again. */
 export function useDecide(then?: () => void) { return useAct((v: { ids: string[]; action: "expected" | "suspicious" | "new"; note?: string }) => api.post("/anomalies/actions", v), { done: (_, v) => ({ expected: "Expected. It is not reported again.", suspicious: "Marked as suspicious", new: "Back to undecided" })[v.action], then }); }
 export function AnomalyList({ items, who }: { items: Anomaly[]; who?: boolean }) {
@@ -21,7 +21,7 @@ export function AnomalyList({ items, who }: { items: Anomaly[]; who?: boolean })
       <ul className="divide-y">
         {items.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-4 first:pt-0 last:pb-0">
-            {who && <PlatformTile name={a.platform} tip />}
+            {who && <PlatformTile name={a.platform} type={a.type} tip />}
             <div className="min-w-0 flex-1 basis-64">
               <p className="font-medium">{who && a.principal_name ? <Link href={`/behaviour/${a.principal_id}`} className="hover:underline">{a.title}</Link> : a.title}</p>
               <p className="break-words"><span className="rounded-sm bg-sunken px-1.5 py-0.5 text-sm">{land(a, a.observed)}</span> <span className="text-sm text-ink-2">{land(a, a.expected)}</span></p>

@@ -26,5 +26,5 @@ func me(c *web.Ctx) (any, error) {
 	}
 	out["role"], out["status"], out["capabilities"] = c.User.Role, "active", authz.Capabilities(c.User.Role)
 	return map[string]any{"user": out, "workspace": map[string]any{"slug": c.Tenant.Slug, "name": c.Tenant.Name,
-		"mfa_required": c.Tenant.Settings.MFARequired, "sso": c.Tenant.Settings.SSO != nil, "created_at": c.Tenant.Created}}, nil
+		"mfa_required": c.Tenant.Settings.MFARequired, "sso": c.Tenant.Settings.SSO != nil, "example": c.InExample(), "created_at": c.Tenant.Created}}, nil
 }

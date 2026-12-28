@@ -12,18 +12,17 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
 	"github.com/deepalgorithms/nhi/internal/api"
 	"github.com/deepalgorithms/nhi/internal/authn"
-	"github.com/deepalgorithms/nhi/internal/authz"
 	"github.com/deepalgorithms/nhi/internal/catalog"
 	"github.com/deepalgorithms/nhi/internal/config"
 	"github.com/deepalgorithms/nhi/internal/demo"
 	"github.com/deepalgorithms/nhi/internal/engine"
 	"github.com/deepalgorithms/nhi/internal/ids"
+	"github.com/deepalgorithms/nhi/internal/setup"
 	"github.com/deepalgorithms/nhi/internal/store"
 )
 
@@ -96,7 +95,7 @@ func run(args []string) error {
 		if _, err := db.MigrateRegistry(ctx); err != nil {
 			return err
 		}
-		t, err := addTenant(ctx, db, *slug, *name, *schema, store.TenantSettings{})
+		t, err := setup.Tenant(ctx, db, *slug, *name, *schema, store.TenantSettings{})
 		if err == nil {
 			fmt.Printf("workspace %s is ready, its data is in the schema %s\n", t.Slug, t.Schema)
 		}
@@ -115,7 +114,7 @@ func run(args []string) error {
 				return err
 			}
 		}
-		if err := addUser(ctx, db, *work, *email, *name, *role, pw); err != nil {
+		if err := setup.User(ctx, db, *work, *email, *name, *role, pw); err != nil {
 			return err
 		}
 		fmt.Printf("%s can sign in to %s as %s\n", *email, *work, *role)
@@ -181,62 +180,6 @@ func migrate(ctx context.Context, db *store.DB, out io.Writer) error {
 	return nil
 }
 
-func addTenant(ctx context.Context, db *store.DB, slug, name, schema string, set store.TenantSettings) (*store.Tenant, error) {
-	slug = strings.ToLower(strings.TrimSpace(slug))
-	if slug == "" || name == "" {
-		return nil, fmt.Errorf("-slug and -name are needed")
-	}
-	if schema == "" {
-		schema = "t_" + strings.ReplaceAll(slug, "-", "_")
-	}
-	s, err := store.NewSchema(schema)
-	if err != nil {
-		return nil, err
-	}
-	if s == db.Registry {
-		return nil, fmt.Errorf("%s is the registry", s)
-	}
-	if _, err := db.Pool.Exec(ctx, db.Registry.SQL("INSERT INTO {tenant} (tenant_id, slug, name, db_name, settings) VALUES ($1,$2,$3,$4,$5)"), ids.New("ten"), slug, name, schema, set); err != nil {
-		if store.Unique(err) {
-			return nil, fmt.Errorf("the workspace %s or the schema %s exists already", slug, schema)
-		}
-		return nil, err
-	}
-	t, err := db.TenantBySlug(ctx, slug)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := db.MigrateTenant(ctx, s); err != nil {
-		return nil, err
-	}
-	return t, catalog.Seed(ctx, db, s)
-}
-
-func addUser(ctx context.Context, db *store.DB, slug, email, name, role, password string) error {
-	email = strings.ToLower(strings.TrimSpace(email))
-	t, err := db.TenantBySlug(ctx, slug)
-	if err != nil {
-		return err
-	}
-	switch {
-	case t == nil:
-		return fmt.Errorf("no workspace %q", slug)
-	case !strings.Contains(email, "@"):
-		return fmt.Errorf("-email is needed")
-	case !authz.Known(role):
-		return fmt.Errorf("unknown role %q", role)
-	}
-	if err := authn.CheckNewPassword(password, email); err != nil {
-		return err
-	}
-	_, err = db.Pool.Exec(ctx, db.Registry.SQL("INSERT INTO {dashboard_user} (id, tenant_id, email, full_name, password_hash, role, created_by) VALUES ($1,$2,$3,$4,$5,$6,'command line')"),
-		ids.New("usr"), t.ID, email, name, authn.HashPassword(password), role)
-	if store.Unique(err) {
-		return fmt.Errorf("%s has an account in %s already", email, slug)
-	}
-	return err
-}
-
 func addDemo(ctx context.Context, cfg *config.Config, db *store.DB) error {
 	if _, err := db.MigrateRegistry(ctx); err != nil {
 		return err
@@ -245,22 +188,31 @@ func addDemo(ctx context.Context, cfg *config.Config, db *store.DB) error {
 	if pw == "" {
 		pw = ids.Secret(12)
 	}
-	t, err := addTenant(ctx, db, "aster", "Aster Retail", "", store.TenantSettings{Features: []string{"example"}})
+	t, err := setup.Tenant(ctx, db, "aster", "Aster Retail", "", store.TenantSettings{Features: []string{"example"}, Example: &store.Example{State: "preparing"}})
 	if err != nil {
 		return err
 	}
 	fmt.Println("Playing ninety days at Aster Retail, this takes about half a minute:")
-	if err := demo.Play(ctx, db, t, time.Now(), os.Stdout); err != nil {
+	if err := demo.Play(ctx, db, t, time.Now(), func(day int, sum *engine.Summary) {
+		if day%15 == 0 {
+			fmt.Printf("  day %3d: %d identities, score %.1f, %d open findings\n", day, sum.Subjects, sum.Score, sum.Open)
+		}
+	}); err != nil {
 		return err
 	}
-	if _, err := addTenant(ctx, db, "aster-labs", "Aster Labs", "", store.TenantSettings{}); err != nil {
+	if _, err := db.Pool.Exec(ctx, db.Registry.SQL("UPDATE {tenant} SET settings = settings - 'example' WHERE tenant_id = $1"), t.ID); err != nil { // the worker may look after it from now on
 		return err
 	}
-	for _, u := range [][4]string{{"aster", "elena.rossi@aster.example", "Elena Rossi", "admin"}, {"aster", "priya.nair@aster.example", "Priya Nair", "operator"}, {"aster", "aisha.khan@aster.example", "Aisha Khan", "analyst"},
-		{"aster", "daniel.osei@aster.example", "Daniel Osei", "viewer"}, {"aster-labs", "elena.rossi@aster.example", "Elena Rossi", "admin"}} {
-		if err := addUser(ctx, db, u[0], u[1], u[2], u[3], pw); err != nil {
+	if _, err := setup.Tenant(ctx, db, "aster-labs", "Aster Labs", "", store.TenantSettings{}); err != nil {
+		return err
+	}
+	for _, u := range demo.People {
+		if err := setup.User(ctx, db, "aster", u.Email, u.Name, u.Role, pw); err != nil {
 			return err
 		}
+	}
+	if err := setup.User(ctx, db, "aster-labs", demo.People[0].Email, demo.People[0].Name, "admin", pw); err != nil {
+		return err
 	}
 	quiet := *cfg // nothing of this run is kept, so any key will do
 	quiet.JWTSecret, quiet.FieldKey = []byte(ids.Secret(48)), []byte(ids.Secret(48))[:32]

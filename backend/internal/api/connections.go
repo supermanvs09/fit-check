@@ -126,6 +126,9 @@ func (a *API) checkConnectionInput(c *web.Ctx, p *catalog.Platform, in *connecti
 }
 
 func (a *API) addConnection(c *web.Ctx) (any, error) {
+	if c.InExample() {
+		return nil, web.InExample()
+	}
 	var in connectionInput
 	if err := web.Body(c.W, c.R, &in); err != nil {
 		return nil, err

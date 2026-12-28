@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/json"
+
 	"github.com/jackc/pgx/v5"
 
 	"github.com/deepalgorithms/nhi/internal/audit"
@@ -35,7 +37,11 @@ func (a *API) home(c *web.Ctx) (any, error) {
 	if posture["trend"], err = a.trend(c, s, "30d"); err != nil {
 		return nil, err
 	}
-	out := obj{"posture": posture, "wins": cur["wins"], "weakest": cur["weakest"], "platforms": cur["native_types"]}
+	weakest, err := a.named(c, cur["weakest"])
+	if err != nil {
+		return nil, err
+	}
+	out := obj{"posture": posture, "wins": cur["wins"], "weakest": weakest, "platforms": cur["native_types"]}
 
 	args := &store.Args{}
 	t := args.Add(c.Tenant.ID)
@@ -67,11 +73,15 @@ func (a *API) home(c *web.Ctx) (any, error) {
 	// this person comes before what anybody could do.
 
 	out["todo"], err = c.List(`SELECT * FROM (
-			(SELECT 'plan_review' AS kind, r.plan_id AS id, r.title, 'Written by ' || r.created_by AS detail, r.risk_level AS severity, r.platform, r.submitted_at AS at, 0 AS rank, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1) AS type, r.subject_id FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'in_review' AND r.created_by <> `+me+`
+			(SELECT 'plan_review' AS kind, r.plan_id AS id, r.title, 'Written by ' || r.created_by AS detail, r.risk_level AS severity, r.platform, r.submitted_at AS at, 0 AS rank, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1) AS type, r.subject_id, '' AS what, '' AS ref FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'in_review' AND r.created_by <> `+me+`
 				AND NOT EXISTS (SELECT 1 FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id AND v.approver = `+me+`)`+see(c.Can(authz.Approve))+on("r.platform", "r.connection_id")+` ORDER BY r.submitted_at LIMIT 8)
-			UNION ALL (SELECT 'plan_apply', r.plan_id, r.title, CASE WHEN r.due_at IS NULL THEN 'Approved, not carried out yet' ELSE 'Due ' || to_char(r.due_at, 'FMDD Mon') END, r.risk_level, r.platform, r.updated_at, 1, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1), r.subject_id FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'approved'`+see(c.Can(authz.Write))+on("r.platform", "r.connection_id")+` ORDER BY r.due_at NULLS LAST LIMIT 8)
-			UNION ALL (SELECT 'alert', l.id, l.title, l.detail, l.severity, l.platform, l.created_at, 2, (SELECT o.type FROM {object_index} o WHERE o.id = l.subject_id LIMIT 1), l.subject_id FROM {alert} l WHERE l.tenant_id = `+t+` AND l.status = 'open'`+on("l.platform", "l.connection_id")+` ORDER BY array_position(ARRAY['critical','high','medium','low'], l.severity::text), l.created_at DESC LIMIT 12)
-		) x ORDER BY (kind = 'alert' AND severity <> 'critical'), rank, array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC LIMIT 12`, args.List...)
+			UNION ALL (SELECT 'plan_apply', r.plan_id, r.title, CASE WHEN r.due_at IS NULL THEN 'Approved, not carried out yet' ELSE 'Due ' || to_char(r.due_at, 'FMDD Mon') END, r.risk_level, r.platform, r.updated_at, 1, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1), r.subject_id, '', '' FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'approved'`+see(c.Can(authz.Write))+on("r.platform", "r.connection_id")+` ORDER BY r.due_at NULLS LAST LIMIT 8)
+			UNION ALL (SELECT 'alert', l.id, l.title, l.detail, l.severity, l.platform, l.created_at, 2, (SELECT o.type FROM {object_index} o WHERE o.id = l.subject_id LIMIT 1), l.subject_id, l.kind, l.ref_id FROM {alert} l WHERE l.tenant_id = `+t+` AND l.status = 'open'`+on("l.platform", "l.connection_id")+` ORDER BY array_position(ARRAY['critical','high','medium','low'], l.severity::text), l.created_at DESC LIMIT 12)
+			UNION ALL (SELECT 'leak', f.id, f.secret_type || ' in ' || f.repository_path, f.file_path, f.severity, coalesce(f.code_host, ''), f.detected_at, 2, NULL, NULL, 'exposed_secret', '' FROM {secret_finding} f WHERE f.tenant_id = `+t+` AND f.detection_status = 'active' AND f.decision IS NULL
+				AND NOT EXISTS (SELECT 1 FROM {alert} l WHERE l.kind = 'exposed_secret' AND l.ref_id = f.id AND l.status = 'open')`+see(c.Can(authz.Exposure) && s.empty())+` ORDER BY f.detected_at DESC LIMIT 4)
+			UNION ALL (SELECT 'anomaly', x.id, x.title, x.observed, x.severity, x.platform, x.last_at, 2, p.principal_type, p.id, x.kind, '' FROM {behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = `+t+` AND x.status = 'new'
+				AND NOT EXISTS (SELECT 1 FROM {alert} l WHERE l.kind = 'anomaly' AND l.subject_id = x.principal_id AND l.status = 'open')`+see(c.Can(authz.Write))+on("p.platform", "p.connection_id")+` ORDER BY x.last_at DESC LIMIT 4)
+		) x ORDER BY (kind IN ('alert','leak','anomaly') AND severity <> 'critical'), rank, array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC LIMIT 16`, args.List...)
 	if err != nil {
 		return nil, err
 	}
@@ -115,4 +125,77 @@ func (a *API) home(c *web.Ctx) (any, error) {
 		}
 	}
 	return out, nil
+}
+
+// named adds what the platform itself calls each of these things: the stored
+// summary knows only "access key", the page wants the icon of the service.
+func (a *API) named(c *web.Ctx, list any) (any, error) {
+	raw, err := json.Marshal(list) // it comes from the stored summary, or was just worked out for a few connections
+	if err != nil {
+		return nil, err
+	}
+	var rows []any
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, r := range rows {
+		if m, ok := r.(map[string]any); ok {
+			id, _ := m["id"].(string)
+			ids = append(ids, id)
+		}
+	}
+	types := map[string]string{}
+	found, err := c.DB.Pool.Query(c, c.SQL(`SELECT id, type FROM {object_index} WHERE id = ANY($1)`), ids)
+	if err != nil {
+		return nil, err
+	}
+	var id, typ string
+	if _, err := pgx.ForEachRow(found, []any{&id, &typ}, func() error { types[id] = typ; return nil }); err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if m, ok := r.(map[string]any); ok && types[m["id"].(string)] != "" {
+			m["type"] = types[m["id"].(string)]
+		}
+	}
+	return rows, nil
+}
+
+// trends are the numbers at the top of the pages, for each of the last thirty
+// days. Counts of objects come from when each was seen first and last; the rest
+// is what the checks wrote down on that day, and is null where they did not run.
+func (a *API) trends(c *web.Ctx) (any, error) {
+	p := c.Params()
+	s, err := a.scope(c, p)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	t := args.Add(c.Tenant.ID)
+	// The engine keeps a line for everything and one per platform. Any other
+	// choice has no history, and a wrong one must not be shown.
+	platform, known := "all", len(s.Connections)+len(s.picked.connections) == 0
+	switch both := append(append([]string{}, s.Platforms...), s.picked.platforms...); {
+	case len(both) == 1:
+		platform = both[0]
+	case len(both) > 1:
+		known = false
+	}
+	kept := ""
+	if !known {
+		kept = " AND false"
+	}
+	there := func(table, alias, extra string) string {
+		return `(SELECT count(*) FROM {` + table + `} ` + alias + ` WHERE ` + alias + `.tenant_id = ` + t + ` AND ` + alias + `.first_seen < d + interval '1 day' AND (` + alias + `.deleted_at IS NULL OR ` + alias + `.deleted_at >= d + interval '1 day')` + extra + s.where(args, alias+".platform", alias+".connection_id") + `)`
+	}
+	return c.List(`SELECT d::date AS date, `+there("principal", "p", " AND p.identity_class <> 'human'")+` AS identities, `+there("principal", "p", " AND p.identity_class = 'human'")+` AS people, `+there("credential", "k", "")+` AS credentials,
+			(SELECT count(*) FROM {alert} l WHERE l.tenant_id = `+t+` AND l.created_at < d + interval '1 day' AND (l.closed_at IS NULL OR l.closed_at >= d + interval '1 day')`+s.where(args, "l.platform", "l.connection_id")+`) AS alerts,
+			x.fleet_score AS score, x.total_findings AS findings, x.critical_count AS critical, x.high_count AS high, (x.subjects_with->>'privileged')::int AS privileged, (x.subjects_with->>'no_owner')::int AS unowned,
+			(x.subjects_with->>'inactive_90d')::int AS idle, (x.subjects_with->>'expiring_30d')::int AS expiring
+		FROM generate_series(current_date - 29, current_date, interval '1 day') d
+		LEFT JOIN {ispm_nhi_dashboard_cache} x ON x.tenant_id = `+t+` AND x.platform = `+args.Add(platform)+` AND x.snapshot_date = d::date`+kept+` ORDER BY 1`, args.List...)
 }

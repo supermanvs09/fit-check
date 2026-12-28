@@ -157,7 +157,7 @@ func TestCompaniesCannotReachEachOther(t *testing.T) {
 	}
 }
 
-var pages = []string{"/me", "/users", "/people", "/audit", "/filters", "/home", "/dashboard/overview", "/identities", "/credentials", "/roles", "/groups", "/resources", "/graph", "/changes", "/search?q=a", "/posture/overview", "/posture/subjects", "/posture/findings",
+var pages = []string{"/me", "/users", "/people", "/audit", "/filters", "/home", "/trends", "/dashboard/overview", "/identities", "/credentials", "/roles", "/groups", "/resources", "/graph", "/changes", "/search?q=a", "/posture/overview", "/posture/subjects", "/posture/findings",
 	"/posture/scans", "/trusted", "/alerts", "/plans", "/exposure", "/repositories", "/activity", "/activity/summary", "/behaviour", "/anomalies", "/investigations", "/reports", "/connections"}
 
 // The schema is not the only wall: rows of another tenant inside the same

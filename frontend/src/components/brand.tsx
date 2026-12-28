@@ -1,7 +1,9 @@
 "use client";
+import { AppWindowIcon, CertificateIcon, CpuIcon, FlowArrowIcon, FoldersIcon, KeyIcon, MaskHappyIcon, RobotIcon, ShieldCheckIcon, UsersThreeIcon, type Icon } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
 import { useNames } from "@/lib/hooks";
 import { MARKS } from "./brand-marks";
+import { ACTIONS, SERVICES } from "./service-marks";
 import { Tip } from "./ui";
 
 /** The platform's own mark, in its own colours. */
@@ -10,10 +12,36 @@ export function PlatformMark({ name, className }: { name: string; className?: st
   const m = MARKS[name === "azure_devops" ? "azure" : name];
   return m ? <svg viewBox={m[0]} className={cn("size-4 shrink-0", className)} aria-hidden dangerouslySetInnerHTML={{ __html: m[1] }} /> : <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center text-xs font-semibold uppercase", className)}>{name[0]}</span>;
 }
-/** A platform on its tile. Marks keep their own colours, so the tile stays white in the dark too. */
-export function PlatformTile({ name, className, tip }: { name: string; className?: string; tip?: boolean }) {
-  const label = useNames().platform(name);
-  const tile = <span aria-hidden={!tip} aria-label={tip ? label : undefined} role={tip ? "img" : undefined} className={cn("grid size-9 shrink-0 place-items-center rounded-md border bg-white text-[#111318] shadow-btn", className)}><PlatformMark name={name} className="size-[58%]" /></span>;
+/** Services of AWS that have an icon of their own, by the type of the object. */
+const SERVICE: [RegExp, string][] = [[/^aws_lambda/, "lambda"], [/^aws_ec2/, "ec2"], [/^aws_ecs/, "ecs"], [/^aws_eks/, "eks"], [/^aws_codebuild/, "codebuild"], [/^aws_s3/, "s3"], [/^aws_rds/, "rds"], [/^aws_dynamodb/, "dynamodb"], [/^aws_secretsmanager/, "secrets"], [/^aws_ssm/, "ssm"], [/^aws_acm/, "acm"], [/^aws_kms/, "kms"], [/^aws_sqs/, "sqs"], [/^aws_sns/, "sns"], [/^aws_(iam|access_key|managed|inline|oidc|sts|permission|root)/, "iam"]];
+/** What kind of thing it is: a small sign on its own colour, the same on every platform. */
+const KINDS: [RegExp, string, Icon][] = [
+  [/access_key|_token|secret|_pat|_jwt|password|scram|key_auth|basic_auth|deploy_key|app_key|_jwk|credential$|hmac|oauth2$/, "#9a5b00", KeyIcon],
+  [/cert/, "#2a8453", CertificateIcon],
+  [/directory_role|admin_role|custom_role|clusterrole|rbac|k8s_role$|jenkins_role|kafka_role|github_role|vault_policy|managed_policy|inline_policy|rmq_tag|app_role|permission|acl/, "#5f6368", ShieldCheckIcon],
+  [/iam_role|approle|managed_identity|oidc|github_oidc/, "#6a3fd6", MaskHappyIcon],
+  [/pipeline|workflow|codebuild/, "#c2286b", FlowArrowIcon],
+  [/group|population/, "#4a5fc9", UsersThreeIcon],
+  [/workload|lambda|ec2|ecs|task|function/, "#c2410c", CpuIcon],
+  [/service_principal|registration|service_app|worker_app|oauth_client|api_service|github_app$|kong_service|consumer/, "#0f7d74", AppWindowIcon],
+  [/user|service_account|principal|entity|pg_role/, "#2f6fe0", RobotIcon],
+  [/bucket|table|instance|database|schema|topic|vhost|mount|namespace|repository|vault|storage|route|folder|population/, "#0f7fb5", FoldersIcon],
+];
+const kindOf = (type: string) => KINDS.find(([re]) => re.test(type));
+/** Only the sign, for lists where the platform is already said. */
+export function KindMark({ type, className }: { type: string; className?: string }) {
+  const [, ground, Sign] = kindOf(type) ?? [null, "#5f6368", FoldersIcon] as const;
+  return <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-[7px] text-white", className)} style={{ background: ground }}><Sign weight="fill" className="size-[56%]" /></span>;
+}
+/** A platform on its tile, or with a type the service itself. Marks keep their own colours, so the tile stays white in the dark too. */
+export function PlatformTile({ name, type, className, tip }: { name: string; type?: string | null; className?: string; tip?: boolean }) {
+  const n = useNames(), label = [type && n.type(type), n.platform(name)].filter(Boolean).join(", "), key = type && SERVICE.find(([re]) => re.test(type))?.[1], own = key ? SERVICES[key] : null, flow = type === "github_workflow";
+  const kind = type && (!own || key === "iam") ? kindOf(type) : null, said = tip ? { role: "img", "aria-label": label } : { "aria-hidden": true };
+  const Sign = kind?.[2], tile = (
+    <span {...said} className={cn("relative grid size-9 shrink-0 place-items-center rounded-md", own ? "text-white" : "border bg-white text-[#111318] shadow-btn", className)} style={own ? { background: own[0] } : undefined}>
+      {own ? <svg viewBox="0 0 256 256" aria-hidden className="size-full" dangerouslySetInnerHTML={{ __html: own[1] }} /> : flow ? <svg viewBox={ACTIONS[0]} aria-hidden className="size-[58%]" dangerouslySetInnerHTML={{ __html: ACTIONS[1] }} /> : <PlatformMark name={name} className="size-[58%]" />}
+      {Sign && <span className="absolute -bottom-[3px] -right-[3px] grid size-[44%] place-items-center rounded-[5px] text-white ring-2 ring-surface" style={{ background: kind[1] }}><Sign weight="fill" className="size-[72%]" /></span>}
+    </span>);
   return tip ? <Tip text={label}>{tile}</Tip> : tile;
 }
 /** Several platforms in one small row, the first ones laid over each other. */

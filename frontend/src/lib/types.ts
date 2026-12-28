@@ -4,7 +4,7 @@ export type Role = "admin" | "operator" | "analyst" | "viewer";
 export type Can = "read" | "write" | "operate" | "approve" | "policies" | "integrations" | "exposure" | "users" | "export" | "audit.all";
 export type Me = {
   user: { id: string; email: string; full_name: string; role: Role; capabilities: Can[]; mfa_enabled: boolean; must_change_password: boolean; last_login_at: string | null; password_changed_at: string | null; auth_method: string; created_at: string };
-  workspace: { slug: string; name: string; sso: boolean; mfa_required: boolean; created_at: string };
+  workspace: { slug: string; name: string; sso: boolean; mfa_required: boolean; example: boolean; created_at: string };
 };
 export type PageOf<T, C = undefined> = { data: T[]; counts: C; pagination: { page: number; page_size: number; total_count: number; total_pages: number } };
 export type Platform = {
@@ -26,7 +26,10 @@ export type TrendPoint = { at: string; score: number | null; open_findings: numb
 export type Win = { rule_id: string; name: string; fix: string; gain: number; severity: Sev; platform: string; subjects: number; evaluated: number; category: string };
 export type Weak = { id: string; name: string; platform: string; type: string; score: number; band: Band; failed_checks: number };
 export type TypeScore = { name: string; platform: string; type: string; score: number; subjects: number; failed_checks: number; bands: Partial<Bands> };
-export type Todo = { kind: "plan_review" | "plan_apply" | "alert"; id: string; title: string; detail: string | null; severity: Sev; platform: string; at: string; type: string | null; subject_id: string | null };
+export type Todo = { kind: "plan_review" | "plan_apply" | "alert" | "anomaly" | "leak"; what: string; ref: string; id: string; title: string; detail: string | null; severity: Sev; platform: string; at: string; type: string | null; subject_id: string | null };
+/** One day of the numbers at the top of the pages. What the checks count is null on days they did not run. */
+export type Day = { date: string; identities: number; people: number; credentials: number; alerts: number } & Record<"score" | "findings" | "critical" | "high" | "privileged" | "unowned" | "idle" | "expiring", number | null>;
+export type Sample = { state: "none" | "preparing" | "ready" | "failed"; done?: number; days?: number; made_at?: string; open: boolean; home: string };
 export type Home = {
   posture: { score: number | null; grade: string | null; band: Band | null; bands: Bands; open: Counts; pillars: Pillar[]; trend: TrendPoint[]; new_last_7d: number; resolved_last_7d: number; total_findings: number; subjects: number; computed_at: string | null };
   wins: Win[]; weakest: Weak[]; platforms: TypeScore[];

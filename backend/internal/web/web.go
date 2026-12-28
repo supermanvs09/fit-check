@@ -42,6 +42,11 @@ func Refuse(status int, code, format string, args ...any) *Error {
 // Bad is a 400 for a value the caller sent.
 func Bad(format string, args ...any) *Error { return Refuse(400, "INVALID_REQUEST", format, args...) }
 
+// InExample refuses what only makes sense in a real workspace.
+func InExample() *Error {
+	return Refuse(409, "EXAMPLE_WORKSPACE", "This is the example company. Go back to your own workspace to do this.")
+}
+
 // Missing is a 404.
 func Missing(code, format string, args ...any) *Error { return Refuse(404, code, format, args...) }
 
@@ -49,6 +54,7 @@ func Missing(code, format string, args ...any) *Error { return Refuse(404, code,
 type User struct {
 	ID, Email, Name, SessionID string
 	Role                       authz.Role
+	Home                       string // the workspace the account belongs to
 }
 
 // Ctx is one signed-in request. Tenant and User come from the token and the
@@ -61,6 +67,10 @@ type Ctx struct {
 	Tenant *store.Tenant
 	User   User
 }
+
+// InExample reports whether the caller looks at the example company and not at
+// their own workspace.
+func (c *Ctx) InExample() bool { return c.User.Home != "" && c.User.Home != c.Tenant.ID }
 
 // SQL qualifies {tables} with the caller's own schema.
 func (c *Ctx) SQL(q string) string { return c.Tenant.Schema.SQL(q) }

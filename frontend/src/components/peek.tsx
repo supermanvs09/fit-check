@@ -16,7 +16,7 @@ export function RecordDrawer({ id, name, onClose }: { id: string; name: string; 
   const failing = r?.checks.filter((c) => c.status === "fail").length ?? 0, tab = pick || (r?.checks.length ? "checks" : "links"), person = r?.head.identity_class === "human";
   return (
     <>
-      <Dialog open side onClose={onClose} title={<span className="flex items-center gap-3.5">{r && <Face platform={r.platform} person={person} name={r.name} className="size-11" />}<span className="min-w-0 break-words">{r?.name ?? name}</span></span>} about={r && <TypeTag type={r.head.type} platform={r.platform} />}
+      <Dialog open side onClose={onClose} title={<span className="flex items-center gap-3.5">{r && <Face platform={r.platform} type={r.head.type} person={person} name={r.name} className="size-11" />}<span className="min-w-0 break-words">{r?.name ?? name}</span></span>} about={r && <TypeTag type={r.head.type} platform={r.platform} />}
         tools={<><LinkButton size="sm" look="quiet" href={`/records/${id}`}><ArrowSquareOutIcon />Open full page</LinkButton>{r && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[...(can("write") && r.kind !== "group" ? [{ label: "Set the owner", icon: <Users />, onSelect: () => setOwner(true) }] : []), { label: "Show in the access graph", icon: <Waypoints />, href: `/graph?focus=${id}` }, { label: "Copy its id", icon: <Copy />, onSelect: () => copyText(String(r.head.native_id ?? r.id), "Id copied") }]} />}</>}>
         {q.error ? <Problem error={q.error} retry={() => q.refetch()} className="mx-0" /> : !r ? <Loading rows={7} className="p-0" /> : (
           <>

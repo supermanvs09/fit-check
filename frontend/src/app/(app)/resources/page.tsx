@@ -17,7 +17,7 @@ export default function Resources() {
       <ListTable<Resource> list={list} id={(r) => r.id} label="Resources" head={["Resource", "Type", "Sensitivity", "Owner", "Reached by"]} look={(r) => <Look id={r.id} name={r.display_name} />} empty={{ title: "No resources yet", text: "They appear after the first read of a connected platform.", icon: Database }}
         row={(r) => (
           <>
-            <td><Thing id={r.id} name={r.display_name} platform={r.platform} line={[r.connection_name, r.region].filter(Boolean).join(", ")} /></td>
+            <td><Thing id={r.id} name={r.display_name} platform={r.platform} type={r.resource_type} line={[r.connection_name, r.region].filter(Boolean).join(", ")} /></td>
             <td><TypeTag type={r.resource_type} platform={r.platform} /></td><td><span className="flex flex-wrap gap-1.5">{r.sensitivity ? <Tag hue={SENSE[r.sensitivity]?.[1]}>{SENSE[r.sensitivity]?.[0] ?? human(r.sensitivity)}</Tag> : <span className="text-ink-3">Not known</span>}{r.is_public && <Badge tone="bad">Open to the internet</Badge>}</span></td>
             <td><Owner team={r.owner_team} /></td><td className="num">{r.reached_by || <span className="text-ink-3">Nothing</span>}</td>
           </>)} />

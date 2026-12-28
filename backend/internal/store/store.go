@@ -240,6 +240,16 @@ type TenantSettings struct {
 	MFARequired bool         `json:"mfa_required"`
 	SSO         *SSOSettings `json:"sso,omitempty"`
 	Features    []string     `json:"features,omitempty"`
+	Example     *Example     `json:"example,omitempty"`
+}
+
+// Example marks the workspace that holds the example company of another one.
+type Example struct {
+	Of    string    `json:"of"`    // the workspace it was made for
+	State string    `json:"state"` // preparing, ready, failed
+	Done  int       `json:"done"`  // days played, of Days
+	Days  int       `json:"days"`
+	At    time.Time `json:"at"` // when State or Done last changed
 }
 
 // SSOSettings is the company's sign-in provider. The client secret is kept

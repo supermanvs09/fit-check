@@ -15,7 +15,7 @@ const W = 232, H = 58, GAP_X = 116, GAP_Y = 16, TALL = 12;
 function Item({ data: { n, type, focus, on, dim } }: NodeProps<Node<Data>>) {
   return (
     <div className={cn("flex items-center gap-2.5 rounded-lg border bg-surface px-2.5 text-left shadow-btn transition-opacity", focus && "border-brand", on && "outline-2 outline-offset-2 outline-brand", dim && "opacity-35")} style={{ width: W, height: H }}>
-      <Handle type="target" position={Position.Left} isConnectable={false} className="!opacity-0" /><PlatformTile name={n.platform} className="size-8" />
+      <Handle type="target" position={Position.Left} isConnectable={false} className="!opacity-0" /><PlatformTile name={n.platform} type={n.native_type} className="size-8" />
       <span className="min-w-0 flex-1"><span className="block truncate font-medium leading-snug" title={n.name}>{n.name}</span><span className="block truncate text-sm leading-snug text-ink-2">{type}</span></span>
       {n.score !== null && <Score value={n.score} />}<Handle type="source" position={Position.Right} isConnectable={false} className="!opacity-0" />
     </div>

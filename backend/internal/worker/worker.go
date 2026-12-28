@@ -94,6 +94,9 @@ func (w *Worker) Round(ctx context.Context) error {
 	sem := make(chan struct{}, 4) // one slow workspace must not hold up the others
 	var wg sync.WaitGroup
 	for _, t := range list {
+		if x := t.Settings.Example; x != nil && x.State != "ready" {
+			continue // its past is being played, and today's checks would mix with it
+		}
 		sem <- struct{}{}
 		wg.Add(1)
 		go func() {

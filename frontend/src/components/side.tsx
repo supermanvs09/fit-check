@@ -2,6 +2,7 @@
 import { BinocularsIcon, CaretDownIcon, FileTextIcon, InfoIcon, PlugsConnectedIcon, PlusCircleIcon, PlusSquareIcon, UserPlusIcon, WrenchIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { int } from "@/lib/format";
 import { useCan, useConnections, useNames, useScope } from "@/lib/hooks";
@@ -57,48 +58,47 @@ function Create({ rail }: { rail: boolean }) {
 }
 
 export const troubled = (c: { status: string }) => ["auth_failed", "unreachable", "error"].includes(c.status);
+/** How many lines of a list still fit under it. Measured, so that nothing is ever cut in half. */
+function useRoom(on: boolean) {
+  const box = useRef<HTMLDivElement>(null), [n, set] = useState(5);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !on) return;
+    const measure = () => { const list = el.querySelector("ul"), top = list ? list.offsetTop : 0, row = list?.firstElementChild?.clientHeight ?? 38; set(Math.max(0, Math.floor((el.clientHeight - top + 2) / (row + 2)))); };
+    const o = new ResizeObserver(measure);
+    o.observe(el); measure();
+    return () => o.disconnect();
+  }, [on]);
+  return [box, on ? n : 99] as const;
+}
 /** The platforms with the most identities. One press shows only that platform on every page, a second press shows all again. */
-function Platforms({ list, rail }: { list: Connection[]; rail: boolean }) {
-  const can = useCan(), n = useNames(), scope = useScope(), by = new Map<string, { n: number; bad: boolean }>();
+function Platforms({ list, rail, all: whole }: { list: Connection[]; rail: boolean; all: boolean }) {
+  const can = useCan(), n = useNames(), scope = useScope(), by = new Map<string, { n: number; bad: boolean }>(), [box, room] = useRoom(!whole);
   for (const c of list) { const x = by.get(c.platform) ?? { n: 0, bad: false }; by.set(c.platform, { n: x.n + c.identities, bad: x.bad || troubled(c) }); }
-  const all = [...by.entries()].sort((a, b) => b[1].n - a[1].n), top = all.slice(0, 5), only = scope.platforms.length === 1 ? scope.platforms[0] : "", hidden = all.find(([k]) => k === only);
-  if (hidden && !top.includes(hidden)) top.splice(4, 1, hidden);
+  const most = Math.min(6, room), all = [...by.entries()].sort((a, b) => b[1].n - a[1].n), only = scope.platforms.length === 1 ? scope.platforms[0] : "", chosen = all.find(([k]) => k === only), top = all.slice(0, most);
+  if (chosen && most > 0 && !top.includes(chosen)) top.splice(most - 1, 1, chosen);
   if (!all.some(([, x]) => x.n > 0)) return null;
   return (
-    <>
-      <Hr />
-      <section>
+    <div ref={box} className="relative min-h-0 flex-1 overflow-hidden max-md:flex-none">
+      <section aria-label="Platforms" className={cn(most < 1 && "invisible")}>
+        <Hr />
         <div className="mb-1 flex h-7 items-center justify-between pl-3 pr-1.5 rail:justify-center rail:px-0"><Cap>Platforms</Cap>{can("integrations") && <Tip text="Connect a platform"><Link href="/integrations?add=1" aria-label="Connect a platform" className="grid size-7 place-items-center rounded-md text-ink-3 transition-colors hover:bg-sunken hover:text-ink"><PlusSquareIcon className="size-[18px]" /></Link></Tip>}</div>
         <ul className="space-y-0.5">
-          {top.map(([k, x]) => { const on = only === k; return (
+          {(top.length ? top : all.slice(0, 1)).map(([k, x]) => { const on = only === k; return (
             <li key={k}><Named rail={rail} text={on ? "Show all platforms" : `Show only ${n.platform(k)}`}><button type="button" aria-pressed={on} disabled={scope.busy} title={rail ? undefined : on ? "Show all platforms" : `Show only ${n.platform(k)}`} onClick={() => scope.set({ platforms: on ? [] : [k] })} className={cn(ROW, "w-full text-left text-base", on ? ON : IDLE)}>
-              <span className="grid size-6 shrink-0 place-items-center rounded-[6px] border bg-white text-[#111318]"><PlatformMark name={k} className="size-3.5" /></span>
+              <span className="relative grid size-6 shrink-0 place-items-center rounded-[6px] border bg-white text-[#111318]"><PlatformMark name={k} className="size-3.5" />{x.bad && <span className="absolute -bottom-1 -right-1 size-2.5 rounded-full border-2 border-side bg-bad" title="Cannot be read right now" />}</span>
               <span className="min-w-0 flex-1 truncate rail:sr-only">{n.short(k)}</span>
-              <span className="flex items-center gap-2 rail:hidden">{x.bad && <span className="size-2 rounded-full bg-bad" title="Cannot be read right now" />}<span className="num text-ink-2">{int(x.n)}</span></span>
+              <span className="num text-ink-2 rail:hidden">{int(x.n)}</span>
             </button></Named></li>); })}
         </ul>
       </section>
-    </>
-  );
-}
-
-/** The one line that answers “is what I see up to date?” */
-function Reading({ list, onGo, rail }: { list?: Connection[]; onGo?: () => void; rail: boolean }) {
-  if (!list) return <div className="h-[74px] rail:h-10" />;
-  const bad = list.filter(troubled).length, ok = list.filter((c) => !troubled(c) && c.last_full_sync).length, first = list.filter((c) => !c.last_full_sync && !troubled(c)).length, text = !list.length ? "Nothing is connected yet" : first ? (first === 1 ? "First read is on its way" : `${first} wait for their first read`) : bad ? `${bad} of ${list.length} cannot be read` : "All platforms are read";
-  return (
-    <Named rail={rail} text={text}>
-      <Link href="/integrations" onClick={onGo} className="block rounded-md px-3 py-2.5 text-sm transition-colors hover:bg-sunken rail:grid rail:h-10 rail:place-items-center rail:p-0">
-        <span className="flex items-center gap-2 font-medium"><span className={cn("size-2 shrink-0 rounded-full", bad ? "bg-bad" : first ? "bg-progress" : list.length ? "bg-good" : "bg-ink-3")} /><span className="truncate rail:sr-only">{text}</span></span>
-        {list.length > 0 && <span className="mt-2 flex items-center gap-2.5 rail:hidden"><span aria-hidden className="block h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--track)]"><span className="block h-full rounded-full bg-progress" style={{ width: `${list.length ? (ok / list.length) * 100 : 0}%` }} /></span><span className="num text-ink-2">{ok} of {list.length} <span className="sr-only">connections are read</span></span></span>}
-      </Link>
-    </Named>
+    </div>
   );
 }
 
 /** Everything on the left: the logo, one button to start something, the places, the platforms, help and settings. */
 export function Side({ badges, onGo, rail = false }: { badges?: Badges; onGo?: () => void; rail?: boolean }) {
-  const path = usePathname(), help = path === "/help", list = useConnections().data, tight = !onGo && !rail && (placeOf(path)?.items.length ?? 0) > 1 && !placeOf(path)?.low, spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} open={Boolean(onGo)} rail={rail} onGo={onGo} />;
+  const path = usePathname(), help = path === "/help", list = useConnections().data, spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} open={Boolean(onGo)} rail={rail} onGo={onGo} />;
   return (
     <>
       <div className="space-y-3.5 px-3 pb-1 pt-4">
@@ -106,15 +106,13 @@ export function Side({ badges, onGo, rail = false }: { badges?: Badges; onGo?: (
         <Create rail={rail} />
       </div>
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col max-md:overflow-y-auto">
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-4 [scrollbar-width:none] max-md:flex-none max-md:overflow-visible">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-4 [scrollbar-width:none] max-md:flex-none max-md:overflow-visible">
           <div className="mb-1 flex h-7 items-center px-3 rail:hidden"><Cap>General</Cap></div>
-          <ul className="space-y-0.5">{PLACES.filter((p) => !p.low).map(spot)}</ul>
-          <div className={tight ? "[@media(max-height:1040px)]:hidden" : ""}>{list && <Platforms list={list} rail={rail} />}</div>
+          <ul className="shrink-0 space-y-0.5">{PLACES.filter((p) => !p.low).map(spot)}</ul>
+          {list && <Platforms list={list} rail={rail} all={Boolean(onGo)} />}
         </div>
         <div className="px-3 pb-3">
-          <hr className="mx-3 mb-1.5 border-line rail:mx-1" />
-          <Reading list={list} onGo={onGo} rail={rail} />
-          <hr className="mx-3 mb-2 mt-1.5 border-line rail:mx-1" />
+          <hr className="mx-3 mb-2 border-line rail:mx-1" />
           <ul className="space-y-0.5">
             <li><Named rail={rail} text="Get help"><Link href="/help" onClick={onGo} aria-current={help ? "page" : undefined} className={cn(ROW, help ? ON : IDLE)}><InfoIcon className="size-5 shrink-0" /><span className="rail:sr-only">Get help</span></Link></Named></li>
             {PLACES.filter((p) => p.low).map(spot)}
