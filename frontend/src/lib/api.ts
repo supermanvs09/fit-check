@@ -1,3 +1,5 @@
+import { send as out } from "./send";
+
 /**
  * One way to talk to the server. Errors arrive as ApiError with a sentence that can be shown to a person.
  * The access token lives only in this tab's memory. The refresh token is a cookie that scripts cannot read.
@@ -26,7 +28,7 @@ async function send(method: string, address: string, body?: unknown, signal?: Ab
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (auth && token) headers.Authorization = `Bearer ${token}`;
   try {
-    return await fetch(address, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", signal });
+    return await out(address, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", signal });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
     throw new ApiError(0, "OFFLINE", "The server cannot be reached. Check your connection and try again.");

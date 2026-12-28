@@ -63,7 +63,7 @@ function Finder({ open, onClose }: { open: boolean; onClose: () => void }) {
     const mark = (p: string) => <PlatformMark name={p} className="size-3.5" />;
     return [
       ...(hits.data?.objects ?? []).map((o) => ({ key: o.id, label: o.name, sub: [n.type(o.type), o.connection_name].filter(Boolean).join(", "), icon: o.kind === "principal" || o.platform ? mark(o.platform) : <FingerprintIcon />, to: `/records/${o.id}`, tile: true })),
-      ...(hits.data?.checks ?? []).map((c) => ({ key: c.rule_id, label: c.name, sub: `Guardrail ${c.rule_id}`, icon: <ListChecksIcon className="size-[18px]" />, to: `/guardrails/${c.rule_id}` })),
+      ...(hits.data?.checks ?? []).map((c) => ({ key: c.id, label: c.name, sub: `Guardrail ${c.id}`, icon: <ListChecksIcon className="size-[18px]" />, to: `/guardrails/${encodeURIComponent(c.id)}` })),
       ...pages,
     ];
   }, [low, hits.data, n, can]);

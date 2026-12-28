@@ -13,8 +13,11 @@ const nextConfig: NextConfig = {
   },
   // Addresses from before, still in mails and bookmarks.
   async redirects() {
-    return [{ source: "/checks", destination: "/controls", permanent: true }, { source: "/checks/:id", destination: "/controls/:id", permanent: true },
-      { source: "/alerts", destination: "/notifications/alerts", permanent: true }, { source: "/behaviour", destination: "/genome", permanent: true }, { source: "/behaviour/:id", destination: "/genome/:id", permanent: true }];
+    return [
+      ...["/checks", "/controls"].flatMap((was) => [{ source: was, destination: "/guardrails", permanent: true }, { source: `${was}/:id`, destination: "/guardrails/:id", permanent: true }]),
+      { source: "/posture/standards", destination: "/posture", permanent: true },
+      { source: "/alerts", destination: "/notifications/alerts", permanent: true }, { source: "/behaviour", destination: "/genome", permanent: true }, { source: "/behaviour/:id", destination: "/genome/:id", permanent: true },
+    ];
   },
   async headers() {
     const csp = [
