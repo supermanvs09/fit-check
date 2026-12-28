@@ -3,7 +3,7 @@
 The same dashboard, with a made-up company in it. It needs no backend, no database and no account: the answers come from `public/example`, inside the browser. Use it to look around, to show it to others and to review the design.
 
 ```sh
-docker compose up -d --build        # then open http://localhost:3000
+docker compose up -d --build        # then open http://localhost:3001
 ```
 
 or, with Node 22:

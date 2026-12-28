@@ -1,5 +1,5 @@
 # The dashboard with example data. Nothing else is needed:
-#   docker compose up -d --build        then open http://localhost:3000
+#   docker compose up -d --build        then open http://localhost:3001
 name: nhi-example
 
 services:
@@ -7,7 +7,7 @@ services:
     build: .
     image: nhi-example:${NHI_IMAGE_TAG:-latest}
     restart: unless-stopped
-    ports: ["${WEB_BIND:-127.0.0.1:3000}:3000"]
+    ports: ["${WEB_BIND:-127.0.0.1:3001}:3000"]
     read_only: true
     tmpfs: [/tmp, /srv/.next/cache]
     cap_drop: [ALL]
