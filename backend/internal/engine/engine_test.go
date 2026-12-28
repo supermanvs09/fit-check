@@ -115,3 +115,25 @@ func TestScanTwiceIsTheSame(t *testing.T) {
 		t.Errorf("first %+v, second %+v", a, b)
 	}
 }
+
+// The numbers beside the score link to lists of the inventory, so they have
+// to count what those lists show.
+func TestCountsMeanTheSameAsTheInventory(t *testing.T) {
+	k := testkit.New(t)
+	ten := k.Tenant("acme")
+	k.Connect(ten, "aws1", "aws", "111122223333")
+	b := company()
+	b.Principals = append(b.Principals, ingest.Principal{Native: "user/root-ci", Name: "root-ci", Type: "aws_iam_user", Privileged: true, Created: when(-400), Active: when(-200)})
+	b.Credentials = append(b.Credentials, ingest.Credential{Native: "AKIA2", Name: "AKIA2", Type: "aws_access_key", Principal: "user/root-ci", Store: "aws_iam", Created: when(-400), Used: when(-200)})
+	k.Sync(ten, "aws1", "aws", b, true, day0)
+	k.Scan(ten, day0.Add(time.Minute))
+	var admins, unowned, idle, wantAdmins, wantUnowned, wantIdle int
+	if err := k.DB.Pool.QueryRow(t.Context(), ten.Schema.SQL(`SELECT (subjects_with->>'privileged')::int, (subjects_with->>'no_owner')::int, (subjects_with->>'inactive_90d')::int,
+			(SELECT count(*) FROM {principal} WHERE is_privileged), (SELECT count(*) FROM {principal} WHERE owner_team IS NULL), (SELECT count(*) FROM {principal} WHERE last_active_at < now() - interval '90 days')
+		FROM {ispm_nhi_dashboard_cache} WHERE platform = 'all'`)).Scan(&admins, &unowned, &idle, &wantAdmins, &wantUnowned, &wantIdle); err != nil {
+		t.Fatal(err)
+	}
+	if admins != wantAdmins || unowned != wantUnowned || idle != wantIdle || admins != 2 || unowned != 1 || idle != 1 {
+		t.Errorf("score page %d %d %d, inventory %d %d %d", admins, unowned, idle, wantAdmins, wantUnowned, wantIdle)
+	}
+}

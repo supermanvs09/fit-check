@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -282,19 +283,22 @@ func summarize(t *tally, now time.Time) obj {
 				pillarHit[k]++
 			}
 		}
-		if !s.owned && s.typ != "" {
+		// the same meaning as in the inventory: a key of an administrator is
+		// not one more administrator
+		key := slices.Contains([]string{"access_key", "token", "secret", "certificate"}, s.typ)
+		if !s.owned && !key {
 			with["no_owner"]++
 		}
-		if s.privileged {
+		if s.privileged && !key {
 			with["privileged"]++
 		}
-		if s.active != nil && days(*s.active, now) >= 90 {
+		if !key && s.active != nil && days(*s.active, now) >= 90 {
 			with["inactive_90d"]++
 		}
 		if s.expires != nil && s.expires.After(now) && days(now, *s.expires) < 30 {
 			with["expiring_30d"]++
 		}
-		if !s.enabled {
+		if !s.enabled && !key {
 			with["disabled"]++
 		}
 	}

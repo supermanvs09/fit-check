@@ -115,7 +115,11 @@ func run(args []string) error {
 				return err
 			}
 		}
-		return addUser(ctx, db, *work, *email, *name, *role, pw)
+		if err := addUser(ctx, db, *work, *email, *name, *role, pw); err != nil {
+			return err
+		}
+		fmt.Printf("%s can sign in to %s as %s\n", *email, *work, *role)
+		return nil
 	case "scan":
 		t, err := db.TenantBySlug(ctx, *work)
 		if err != nil {

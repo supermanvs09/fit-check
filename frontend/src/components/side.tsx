@@ -90,7 +90,7 @@ function Reading({ list, onGo, rail }: { list?: Connection[]; onGo?: () => void;
     <Named rail={rail} text={text}>
       <Link href="/integrations" onClick={onGo} className="block rounded-md px-3 py-2.5 text-sm transition-colors hover:bg-sunken rail:grid rail:h-10 rail:place-items-center rail:p-0">
         <span className="flex items-center gap-2 font-medium"><span className={cn("size-2 shrink-0 rounded-full", bad ? "bg-bad" : first ? "bg-progress" : list.length ? "bg-good" : "bg-ink-3")} /><span className="truncate rail:sr-only">{text}</span></span>
-        <span className="mt-2 flex items-center gap-2.5 rail:hidden"><span aria-hidden className="block h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--track)]"><span className="block h-full rounded-full bg-progress" style={{ width: `${list.length ? (ok / list.length) * 100 : 0}%` }} /></span><span className="num text-ink-2">{ok} of {list.length} <span className="sr-only">connections are read</span></span></span>
+        {list.length > 0 && <span className="mt-2 flex items-center gap-2.5 rail:hidden"><span aria-hidden className="block h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--track)]"><span className="block h-full rounded-full bg-progress" style={{ width: `${list.length ? (ok / list.length) * 100 : 0}%` }} /></span><span className="num text-ink-2">{ok} of {list.length} <span className="sr-only">connections are read</span></span></span>}
       </Link>
     </Named>
   );
