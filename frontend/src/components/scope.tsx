@@ -5,9 +5,9 @@ import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { int } from "@/lib/format";
 import { useConnections, useNames, useScope } from "@/lib/hooks";
-import type { Connection } from "@/lib/types";
+import type { Place } from "@/lib/types";
 import { PlatformMark, PlatformStack } from "./brand";
-import { Button, Segmented } from "./ui";
+import { Button, Input, Segmented } from "./ui";
 
 /** What the whole dashboard shows: every platform, some platforms, or some single accounts. */
 export function ScopePicker({ className }: { className?: string }) {
@@ -25,15 +25,17 @@ export function ScopePicker({ className }: { className?: string }) {
     </Popover.Root>
   );
 }
+const names = (all: string[]) => (all.length > 3 ? `${all.slice(0, 2).join(", ")} and ${all.length - 2} more` : all.join(", "));
 /** Mounted anew each time it opens, so it starts from what is saved. */
-function Pick({ all, s, onDone }: { all: Connection[]; s: ReturnType<typeof useScope>; onDone: () => void }) {
+function Pick({ all, s, onDone }: { all: Place[]; s: ReturnType<typeof useScope>; onDone: () => void }) {
   const n = useNames(), [by, setBy] = useState(s.connections.length ? "connections" : "platforms"), [picked, setPicked] = useState<string[]>(s.connections.length ? s.connections : s.platforms);
-  const platforms = [...new Set(all.map((c) => c.platform))].map((k) => ({ id: k, platform: k, name: n.platform(k), sub: all.filter((c) => c.platform === k).map((c) => c.display_name).join(", "), count: all.filter((c) => c.platform === k).reduce((a, c) => a + c.identities, 0) })).sort((a, b) => b.count - a.count);
-  const rows = by === "platforms" ? platforms : all.map((c) => ({ id: c.id, platform: c.platform, name: c.display_name, sub: `${n.short(c.platform)}, ${c.scope_id}`, count: c.identities })), flip = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+  const platforms = [...new Set(all.map((c) => c.platform))].map((k) => ({ id: k, platform: k, name: n.platform(k), sub: names(all.filter((c) => c.platform === k).map((c) => c.display_name)), count: all.filter((c) => c.platform === k).reduce((a, c) => a + c.identities, 0) })).sort((a, b) => b.count - a.count);
+  const [text, setText] = useState(""), word = text.trim().toLowerCase(), found = (by === "platforms" ? platforms : all.map((c) => ({ id: c.id, platform: c.platform, name: c.display_name, sub: `${n.short(c.platform)}, ${c.scope_id}`, count: c.identities }))).filter((r) => !word || `${r.name} ${r.sub}`.toLowerCase().includes(word)), rows = found.slice(0, 200), flip = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
   return (
     <>
       <div className="px-4 pb-3 pt-4"><h2 className="text-md">What this dashboard shows</h2><p className="mb-3 text-sm text-ink-2">Every page and every number follows it. Only for you.</p>
-        <Segmented label="Choose by" value={by} onChange={(v) => { setBy(v); setPicked([]); }} items={[{ key: "platforms", label: "Platforms" }, { key: "connections", label: "Single connections" }]} /></div>
+        <Segmented label="Choose by" value={by} onChange={(v) => { setBy(v); setPicked([]); setText(""); }} items={[{ key: "platforms", label: "Platforms" }, { key: "connections", label: "Single connections" }]} />
+        {(by === "platforms" ? platforms : all).length > 10 && <Input type="search" aria-label="Find one" placeholder="Name or account" value={text} onChange={(e) => setText(e.target.value)} className="mt-2.5" />}</div>
       <ul className="min-h-0 flex-1 overflow-y-auto border-t p-1.5">
         {rows.map((r) => { const on = picked.includes(r.id); return (
           <li key={r.id}><button type="button" role="checkbox" aria-checked={on} onClick={() => flip(r.id)} className={cn("item flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-sunken", on && "bg-sunken")}>
@@ -41,6 +43,7 @@ function Pick({ all, s, onDone }: { all: Connection[]; s: ReturnType<typeof useS
             <span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.name}</span><span className="block truncate text-sm text-ink-2">{r.sub}</span></span><span className="num text-sm text-ink-2" title="Non-human identities">{int(r.count)}</span>
             <span className={cn("grid size-[18px] shrink-0 place-items-center rounded-[4px] border", on ? "border-brand bg-brand text-on-brand" : "border-line-strong")}>{on && <CheckIcon weight="bold" className="size-3" />}</span>
           </button></li>); })}
+        {found.length === 0 && <li className="px-2.5 py-6 text-center text-ink-2">Nothing matches</li>}{found.length > rows.length && <li className="px-2.5 py-2 text-sm text-ink-2">{found.length - rows.length} more. Type a part of the name.</li>}
       </ul>
       <div className="flex items-center justify-between gap-2 border-t p-3"><Button look="quiet" disabled={s.all} onClick={() => { s.set({}); onDone(); }}>Show everything</Button><Button look="primary" disabled={!picked.length} onClick={() => { s.set({ [by]: picked }); onDone(); }}>Show these</Button></div>
     </>

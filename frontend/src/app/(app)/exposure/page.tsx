@@ -6,14 +6,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { ago, dateTime, human, plural } from "@/lib/format";
-import { HOST, useAct, useCan, useGet, useParam } from "@/lib/hooks";
+import { HOST, useAct, useCan, useParam } from "@/lib/hooks";
 import type { Leak, Repo } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { Said, Steps } from "@/components/finding";
 import { Severity, Status, usePerson, Who } from "@/components/labels";
 import { FilterBar, ListTable, PickBar, useList, usePicked } from "@/components/lists";
 import { StatRow } from "@/components/stats";
-import { Badge, Button, Dialog, Empty, LinkButton, Load, Note, Page, Panel, Rows, Table, Tabs, type Row } from "@/components/ui";
+import { Badge, Button, Dialog, Empty, LinkButton, Note, Page, Panel, Rows, Tabs, type Row } from "@/components/ui";
 
 type Counts = { review: number; confirmed: number; fixed: number; dismissed: number; live: number };
 const WORKS: Record<string, [string, "bad" | "good" | "neutral"]> = { live: ["Still works", "bad"], dead: ["No longer works", "good"], unknown: ["Not known if it works", "neutral"] };
@@ -70,12 +70,13 @@ function LeakDrawer({ r, onClose, ask }: { r: Leak; onClose: () => void; ask: (a
   );
 }
 function Repos() {
-  const q = useGet<Repo[]>("/repositories"), scan = useAct((r: Repo) => api.post(`/repositories/${r.id}/history`, {}), { done: "Asked for. The scanner takes it with its next run." });
+  const list = useList<Repo, unknown>("/repositories"), scan = useAct((r: Repo) => api.post(`/repositories/${r.id}/history`, {}), { done: "Asked for. The scanner takes it with its next run." });
   return (
     <div className="mt-4 space-y-4">
       <Note>Your scanner delivers what it finds. Asking for the whole history puts a repository in its queue.</Note>
-      <Panel body="p-0"><Load q={q}>{(d) => d.length === 0 ? <Empty title="No repositories yet" icon={FolderGit2}>They appear when the scanner reports for the first time.</Empty> : (
-        <Table label="Repositories" head={["Repository", "Open", "Found in all", "Last scanned", "History", { label: "", className: "w-40" }]}>{d.map((r) => <tr key={r.id}><td><div className="flex items-center gap-3"><PlatformTile name={r.code_host} tip /><div className="min-w-0"><p className="truncate font-medium">{r.path}</p><p className="text-sm text-ink-2">{r.default_branch}, {r.is_private ? "private" : "public"}</p></div></div></td><td className="num">{r.open || <span className="text-ink-3">–</span>}</td><td className="num text-ink-2">{r.total || "–"}</td><td className="whitespace-nowrap text-ink-2">{r.last_scanned_at ? ago(r.last_scanned_at) : "Never"}</td><td className="text-ink-2">{r.history_status === "done" ? `Searched ${ago(r.history_at)}` : r.history_status === "queued" ? "In the queue" : r.history_status === "running" ? "Searching now" : r.history_status === "failed" ? "Failed" : "Not searched"}</td><td className="text-right">{!["queued", "running"].includes(r.history_status ?? "") && <Button size="sm" busy={scan.isPending && scan.variables?.id === r.id} onClick={() => scan.mutate(r)}><History />{r.history_status === "done" ? "Search again" : "Search history"}</Button>}</td></tr>)}</Table>)}</Load></Panel>
+      <FilterBar list={list} placeholder="Name of a repository" />
+      <ListTable<Repo> list={list} id={(r) => r.id} label="Repositories" head={["Repository", "Open", "Found in all", "Last scanned", "History", { label: "", className: "w-40" }]} empty={{ title: "No repositories yet", text: "They appear when the scanner reports for the first time.", icon: FolderGit2 }}
+        row={(r) => <><td><div className="flex items-center gap-3"><PlatformTile name={r.code_host} tip /><div className="min-w-0"><p className="truncate font-medium">{r.path}</p><p className="text-sm text-ink-2">{r.default_branch}, {r.is_private ? "private" : "public"}</p></div></div></td><td className="num">{r.open || <span className="text-ink-3">–</span>}</td><td className="num text-ink-2">{r.total || "–"}</td><td className="whitespace-nowrap text-ink-2">{r.last_scanned_at ? ago(r.last_scanned_at) : "Never"}</td><td className="text-ink-2">{r.history_status === "done" ? `Searched ${ago(r.history_at)}` : r.history_status === "queued" ? "In the queue" : r.history_status === "running" ? "Searching now" : r.history_status === "failed" ? "Failed" : "Not searched"}</td><td className="text-right">{!["queued", "running"].includes(r.history_status ?? "") && <Button size="sm" busy={scan.isPending && scan.variables?.id === r.id} onClick={() => scan.mutate(r)}><History />{r.history_status === "done" ? "Search again" : "Search history"}</Button>}</td></>} />
     </div>
   );
 }

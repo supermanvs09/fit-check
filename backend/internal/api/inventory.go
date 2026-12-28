@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -31,22 +30,31 @@ func (a *API) filters(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return a.keep(c, []any{"filters", s.key()}, func(c *web.Ctx) (any, error) { return a.facets(c, s) })
+}
+
+// facets are the choices in the filters, each with how often it occurs. The
+// identities are read once for all of theirs.
+func (a *API) facets(c *web.Ctx, s scope) (any, error) {
 	args := &store.Args{}
 	t := args.Add(c.Tenant.ID)
-	pw := "{principal} p WHERE p.tenant_id = " + t + " AND p.deleted_at IS NULL" + s.where(args, "p.platform", "p.connection_id")
+	pw := "p.tenant_id = " + t + " AND p.deleted_at IS NULL" + s.where(args, "p.platform", "p.connection_id")
 	cw := "{credential} c WHERE c.tenant_id = " + t + " AND c.deleted_at IS NULL" + s.where(args, "c.platform", "c.connection_id")
 	lw := "{access_role} l WHERE l.tenant_id = " + t + " AND l.deleted_at IS NULL" + s.where(args, "l.platform", "l.connection_id")
 	ow := "{resource} o WHERE o.tenant_id = " + t + " AND o.deleted_at IS NULL" + s.where(args, "o.platform", "o.connection_id")
 	facet := func(name, col, from string) string {
-		return "(SELECT coalesce(json_agg(x), '[]') FROM (SELECT " + col + " AS " + name + ", count(*) AS count FROM " + from + " AND " + col + " IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1) x)"
+		return "(SELECT coalesce(json_agg(x), '[]') FROM (SELECT " + col + " AS " + name + ", count(*) AS count FROM " + from + " AND " + col + " IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200) x)"
 	}
-	return c.One(`SELECT `+facet("type", "p.platform", pw)+` AS platforms, `+facet("type", "p.principal_type", pw)+` AS principal_types, `+facet("class", "p.identity_class", pw)+` AS identity_classes,
-		`+facet("type", "p.nhi_subtype", pw)+` AS nhi_subtypes, `+facet("status", "CASE WHEN p.is_enabled THEN 'active' ELSE 'disabled' END", pw)+` AS statuses, `+facet("type", "p.owner_team", pw)+` AS owner_teams,
-		`+facet("type", "p.environment", pw)+` AS environments,
-		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT p.connection_id, pc.display_name, count(*) AS count FROM {principal} p JOIN {platform_connection} pc ON pc.id = p.connection_id
-			WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL`+s.where(args, "p.platform", "p.connection_id")+` GROUP BY 1, 2 ORDER BY 3 DESC, 2) x) AS connections,
+	one := func(name, col, extra string) string {
+		return "(SELECT coalesce(json_agg(x), '[]') FROM (SELECT " + col + " AS " + name + ", sum(n)::bigint AS count FROM g WHERE " + col + " IS NOT NULL" + extra + " GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 200) x)"
+	}
+	return c.One(`WITH g AS MATERIALIZED (SELECT p.platform, p.connection_id, p.principal_type, p.identity_class, p.nhi_subtype, p.is_enabled, p.owner_team, p.environment, count(*) AS n FROM {principal} p WHERE `+pw+` GROUP BY 1, 2, 3, 4, 5, 6, 7, 8)
+		SELECT `+one("type", "platform", "")+` AS platforms, `+one("type", "principal_type", "")+` AS principal_types, `+one("class", "identity_class", "")+` AS identity_classes,
+		`+one("type", "nhi_subtype", "")+` AS nhi_subtypes, `+one("status", "CASE WHEN is_enabled THEN 'active' ELSE 'disabled' END", "")+` AS statuses, `+one("type", "owner_team", "")+` AS owner_teams,
+		`+one("type", "environment", "")+` AS environments,
+		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT g.connection_id, pc.display_name, sum(g.n)::bigint AS count FROM g JOIN {platform_connection} pc ON pc.id = g.connection_id GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT 200) x) AS connections,
 		`+facet("type", "c.credential_type", cw)+` AS credential_types, `+facet("type", "c.secret_store", cw)+` AS secret_stores, `+facet("type", "l.role_type", lw)+` AS role_types, `+facet("type", "o.resource_type", ow)+` AS resource_types,
-		`+facet("type", "p.principal_type", strings.Replace(pw, "WHERE", "WHERE p.identity_class <> 'human' AND", 1))+` AS machine_types,
+		`+one("type", "principal_type", " AND identity_class <> 'human'")+` AS machine_types,
 		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT b.binding_type AS type, count(*) AS count FROM {binding} b JOIN {principal} p ON p.id = b.principal_id
 			WHERE b.tenant_id = `+t+` AND b.deleted_at IS NULL`+s.where(args, "p.platform", "p.connection_id")+` GROUP BY 1 ORDER BY 2 DESC, 1) x) AS binding_types`, args.List...)
 }
@@ -61,32 +69,45 @@ func (a *API) overview(c *web.Ctx) (any, error) {
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
+	return a.keep(c, []any{"overview", s.key()}, func(c *web.Ctx) (any, error) { return a.sums(c, s) })
+}
+
+// sums reads the identities and the credentials once each, and takes all the
+// numbers and charts of the overview from that.
+func (a *API) sums(c *web.Ctx, s scope) (any, error) {
 	args := &store.Args{}
 	t := args.Add(c.Tenant.ID)
 	pw := "p.tenant_id = " + t + " AND p.deleted_at IS NULL" + s.where(args, "p.platform", "p.connection_id")
 	cw := "c.tenant_id = " + t + " AND c.deleted_at IS NULL" + s.where(args, "c.platform", "c.connection_id")
 	nw := "n.tenant_id = " + t + " AND n.deleted_at IS NULL" + s.where(args, "n.platform", "n.id")
 	group := func(name, col, from string) string {
-		return "(SELECT coalesce(json_agg(x), '[]') FROM (SELECT " + col + " AS " + name + ", count(*) AS count FROM " + from + " GROUP BY 1 ORDER BY 2 DESC, 1) x)"
+		return "(SELECT coalesce(json_agg(x), '[]') FROM (SELECT " + col + " AS " + name + ", sum(n)::bigint AS count FROM " + from + " GROUP BY 1 ORDER BY 2 DESC, 1) x)"
 	}
-	return c.One(`WITH p AS MATERIALIZED (SELECT * FROM {principal} p WHERE `+pw+`), c AS MATERIALIZED (SELECT * FROM {credential} c WHERE `+cw+`), n AS (SELECT * FROM {platform_connection} n WHERE `+nw+`)
+	sum := func(from, when string) string {
+		return "(SELECT coalesce(sum(n) FILTER (WHERE " + when + "), 0)::bigint FROM " + from + ")"
+	}
+	return c.One(`WITH p AS MATERIALIZED (SELECT platform, principal_type, identity_class, is_enabled, is_privileged, owner_team IS NULL AS unowned, coalesce(last_active_at < now() - interval '90 days', false) AS idle, greatest(first_seen::date, current_date - 30) AS seen, count(*) AS n
+				FROM {principal} p WHERE `+pw+` GROUP BY 1, 2, 3, 4, 5, 6, 7, 8),
+			c AS MATERIALIZED (SELECT credential_type, is_exposed, is_long_lived, CASE WHEN expires_at <= now() THEN 'expired' WHEN expires_at <= now() + interval '30 days' THEN 'soon' ELSE '' END AS ends,
+				CASE WHEN last_used_at IS NULL THEN 'never_used' WHEN last_used_at >= now() - interval '7 days' THEN 'used_7d' WHEN last_used_at >= now() - interval '30 days' THEN 'used_30d' WHEN last_used_at >= now() - interval '90 days' THEN 'used_90d' ELSE 'idle_90d' END AS used, count(*) AS n
+				FROM {credential} c WHERE `+cw+` GROUP BY 1, 2, 3, 4, 5),
+			n AS (SELECT * FROM {platform_connection} n WHERE `+nw+`)
 		SELECT json_build_object(
-			'total_identities', (SELECT count(*) FROM p), 'non_human_identities', (SELECT count(*) FROM p WHERE identity_class <> 'human'),
-			'privileged_identities', (SELECT count(*) FROM p WHERE is_privileged), 'disabled_identities', (SELECT count(*) FROM p WHERE NOT is_enabled),
-			'unowned_identities', (SELECT count(*) FROM p WHERE identity_class <> 'human' AND owner_team IS NULL), 'idle_identities', (SELECT count(*) FROM p WHERE last_active_at < now() - interval '90 days'),
-			'total_credentials', (SELECT count(*) FROM c), 'exposed_credentials', (SELECT count(*) FROM c WHERE is_exposed), 'long_lived_credentials', (SELECT count(*) FROM c WHERE is_long_lived),
-			'expiring_soon_credentials', (SELECT count(*) FROM c WHERE expires_at > now() AND expires_at <= now() + interval '30 days'), 'expired_credentials', (SELECT count(*) FROM c WHERE expires_at <= now()),
-			'wildcard_bindings', (SELECT count(*) FROM {binding} b JOIN p ON p.id = b.principal_id WHERE b.deleted_at IS NULL AND b.is_wildcard_subject),
+			'total_identities', `+sum("p", "true")+`, 'non_human_identities', `+sum("p", "identity_class <> 'human'")+`,
+			'privileged_identities', `+sum("p", "is_privileged")+`, 'disabled_identities', `+sum("p", "NOT is_enabled")+`,
+			'unowned_identities', `+sum("p", "identity_class <> 'human' AND unowned")+`, 'idle_identities', `+sum("p", "idle")+`,
+			'total_credentials', `+sum("c", "true")+`, 'exposed_credentials', `+sum("c", "is_exposed")+`, 'long_lived_credentials', `+sum("c", "is_long_lived")+`,
+			'expiring_soon_credentials', `+sum("c", "ends = 'soon'")+`, 'expired_credentials', `+sum("c", "ends = 'expired'")+`,
+			'wildcard_bindings', (SELECT count(*) FROM {binding} b JOIN {principal} p ON p.id = b.principal_id WHERE b.deleted_at IS NULL AND b.is_wildcard_subject AND `+pw+`),
 			'active_connections', (SELECT count(*) FROM n WHERE status = 'active'), 'total_connections', (SELECT count(*) FROM n)) AS kpis,
 		json_build_object(
 			'identities_by_platform', `+group("type", "platform", "p")+`, 'identities_by_principal_type', `+group("type", "principal_type", "p")+`, 'identities_by_identity_class', `+group("class", "identity_class", "p")+`,
 			'identities_by_status', `+group("status", "CASE WHEN is_enabled THEN 'active' ELSE 'disabled' END", "p")+`,
-			'identity_growth', (SELECT json_agg(json_build_object('date', d::date, 'count', (SELECT count(*) FROM p WHERE first_seen < d + interval '1 day')) ORDER BY d) FROM generate_series(current_date - 29, current_date, interval '1 day') d),
+			'identity_growth', (SELECT json_agg(json_build_object('date', d::date, 'count', (SELECT coalesce(sum(n), 0) FROM p WHERE seen <= d::date)) ORDER BY d) FROM generate_series(current_date - 29, current_date, interval '1 day') d),
 			'credential_types', `+group("type", "credential_type", "c")+`,
 			'credentials_expiring_soon', (SELECT coalesce(json_agg(x), '[]') FROM (SELECT c.id, coalesce(c.display_name, c.native_id) AS name, c.platform, c.credential_type, floor(extract(epoch FROM c.expires_at - now()) / 86400)::int AS days_until_expiry, p.display_name AS principal_name
-				FROM c LEFT JOIN p ON p.id = c.principal_id WHERE c.status = 'active' AND c.expires_at > now() AND c.expires_at <= now() + interval '30 days' ORDER BY c.expires_at LIMIT 10) x),
-			'credential_utilization', (SELECT json_agg(json_build_object('bucket', b, 'count', (SELECT count(*) FROM c WHERE b = CASE WHEN last_used_at IS NULL THEN 'never_used' WHEN last_used_at >= now() - interval '7 days' THEN 'used_7d'
-				WHEN last_used_at >= now() - interval '30 days' THEN 'used_30d' WHEN last_used_at >= now() - interval '90 days' THEN 'used_90d' ELSE 'idle_90d' END)) ORDER BY o)
+				FROM {credential} c LEFT JOIN {principal} p ON p.id = c.principal_id AND p.deleted_at IS NULL WHERE `+cw+` AND c.status = 'active' AND c.expires_at > now() AND c.expires_at <= now() + interval '30 days' ORDER BY c.expires_at LIMIT 10) x),
+			'credential_utilization', (SELECT json_agg(json_build_object('bucket', b, 'count', (SELECT coalesce(sum(n), 0) FROM c WHERE used = b)) ORDER BY o)
 				FROM unnest(ARRAY['used_7d','used_30d','used_90d','idle_90d','never_used']) WITH ORDINALITY u(b, o))) AS charts,
 		(SELECT row_to_json(x) FROM (SELECT r.id AS sync_run_id, r.connection_id, r.run_type, r.status, r.objects_seen, r.objects_written, r.started_at, r.finished_at FROM {sync_run} r JOIN n ON n.id = r.connection_id
 			ORDER BY r.finished_at DESC NULLS LAST, r.started_at DESC LIMIT 1) x) AS recent_sync`, args.List...)
@@ -127,22 +148,16 @@ func (a *API) identities(c *web.Ctx) (any, error) {
 	if idle > 0 {
 		w += " AND p.last_active_at < now() - make_interval(days => " + args.Add(idle) + ")"
 	}
-	sort := "p." + by
-	if by == "score" {
-		sort = "sp.score"
-	}
-	if by == "display_name" {
-		sort = "lower(p.display_name)"
-	}
-	out, err := list(c, pg, identityCols+`, pc.display_name AS connection_name, sp.score, sp.band, sp.checks_failed,
+	sort := map[string]string{"last_seen": "p.last_seen " + dir, "first_seen": "p.first_seen " + dir, "display_name": "lower(p.display_name) " + dir, "last_active_at": "p.last_active_at " + dir + " NULLS LAST", "score": "sp.score " + dir + " NULLS LAST"}[by]
+	out, err := list(c, pg, "p.id", identityCols+`, pc.display_name AS connection_name, sp.score, sp.band, sp.checks_failed,
 		(SELECT count(*) FROM {credential} k WHERE k.principal_id = p.id AND k.deleted_at IS NULL) AS credential_count, (SELECT count(*) FROM {binding} b WHERE b.principal_id = p.id AND b.deleted_at IS NULL) AS binding_count`,
 		"{principal} p JOIN {platform_connection} pc ON pc.id = p.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = p.tenant_id AND sp.subject_id = p.id WHERE "+w,
-		sort+" "+dir+" NULLS LAST, p.id", args)
+		sort+", p.id", args)
 	if err != nil {
 		return nil, err
 	}
 	args = &store.Args{}
-	return counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE p.is_privileged) AS privileged, count(*) FILTER (WHERE p.owner_team IS NULL) AS unowned, count(*) FILTER (WHERE p.last_active_at < now() - interval '90 days') AS idle, count(*) FILTER (WHERE NOT p.is_enabled) AS disabled,
+	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE p.is_privileged) AS privileged, count(*) FILTER (WHERE p.owner_team IS NULL) AS unowned, count(*) FILTER (WHERE p.last_active_at < now() - interval '90 days') AS idle, count(*) FILTER (WHERE NOT p.is_enabled) AS disabled,
 			count(*) FILTER (WHERE p.first_seen > now() - interval '30 days') AS new_last_30d
 		FROM {principal} p WHERE p.tenant_id = `+args.Add(c.Tenant.ID)+` AND p.deleted_at IS NULL`+anyOf(args, "p.identity_class", classes)+s.where(args, "p.platform", "p.connection_id"), args)
 }
@@ -154,10 +169,10 @@ func (a *API) identity(c *web.Ctx) (any, error) {
 	out, err := c.One(`SELECT (SELECT row_to_json(x) FROM (SELECT `+identityCols+`, p.created_at_source, p.last_sync_run_id) x) AS identity,
 		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, credential_type, native_id, secret_store, is_plaintext, status, is_long_lived, is_exposed, created_at_source, floor(extract(epoch FROM now() - created_at_source) / 86400)::int AS age_days, expires_at,
 			CASE WHEN expires_at > now() THEN floor(extract(epoch FROM expires_at - now()) / 86400)::int END AS days_until_expiry, last_used_at, host(last_used_source_ip) AS last_used_source_ip, last_rotated_at
-			FROM {credential} WHERE principal_id = p.id AND deleted_at IS NULL ORDER BY is_exposed DESC, created_at_source) x) AS credentials,
+			FROM {credential} WHERE principal_id = p.id AND deleted_at IS NULL ORDER BY is_exposed DESC, created_at_source LIMIT 500) x) AS credentials,
 		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, binding_type, workload_ref, workload_kind, issuer_uri, subject_claim, is_wildcard_subject, bound_network_cidr::text AS bound_network_cidr, trust_condition
-			FROM {binding} WHERE principal_id = p.id AND deleted_at IS NULL ORDER BY is_wildcard_subject DESC NULLS LAST, id) x) AS bindings,
-		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, source_type, source_ref, effect, actions, target_resources, conditions, is_admin_grant FROM {entitlement} WHERE principal_id = p.id AND deleted_at IS NULL ORDER BY effect, source_type, id) x) AS entitlements,
+			FROM {binding} WHERE principal_id = p.id AND deleted_at IS NULL ORDER BY is_wildcard_subject DESC NULLS LAST, id LIMIT 500) x) AS bindings,
+		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, source_type, source_ref, effect, actions, target_resources, conditions, is_admin_grant FROM {entitlement} WHERE principal_id = p.id AND deleted_at IS NULL ORDER BY effect, source_type, id LIMIT 500) x) AS entitlements,
 		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT r.id, r.native_id AS resource_path, r.resource_type, r.display_name, r.sensitivity FROM {resource} r WHERE r.tenant_id = p.tenant_id AND r.deleted_at IS NULL AND r.connection_id = p.connection_id
 			AND EXISTS (SELECT 1 FROM {entitlement} e, unnest(e.target_resources) t WHERE e.principal_id = p.id AND e.deleted_at IS NULL AND e.effect = 'allow' AND (t = '*' OR t = r.native_id OR t = r.native_id || '/*'))
 			ORDER BY array_position(ARRAY['restricted','confidential','internal','public'], r.sensitivity::text), r.display_name LIMIT 500) x) AS reachable_resources,
@@ -188,7 +203,7 @@ func (a *API) credentials(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	args := &store.Args{}
-	w := "c.tenant_id = " + args.Add(c.Tenant.ID) + " AND c.deleted_at IS NULL" + s.where(args, "c.platform", "c.connection_id") + search(args, q, "c.native_id", "c.display_name", "p.display_name") + anyOf(args, "c.credential_type", types) +
+	w := "c.tenant_id = " + args.Add(c.Tenant.ID) + " AND c.deleted_at IS NULL" + s.where(args, "c.platform", "c.connection_id") + searchVia(args, q, "{credential}", "c.id", "native_id", "display_name") + anyOf(args, "c.credential_type", types) +
 		anyOf(args, "c.status", status) + anyOf(args, "c.secret_store", stores) + anyOf(args, "sp.band", bands) + isBool(args, "c.is_exposed", exposed) + isBool(args, "c.is_long_lived", long) + isBool(args, "c.is_plaintext", plain) +
 		isBool(args, "(coalesce(c.owner_team, p.owner_team) IS NOT NULL)", owned) + isBool(args, "coalesce(c.expires_at <= now(), false)", expired)
 	if owner != "" {
@@ -210,7 +225,7 @@ func (a *API) credentials(c *web.Ctx) (any, error) {
 	case "display_name":
 		sort = "lower(coalesce(c.display_name, c.native_id))"
 	}
-	out, err := list(c, pg, credentialCols+`, CASE WHEN p.id IS NOT NULL THEN json_build_object('id', p.id, 'display_name', p.display_name, 'resource_path', p.resource_path) END AS principal,
+	out, err := list(c, pg, "c.id", credentialCols+`, CASE WHEN p.id IS NOT NULL THEN json_build_object('id', p.id, 'display_name', p.display_name, 'resource_path', p.resource_path) END AS principal,
 		coalesce(c.owner_team, p.owner_team) AS owner_team, c.connection_id, pc.display_name AS connection_name, sp.score, sp.band, sp.checks_failed`,
 		"{credential} c LEFT JOIN {principal} p ON p.id = c.principal_id LEFT JOIN {platform_connection} pc ON pc.id = c.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = c.tenant_id AND sp.subject_id = c.id WHERE "+w,
 		sort+" "+dir+" NULLS LAST, c.id", args)
@@ -218,7 +233,7 @@ func (a *API) credentials(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	args = &store.Args{}
-	return counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE c.expires_at BETWEEN now() AND now() + interval '30 days') AS expiring, count(*) FILTER (WHERE c.expires_at <= now()) AS expired, count(*) FILTER (WHERE c.is_exposed) AS exposed, count(*) FILTER (WHERE c.is_plaintext) AS plaintext,
+	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE c.expires_at BETWEEN now() AND now() + interval '30 days') AS expiring, count(*) FILTER (WHERE c.expires_at <= now()) AS expired, count(*) FILTER (WHERE c.is_exposed) AS exposed, count(*) FILTER (WHERE c.is_plaintext) AS plaintext,
 			count(*) FILTER (WHERE c.is_long_lived) AS long_lived, count(*) FILTER (WHERE c.last_used_at < now() - interval '90 days') AS unused, count(*) FILTER (WHERE c.created_at_source < now() - interval '90 days' AND coalesce(c.last_rotated_at, c.created_at_source) < now() - interval '90 days') AS old
 		FROM {credential} c WHERE c.tenant_id = `+args.Add(c.Tenant.ID)+` AND c.deleted_at IS NULL`+s.where(args, "c.platform", "c.connection_id"), args)
 }
@@ -251,17 +266,17 @@ func (a *API) roles(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + " AND r.deleted_at IS NULL" + s.where(args, "r.platform", "r.connection_id") + search(args, q, "r.display_name", "r.native_id") + anyOf(args, "r.role_type", types) + isBool(args, "r.is_admin", admin)
-	out, err := list(c, pg, `r.id, r.display_name, r.platform, r.role_type, r.scope, r.is_builtin, r.is_admin, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen,
-		(SELECT count(*) FROM {role_assignment} x WHERE x.role_id = r.id AND x.deleted_at IS NULL) AS holders, (SELECT count(*) FROM {entitlement} e WHERE e.role_id = r.id AND e.deleted_at IS NULL) AS rules,
+	out, err := list(c, pg, "r.id", `r.id, r.display_name, r.platform, r.role_type, r.scope, r.is_builtin, r.is_admin, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen,
+		r.holders, r.entitlements,
 		(SELECT count(*) FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.subject_id = r.id AND f.status = 'open') AS open_findings`,
 		"{access_role} r JOIN {platform_connection} pc ON pc.id = r.connection_id WHERE "+w,
-		map[string]string{"holders": "holders", "display_name": "lower(r.display_name)", "last_seen": "r.last_seen"}[by]+" "+dir+" NULLS LAST, r.id", args)
+		map[string]string{"holders": "r.holders", "display_name": "lower(r.display_name)", "last_seen": "r.last_seen"}[by]+" "+dir+", r.id", args)
 	if err != nil {
 		return nil, err
 	}
 	args = &store.Args{}
-	return counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE admin) AS admin, count(*) FILTER (WHERE n = 0) AS unused, count(*) FILTER (WHERE bad) AS failing, coalesce(sum(n) FILTER (WHERE admin), 0) AS admin_holders FROM (
-			SELECT r.is_admin AS admin, (SELECT count(*) FROM {role_assignment} x WHERE x.role_id = r.id AND x.deleted_at IS NULL) AS n, EXISTS (SELECT 1 FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.subject_id = r.id AND f.status = 'open') AS bad
+	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE admin) AS admin, count(*) FILTER (WHERE n = 0) AS unused, count(*) FILTER (WHERE bad) AS failing, coalesce(sum(n) FILTER (WHERE admin), 0) AS admin_holders FROM (
+			SELECT r.is_admin AS admin, r.holders AS n, EXISTS (SELECT 1 FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.subject_id = r.id AND f.status = 'open') AS bad
 			FROM {access_role} r WHERE r.tenant_id = `+args.Add(c.Tenant.ID)+` AND r.deleted_at IS NULL`+s.where(args, "r.platform", "r.connection_id")+`) x`, args)
 }
 
@@ -277,10 +292,8 @@ func (a *API) groups(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	w := "g.tenant_id = " + args.Add(c.Tenant.ID) + " AND g.deleted_at IS NULL" + s.where(args, "g.platform", "g.connection_id") + search(args, q, "g.display_name", "g.native_id")
-	return list(c, pg, `g.id, g.display_name, g.platform, g.native_id, g.connection_id, pc.display_name AS connection_name, g.first_seen, g.last_seen,
-		(SELECT count(*) FROM {group_member} m WHERE m.group_id = g.id AND m.deleted_at IS NULL) AS members,
-		(SELECT count(*) FROM {role_assignment} x WHERE x.assignee_type = 'group' AND x.assignee_id = g.id AND x.deleted_at IS NULL) AS roles`,
-		"{directory_group} g JOIN {platform_connection} pc ON pc.id = g.connection_id WHERE "+w, "members DESC, lower(g.display_name), g.id", args)
+	return list(c, pg, "g.id", `g.id, g.display_name, g.platform, g.native_id, g.connection_id, pc.display_name AS connection_name, g.first_seen, g.last_seen, g.members, g.roles`,
+		"{directory_group} g JOIN {platform_connection} pc ON pc.id = g.connection_id WHERE "+w, "g.members DESC, lower(g.display_name), g.id", args)
 }
 
 func (a *API) resources(c *web.Ctx) (any, error) {
@@ -296,15 +309,14 @@ func (a *API) resources(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + " AND r.deleted_at IS NULL" + s.where(args, "r.platform", "r.connection_id") + search(args, q, "r.display_name", "r.native_id") + anyOf(args, "r.resource_type", types) + anyOf(args, "r.sensitivity", sens) + isBool(args, "r.is_public", public)
-	out, err := list(c, pg, `r.id, r.display_name, r.platform, r.resource_type, r.sensitivity, r.is_public, r.owner_team, r.region, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen,
-		(SELECT count(DISTINCT l.from_id) FROM {ispm_subject_links} l WHERE l.tenant_id = r.tenant_id AND l.to_id = r.id AND l.relation = 'can_reach') AS reached_by`,
+	out, err := list(c, pg, "r.id", `r.id, r.display_name, r.platform, r.resource_type, r.sensitivity, r.is_public, r.owner_team, r.region, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen, r.reached_by`,
 		"{resource} r JOIN {platform_connection} pc ON pc.id = r.connection_id WHERE "+w,
-		map[string]string{"sensitivity": "array_position(ARRAY['public','internal','confidential','restricted'], r.sensitivity::text)", "display_name": "lower(r.display_name)", "reached_by": "reached_by"}[by]+" "+dir+" NULLS LAST, lower(r.display_name), r.id", args)
+		map[string]string{"sensitivity": "array_position(ARRAY['public','internal','confidential','restricted'], r.sensitivity::text)", "display_name": "lower(r.display_name)", "reached_by": "r.reached_by"}[by]+" "+dir+", lower(r.display_name), r.id", args)
 	if err != nil {
 		return nil, err
 	}
 	args = &store.Args{}
-	return counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE r.sensitivity IN ('restricted', 'confidential')) AS sensitive, count(*) FILTER (WHERE r.is_public) AS public, count(*) FILTER (WHERE r.owner_team IS NULL) AS unowned
+	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE r.sensitivity IN ('restricted', 'confidential')) AS sensitive, count(*) FILTER (WHERE r.is_public) AS public, count(*) FILTER (WHERE r.owner_team IS NULL) AS unowned
 		FROM {resource} r WHERE r.tenant_id = `+args.Add(c.Tenant.ID)+` AND r.deleted_at IS NULL`+s.where(args, "r.platform", "r.connection_id"), args)
 }
 
@@ -410,7 +422,7 @@ func (a *API) changes(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	args := &store.Args{}
-	w := "o.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "o.platform", "o.connection_id") + search(args, q, "o.display_name", "o.actor", "p.display_name") + anyOf(args, "o.object_class", class) + anyOf(args, "o.change_type", kind)
+	w := "o.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "o.platform", "o.connection_id") + searchVia(args, q, "{object_change}", "o.id", "display_name", "actor") + anyOf(args, "o.object_class", class) + anyOf(args, "o.change_type", kind)
 	if object != "" {
 		id := args.Add(object)
 		w += " AND (o.object_id = " + id + " OR o.principal_id = " + id + ")"
@@ -421,13 +433,13 @@ func (a *API) changes(c *web.Ctx) (any, error) {
 	if days > 0 {
 		w += " AND o.detected_at > now() - make_interval(days => " + args.Add(days) + ")"
 	}
-	out, err := list(c, pg, `o.id, o.platform, o.connection_id, pc.display_name AS connection_name, o.object_class, o.object_id, o.principal_id, p.display_name AS principal_name, o.display_name, o.change_type, o.fields, o.actor, o.detected_at, o.sync_run_id,
+	out, err := list(c, pg, "o.id", `o.id, o.platform, o.connection_id, pc.display_name AS connection_name, o.object_class, o.object_id, o.principal_id, p.display_name AS principal_name, o.display_name, o.change_type, o.fields, o.actor, o.detected_at, o.sync_run_id,
 		(SELECT x.type FROM {object_index} x WHERE x.id = o.object_id LIMIT 1) AS type`,
 		"{object_change} o JOIN {platform_connection} pc ON pc.id = o.connection_id LEFT JOIN {principal} p ON p.id = o.principal_id WHERE "+w, "o.detected_at DESC, o.id DESC", args)
 	if err != nil {
 		return nil, err
 	}
 	args = &store.Args{}
-	return counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE o.change_type = 'created') AS created, count(*) FILTER (WHERE o.change_type = 'modified') AS modified, count(*) FILTER (WHERE o.change_type = 'deleted') AS deleted, count(*) FILTER (WHERE o.object_class IN ('role_assignment', 'entitlement', 'binding')) AS access
+	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE o.change_type = 'created') AS created, count(*) FILTER (WHERE o.change_type = 'modified') AS modified, count(*) FILTER (WHERE o.change_type = 'deleted') AS deleted, count(*) FILTER (WHERE o.object_class IN ('role_assignment', 'entitlement', 'binding')) AS access
 		FROM {object_change} o WHERE o.tenant_id = `+args.Add(c.Tenant.ID)+` AND o.detected_at > now() - interval '30 days'`+s.where(args, "o.platform", "o.connection_id"), args)
 }

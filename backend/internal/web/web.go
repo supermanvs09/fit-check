@@ -343,10 +343,10 @@ type Page struct{ Number, Size int }
 // Offset is how many rows come before the page.
 func (p Page) Offset() int { return (p.Number - 1) * p.Size }
 
-// Info is the pagination block of an answer.
-func (p Page) Info(total int) map[string]int {
-	pages := (total + p.Size - 1) / p.Size
-	return map[string]int{"page": p.Number, "page_size": p.Size, "total_count": total, "total_pages": pages}
+// Info is the pagination block of an answer. more says that there are more
+// rows than were counted.
+func (p Page) Info(total int, more bool) map[string]any {
+	return map[string]any{"page": p.Number, "page_size": p.Size, "total_count": total, "total_pages": (total + p.Size - 1) / p.Size, "more": more}
 }
 
 // Page reads page and page_size.

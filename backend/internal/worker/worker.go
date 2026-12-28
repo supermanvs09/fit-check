@@ -39,11 +39,13 @@ type Worker struct {
 	mu     sync.Mutex
 	ask    map[string]string    // workspace -> why the checks should run again
 	looked map[string]time.Time // last time behaviour was compared
+
+	Changed func(tenant string) // told when the data of a workspace is new
 }
 
 // New makes a worker. Nothing happens before Run.
 func New(cfg *config.Config, db *store.DB) *Worker {
-	return &Worker{cfg: cfg, db: db, wake: make(chan struct{}, 1), ask: map[string]string{}, looked: map[string]time.Time{}}
+	return &Worker{cfg: cfg, db: db, wake: make(chan struct{}, 1), ask: map[string]string{}, looked: map[string]time.Time{}, Changed: func(string) {}}
 }
 
 // Wake tells the worker that there is something to do.
@@ -219,6 +221,7 @@ func (w *Worker) readOne(ctx context.Context, t *store.Tenant) (bool, error) {
 	// also written when the service is being stopped
 	fctx, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer done()
+	w.Changed(t.ID)
 	slog.Info("sync", "workspace", t.Slug, "platform", platform, "run", run, "status", status, "seen", res.Seen, "written", res.Written)
 	return true, ingest.Finish(fctx, w.db, t, run, status, res, problem, time.Now())
 }
@@ -299,6 +302,7 @@ func (w *Worker) score(ctx context.Context, t *store.Tenant) error {
 		return nil
 	}
 	if err == nil {
+		w.Changed(t.ID)
 		slog.Info("posture", "workspace", t.Slug, "score", sum.Score, "open", sum.Open, "why", why)
 	}
 	return err
@@ -327,6 +331,7 @@ func (w *Worker) behaviour(ctx context.Context, t *store.Tenant) error {
 	}
 	n, err := behaviour.Detect(ctx, w.db, t, time.Now())
 	if n > 0 {
+		w.Changed(t.ID)
 		slog.Info("behaviour", "workspace", t.Slug, "new", n)
 	}
 	return err

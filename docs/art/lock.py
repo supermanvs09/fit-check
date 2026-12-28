@@ -1,4 +1,4 @@
-# The lock of the login page, in four layers. Own work, no stock material. Needs Blender as a Python module:
+# The lock of the login page, in layers: the circuit board as wide as the whole card, unlit and lit, and the lock on it. Own work, no stock material. Needs Blender as a Python module:
 #   pip install bpy pillow && python lock.py folder 840 44, then python layers.py folder from this directory.
 import bpy, bmesh, json, math, random, sys
 from bpy_extras.object_utils import world_to_camera_view
@@ -160,22 +160,29 @@ w=bpy.data.worlds.new('w'); sc.world=w; w.use_nodes=True; w.node_tree.nodes['Bac
 q=sc.render; q.engine='CYCLES'; q.resolution_x=q.resolution_y=SIZE; q.image_settings.file_format='PNG'; q.image_settings.color_mode='RGBA'; q.threads_mode='FIXED'; q.threads=4
 sc.cycles.samples=SPP; sc.cycles.use_denoising=True; sc.cycles.max_bounces=6; sc.view_settings.view_transform='Khronos PBR Neutral'
 BAR=[o for o in sc.objects if o.name.startswith('shackle')]; CASE=[o for o in sc.objects if o.name.startswith(('body','rim','glyph','foot'))]; DIGITS=[o for o in sc.objects if o.type=='FONT']
-def shot(name): q.filepath=out+'/'+name+'.png'; bpy.ops.render.render(write_still=True)
+WIDE,TALL=2.4,1.5  # how much larger than the picture of the lock the board is
+def shot(name,wide=False):
+    q.resolution_x,q.resolution_y=(round(SIZE*WIDE),round(SIZE*TALL)) if wide else (SIZE,SIZE)
+    cam.angle=2*math.atan(view*(WIDE if wide else 1)/2/dist); q.filepath=out+'/'+name+'.png'; bpy.ops.render.render(write_still=True)
 def light(on):
     for m,p in ((HOT,1.05),(RIM,2.6),(GLYPH,.95),(LIT,.8)): m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=p if on else .04
-shot('lit')
+for o in BAR+CASE: o.visible_camera=False
+shot('glow',True)
 light(False)
 for o in DIGITS: o.hide_render=True
-for o in BAR+CASE: o.visible_camera=False
-shot('board')
+shot('board',True)
 q.film_transparent=True
 rest=[o for o in sc.objects if o.type in ('MESH','CURVE') and o not in BAR+CASE]
 for o in rest: o.visible_camera=False
 for o in CASE: o.visible_camera=not o.name.startswith('cut')
 shot('case')
-for o in CASE: o.hide_render=True
 for o in BAR: o.visible_camera=True
+light(True)
+shot('lit')
+light(False)
+for o in CASE: o.hide_render=True
 shot('bar')
+cam.angle=2*math.atan(view/2/dist)
 # where things stand in the picture, in parts of 100: the lit lines, the way of the bar, the sign on the case
 bpy.context.view_layer.update()
 def at(p): v=world_to_camera_view(sc,co,Vector(p)); return [round(v.x*100,2),round(100-v.y*100,2)]

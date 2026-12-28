@@ -2,8 +2,8 @@
 import json,math,re,sys
 from PIL import Image
 d=sys.argv[1]; pub='../../frontend/public/brand/lock/'
-for k in ('board','case','bar','lit'):
-    i=Image.open(f'{d}/{k}.png'); i=i.convert('RGBA' if k in('case','bar') else 'RGB'); i.save(pub+k+'.webp',quality=86,alpha_quality=92,method=6)
+for k in ('board','glow','case','bar','lit'):
+    i=Image.open(f'{d}/{k}.png'); i=i.convert('RGBA' if k in('case','bar','lit') else 'RGB'); i.save(pub+k+'.webp',quality=82,alpha_quality=92,method=6)
 p=json.load(open(d+'/places.json')); out=[]
 for l in p['lines']:
     n=sum(math.dist(a,b) for a,b in zip(l,l[1:])); inside=sum(-2<x<102 and -2<y<102 for x,y in l)/len(l)

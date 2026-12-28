@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 
@@ -52,16 +53,11 @@ func (a *API) home(c *web.Ctx) (any, error) {
 		}
 		return " AND false"
 	}
-	raw, err := c.One(`SELECT
-		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL AND p.identity_class <> 'human'`+on("p.platform", "p.connection_id")+`) AS identities,
-		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL AND p.identity_class <> 'human' AND p.first_seen > now() - interval '30 days'`+on("p.platform", "p.connection_id")+`) AS identities_new,
-		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL AND p.identity_class = 'human'`+on("p.platform", "p.connection_id")+`) AS people,
-		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL AND p.identity_class <> 'human' AND p.is_privileged`+on("p.platform", "p.connection_id")+`) AS privileged,
-		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL AND p.identity_class <> 'human' AND p.owner_team IS NULL`+on("p.platform", "p.connection_id")+`) AS unowned,
-		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL AND p.identity_class <> 'human' AND p.last_active_at < now() - interval '90 days'`+on("p.platform", "p.connection_id")+`) AS idle,
-		(SELECT count(*) FROM {credential} k WHERE k.tenant_id = `+t+` AND k.deleted_at IS NULL`+on("k.platform", "k.connection_id")+`) AS credentials,
-		(SELECT count(*) FROM {credential} k WHERE k.tenant_id = `+t+` AND k.deleted_at IS NULL AND k.expires_at BETWEEN now() AND now() + interval '30 days'`+on("k.platform", "k.connection_id")+`) AS expiring,
-		(SELECT count(*) FROM {activity_event} e WHERE e.tenant_id = `+t+` AND e.at > now() - interval '24 hours'`+on("e.platform", "e.connection_id")+`) AS events_24h`, args.List...)
+	raw, err := a.sum(c, `SELECT p.*, k.*, (SELECT count(*) FROM {activity_event} e WHERE e.tenant_id = `+t+` AND e.at > now() - interval '24 hours'`+on("e.platform", "e.connection_id")+`) AS events_24h
+		FROM (SELECT count(*) FILTER (WHERE m) AS identities, count(*) FILTER (WHERE m AND p.first_seen > now() - interval '30 days') AS identities_new, count(*) FILTER (WHERE NOT m) AS people, count(*) FILTER (WHERE m AND p.is_privileged) AS privileged,
+				count(*) FILTER (WHERE m AND p.owner_team IS NULL) AS unowned, count(*) FILTER (WHERE m AND p.last_active_at < now() - interval '90 days') AS idle
+			FROM {principal} p, LATERAL (SELECT p.identity_class <> 'human' AS m) y WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL`+on("p.platform", "p.connection_id")+`) p,
+			(SELECT count(*) AS credentials, count(*) FILTER (WHERE k.expires_at BETWEEN now() AND now() + interval '30 days') AS expiring FROM {credential} k WHERE k.tenant_id = `+t+` AND k.deleted_at IS NULL`+on("k.platform", "k.connection_id")+`) k`, args)
 	if err != nil {
 		return nil, err
 	}
@@ -70,9 +66,10 @@ func (a *API) home(c *web.Ctx) (any, error) {
 	args = &store.Args{}
 	t, me := args.Add(c.Tenant.ID), args.Add(c.User.Email)
 	// One list, sorted by how much each thing matters. rank: what waits for
-	// this person comes before what anybody could do.
+	// this person comes before what anybody could do. Two of each kind are
+	// always there, however many alerts there are.
 
-	out["todo"], err = c.List(`SELECT * FROM (
+	out["todo"], err = c.List(`SELECT kind, id, title, detail, severity, platform, at, rank, type, subject_id, what, ref FROM (SELECT *, row_number() OVER (PARTITION BY kind ORDER BY array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC, id) AS nth FROM (
 			(SELECT 'plan_review' AS kind, r.plan_id AS id, r.title, 'Written by ' || r.created_by AS detail, r.risk_level AS severity, r.platform, r.submitted_at AS at, 0 AS rank, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1) AS type, r.subject_id, '' AS what, '' AS ref FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'in_review' AND r.created_by <> `+me+`
 				AND NOT EXISTS (SELECT 1 FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id AND v.approver = `+me+`)`+see(c.Can(authz.Approve))+on("r.platform", "r.connection_id")+` ORDER BY r.submitted_at LIMIT 8)
 			UNION ALL (SELECT 'plan_apply', r.plan_id, r.title, CASE WHEN r.due_at IS NULL THEN 'Approved, not carried out yet' ELSE 'Due ' || to_char(r.due_at, 'FMDD Mon') END, r.risk_level, r.platform, r.updated_at, 1, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1), r.subject_id, '', '' FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'approved'`+see(c.Can(authz.Write))+on("r.platform", "r.connection_id")+` ORDER BY r.due_at NULLS LAST LIMIT 8)
@@ -81,50 +78,61 @@ func (a *API) home(c *web.Ctx) (any, error) {
 				AND NOT EXISTS (SELECT 1 FROM {alert} l WHERE l.kind = 'exposed_secret' AND l.ref_id = f.id AND l.status = 'open')`+see(c.Can(authz.Exposure) && s.empty())+` ORDER BY f.detected_at DESC LIMIT 4)
 			UNION ALL (SELECT 'anomaly', x.id, x.title, x.observed, x.severity, x.platform, x.last_at, 2, p.principal_type, p.id, x.kind, '' FROM {behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = `+t+` AND x.status = 'new'
 				AND NOT EXISTS (SELECT 1 FROM {alert} l WHERE l.kind = 'anomaly' AND l.subject_id = x.principal_id AND l.status = 'open')`+see(c.Can(authz.Write))+on("p.platform", "p.connection_id")+` ORDER BY x.last_at DESC LIMIT 4)
-		) x ORDER BY (kind IN ('alert','leak','anomaly') AND severity <> 'critical'), rank, array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC LIMIT 16`, args.List...)
+		) x) x ORDER BY (nth > 2 AND severity <> 'critical'), (kind IN ('alert','leak','anomaly') AND severity <> 'critical'), rank, array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC, id LIMIT 16`, args.List...)
 	if err != nil {
 		return nil, err
 	}
 
 	args = &store.Args{}
 	t, me = args.Add(c.Tenant.ID), args.Add(c.User.Email)
-	out["waiting"], err = c.One(`SELECT
-		(SELECT count(*) FROM {alert} l WHERE l.tenant_id = `+t+` AND l.status = 'open'`+on("l.platform", "l.connection_id")+`) AS alerts,
-		(SELECT count(*) FROM {alert} l WHERE l.tenant_id = `+t+` AND l.status = 'open' AND l.severity = 'critical'`+on("l.platform", "l.connection_id")+`) AS critical_alerts,
-		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'in_review' AND r.created_by <> `+me+see(c.Can(authz.Approve))+on("r.platform", "r.connection_id")+`) AS plans_review,
-		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'approved'`+on("r.platform", "r.connection_id")+`) AS plans_apply,
-		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status IN ('draft','in_review','approved','applied','not_fixed')`+on("r.platform", "r.connection_id")+`) AS plans_open,
-		(SELECT count(*) FROM {behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = `+t+` AND x.status = 'new'`+on("p.platform", "p.connection_id")+`) AS anomalies,
-		(SELECT count(*) FROM {secret_finding} f WHERE f.tenant_id = `+t+` AND f.detection_status = 'active' AND f.decision IS NULL`+see(c.Can(authz.Exposure))+`) AS leaks,
-		(SELECT count(*) FROM {investigation} i WHERE i.tenant_id = `+t+` AND i.status <> 'closed') AS investigations`, args.List...)
-	if err != nil {
+	waiting := `SELECT
+		(SELECT count(*) FROM {alert} l WHERE l.tenant_id = ` + t + ` AND l.status = 'open'` + on("l.platform", "l.connection_id") + `) AS alerts,
+		(SELECT count(*) FROM {alert} l WHERE l.tenant_id = ` + t + ` AND l.status = 'open' AND l.severity = 'critical'` + on("l.platform", "l.connection_id") + `) AS critical_alerts,
+		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status = 'in_review' AND r.created_by <> ` + me + see(c.Can(authz.Approve)) + on("r.platform", "r.connection_id") + `) AS plans_review,
+		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status = 'approved'` + on("r.platform", "r.connection_id") + `) AS plans_apply,
+		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status IN ('draft','in_review','approved','applied','not_fixed')` + on("r.platform", "r.connection_id") + `) AS plans_open,
+		(SELECT count(*) FROM {behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = ` + t + ` AND x.status = 'new'` + on("p.platform", "p.connection_id") + `) AS anomalies,
+		(SELECT count(*) FROM {secret_finding} f WHERE f.tenant_id = ` + t + ` AND f.detection_status = 'active' AND f.decision IS NULL` + see(c.Can(authz.Exposure)) + `) AS leaks,
+		(SELECT count(*) FROM {investigation} i WHERE i.tenant_id = ` + t + ` AND i.status <> 'closed') AS investigations`
+	if out["waiting"], err = c.One(waiting, args.List...); err != nil {
 		return nil, err
 	}
 
-	for key, q := range map[string]func(*store.Args) string{
+	parts := map[string]func(*store.Args) string{
 		"expiring": func(args *store.Args) string {
 			return `SELECT k.id, coalesce(k.display_name, k.native_id) AS name, k.platform, k.credential_type AS type, k.expires_at, p.id AS holder_id, p.display_name AS holder, coalesce(k.owner_team, p.owner_team) AS owner_team FROM {credential} k LEFT JOIN {principal} p ON p.id = k.principal_id
 				WHERE k.tenant_id = ` + args.Add(c.Tenant.ID) + ` AND k.deleted_at IS NULL AND k.expires_at BETWEEN now() AND now() + interval '30 days'` + s.where(args, "k.platform", "k.connection_id") + ` ORDER BY k.expires_at, k.id LIMIT 6`
 		},
 		"connections": func(args *store.Args) string {
-			return `SELECT n.id, n.display_name AS name, n.platform, n.status, n.last_full_sync, n.last_error, (SELECT round(avg(score), 1) FROM {ispm_subject_posture} x WHERE x.tenant_id = n.tenant_id AND x.connection_id = n.id) AS score, (SELECT count(*) FROM {principal} p WHERE p.connection_id = n.id AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities
-				FROM {platform_connection} n WHERE n.tenant_id = ` + args.Add(c.Tenant.ID) + ` AND n.deleted_at IS NULL` + s.where(args, "n.platform", "n.id") + ` ORDER BY array_position(ARRAY['auth_failed','degraded'], n.status::text), n.platform, lower(n.display_name)`
+			t := args.Add(c.Tenant.ID)
+			// the ones in trouble, then the weakest: a person looks at a handful
+			return `SELECT x.*, (SELECT count(*) FROM {principal} p WHERE p.connection_id = x.id AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities FROM (SELECT n.id, n.display_name AS name, n.platform, n.status, n.last_full_sync, n.last_error, s.score,
+					count(*) OVER () AS of, count(*) FILTER (WHERE n.status IN ('auth_failed','unreachable','error')) OVER () AS trouble
+				FROM {platform_connection} n LEFT JOIN (SELECT connection_id, round(avg(score), 1) AS score FROM {ispm_subject_posture} WHERE tenant_id = ` + t + ` GROUP BY 1) s ON s.connection_id = n.id WHERE n.tenant_id = ` + t + ` AND n.deleted_at IS NULL` + s.where(args, "n.platform", "n.id") + `
+				ORDER BY array_position(ARRAY['auth_failed','unreachable','error'], n.status::text), s.score NULLS LAST, n.platform, lower(n.display_name) LIMIT 12) x ORDER BY array_position(ARRAY['auth_failed','unreachable','error'], x.status::text), x.score NULLS LAST, x.platform, lower(x.name)`
 		},
 		"changes": func(args *store.Args) string {
 			return `SELECT o.id, o.change_type, o.object_class, o.object_id, o.display_name AS name, o.platform, o.actor, o.detected_at AS at, (SELECT i.type FROM {object_index} i WHERE i.id = o.object_id LIMIT 1) AS type, (SELECT json_agg(f->>'field') FROM jsonb_array_elements(o.fields) f) AS fields
 				FROM {object_change} o WHERE o.tenant_id = ` + args.Add(c.Tenant.ID) + s.where(args, "o.platform", "o.connection_id") + ` AND o.object_class IN ('principal','credential','access_role') ORDER BY o.detected_at DESC, o.id DESC LIMIT 7`
 		},
 		"calls": func(args *store.Args) string {
-			return `SELECT d::date AS date, count(e.id) AS total, count(e.id) FILTER (WHERE e.result = 'denied') AS denied FROM generate_series(current_date - 13, current_date, interval '1 day') d LEFT JOIN {activity_event} e ON e.tenant_id = ` + args.Add(c.Tenant.ID) + ` AND e.at >= d AND e.at < d + interval '1 day'` + s.where(args, "e.platform", "e.connection_id") + ` GROUP BY 1 ORDER BY 1`
+			return `SELECT d::date AS date, coalesce(sum(e.total), 0)::bigint AS total, coalesce(sum(e.denied), 0)::bigint AS denied FROM generate_series(current_date - 13, current_date, interval '1 day') d LEFT JOIN {activity_daily} e ON e.tenant_id = ` + args.Add(c.Tenant.ID) + ` AND e.kind = 'all' AND e.day = d::date` + s.where(args, "e.platform", "e.connection_id") + ` GROUP BY 1 ORDER BY 1`
 		},
-	} {
-		args := &store.Args{}
-		q := q(args)
-		if out[key], err = c.List(q, args.List...); err != nil {
-			return nil, err
-		}
 	}
-	return out, nil
+	var jobs []func() error
+	var mu sync.Mutex
+	for key, q := range parts {
+		jobs = append(jobs, func() error {
+			args := &store.Args{}
+			q := q(args)
+			rows, err := c.List(q, args.List...)
+			mu.Lock()
+			out[key] = rows
+			mu.Unlock()
+			return err
+		})
+	}
+	return out, together(jobs...)
 }
 
 // named adds what the platform itself calls each of these things: the stored
@@ -189,13 +197,18 @@ func (a *API) trends(c *web.Ctx) (any, error) {
 	if !known {
 		kept = " AND false"
 	}
-	there := func(table, alias, extra string) string {
-		return `(SELECT count(*) FROM {` + table + `} ` + alias + ` WHERE ` + alias + `.tenant_id = ` + t + ` AND ` + alias + `.first_seen < d + interval '1 day' AND (` + alias + `.deleted_at IS NULL OR ` + alias + `.deleted_at >= d + interval '1 day')` + extra + s.where(args, alias+".platform", alias+".connection_id") + `)`
+	// Each table is read once: how many came on a day, how many went on a day.
+	days := func(name, table, class, came, gone string) string {
+		return name + ` AS MATERIALIZED (SELECT greatest(` + came + `::date, current_date - 29) AS came, ` + gone + `::date AS gone, ` + class + ` AS human, count(*) AS n FROM {` + table + `} o WHERE o.tenant_id = ` + t + s.where(args, "o.platform", "o.connection_id") + ` GROUP BY 1, 2, 3)`
 	}
-	return c.List(`SELECT d::date AS date, `+there("principal", "p", " AND p.identity_class <> 'human'")+` AS identities, `+there("principal", "p", " AND p.identity_class = 'human'")+` AS people, `+there("credential", "k", "")+` AS credentials,
-			(SELECT count(*) FROM {alert} l WHERE l.tenant_id = `+t+` AND l.created_at < d + interval '1 day' AND (l.closed_at IS NULL OR l.closed_at >= d + interval '1 day')`+s.where(args, "l.platform", "l.connection_id")+`) AS alerts,
+	there := func(name, extra string) string {
+		return `(SELECT coalesce(sum(n), 0)::bigint FROM ` + name + ` WHERE came <= d::date AND (gone IS NULL OR gone > d::date)` + extra + `)`
+	}
+	q := `WITH ` + days("p", "principal", "o.identity_class = 'human'", "o.first_seen", "o.deleted_at") + `, ` + days("k", "credential", "false", "o.first_seen", "o.deleted_at") + `, ` + days("l", "alert", "false", "o.created_at", "o.closed_at") + `
+		SELECT d::date AS date, ` + there("p", " AND NOT human") + ` AS identities, ` + there("p", " AND human") + ` AS people, ` + there("k", "") + ` AS credentials, ` + there("l", "") + ` AS alerts,
 			x.fleet_score AS score, x.total_findings AS findings, x.critical_count AS critical, x.high_count AS high, (x.subjects_with->>'privileged')::int AS privileged, (x.subjects_with->>'no_owner')::int AS unowned,
 			(x.subjects_with->>'inactive_90d')::int AS idle, (x.subjects_with->>'expiring_30d')::int AS expiring
 		FROM generate_series(current_date - 29, current_date, interval '1 day') d
-		LEFT JOIN {ispm_nhi_dashboard_cache} x ON x.tenant_id = `+t+` AND x.platform = `+args.Add(platform)+` AND x.snapshot_date = d::date`+kept+` ORDER BY 1`, args.List...)
+		LEFT JOIN {ispm_nhi_dashboard_cache} x ON x.tenant_id = ` + t + ` AND x.platform = ` + args.Add(platform) + ` AND x.snapshot_date = d::date` + kept + ` ORDER BY 1`
+	return a.keep(c, []any{q, args.List}, func(c *web.Ctx) (any, error) { return c.List(q, args.List...) })
 }

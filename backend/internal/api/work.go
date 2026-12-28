@@ -33,10 +33,10 @@ func (a *API) alerts(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	base := "a.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "a.platform", "a.connection_id")
-	counts, err := c.One(`SELECT count(*) FILTER (WHERE status = 'open') AS open, count(*) FILTER (WHERE status = 'acknowledged') AS acknowledged, count(*) FILTER (WHERE status = 'closed') AS closed,
+	counts, err := a.sum(c, `SELECT count(*) FILTER (WHERE status = 'open') AS open, count(*) FILTER (WHERE status = 'acknowledged') AS acknowledged, count(*) FILTER (WHERE status = 'closed') AS closed,
 		count(*) FILTER (WHERE status <> 'closed' AND severity = 'critical') AS critical, count(*) FILTER (WHERE status <> 'closed' AND severity = 'high') AS high,
 		(SELECT coalesce(json_object_agg(kind, n), '{}') FROM (SELECT kind, count(*) AS n FROM {alert} a WHERE `+base+` AND status <> 'closed' GROUP BY 1) k) AS kinds,
-		count(*) FILTER (WHERE created_at > now() - interval '7 days') AS last_7d FROM {alert} a WHERE `+base, args.List...)
+		count(*) FILTER (WHERE created_at > now() - interval '7 days') AS last_7d FROM {alert} a WHERE `+base, args)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (a *API) alerts(c *web.Ctx) (any, error) {
 	if subject != "" {
 		w += " AND a.subject_id = " + args.Add(subject)
 	}
-	out, err := list(c, pg, `a.id, a.kind, a.severity, a.platform, a.connection_id, n.display_name AS connection_name, a.subject_type, nullif(a.subject_id, '') AS subject_id, a.subject_name, a.title, a.detail, a.ref_type, a.ref_id, a.status, a.assigned_to, a.created_at, a.closed_by, a.closed_at,
+	out, err := list(c, pg, "a.id", `a.id, a.kind, a.severity, a.platform, a.connection_id, n.display_name AS connection_name, a.subject_type, nullif(a.subject_id, '') AS subject_id, a.subject_name, a.title, a.detail, a.ref_type, a.ref_id, a.status, a.assigned_to, a.created_at, a.closed_by, a.closed_at,
 		(SELECT o.type FROM {object_index} o WHERE o.id = a.subject_id LIMIT 1) AS type, sp.score, sp.band, sp.owner_team`,
 		"{alert} a LEFT JOIN {platform_connection} n ON n.id = a.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = a.tenant_id AND sp.subject_id = a.subject_id WHERE "+w,
 		"(a.status = 'closed'), a.created_at DESC, a.id", args)
@@ -168,7 +168,7 @@ func (a *API) plans(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	base := "r.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "r.platform", "r.connection_id")
-	counts, err := c.One("SELECT coalesce(json_object_agg(status, n), '{}') AS by_status FROM (SELECT status, count(*) AS n FROM {remediation_plans} r WHERE "+base+" GROUP BY 1) x", args.List...)
+	counts, err := a.sum(c, "SELECT coalesce(json_object_agg(status, n), '{}') AS by_status FROM (SELECT status, count(*) AS n FROM {remediation_plans} r WHERE "+base+" GROUP BY 1) x", args)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func (a *API) plans(c *web.Ctx) (any, error) {
 		me := args.Add(c.User.Email)
 		w += " AND (r.assigned_to = " + me + " OR r.created_by = " + me + ")"
 	}
-	out, err := list(c, pg, planCols, "{remediation_plans} r LEFT JOIN {platform_connection} n ON n.id = r.connection_id WHERE "+w,
+	out, err := list(c, pg, "r.plan_id", planCols, "{remediation_plans} r LEFT JOIN {platform_connection} n ON n.id = r.connection_id WHERE "+w,
 		"array_position(ARRAY['in_review','approved','not_fixed','draft','applied','verified','rejected','cancelled'], r.status::text), r.due_at NULLS LAST, r.created_at DESC, r.plan_id", args)
 	if m, ok := out.(obj); ok {
 		m["counts"] = counts
@@ -548,16 +548,16 @@ func (a *API) exposure(c *web.Ctx) (any, error) {
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
-	counts, err := c.One(`SELECT count(*) FILTER (WHERE `+leakViews["review"]+`) AS review, count(*) FILTER (WHERE `+leakViews["confirmed"]+`) AS confirmed, count(*) FILTER (WHERE `+leakViews["fixed"]+`) AS fixed, count(*) FILTER (WHERE `+leakViews["dismissed"]+`) AS dismissed,
+	counts, err := a.sum(c, `SELECT count(*) FILTER (WHERE `+leakViews["review"]+`) AS review, count(*) FILTER (WHERE `+leakViews["confirmed"]+`) AS confirmed, count(*) FILTER (WHERE `+leakViews["fixed"]+`) AS fixed, count(*) FILTER (WHERE `+leakViews["dismissed"]+`) AS dismissed,
 		count(*) FILTER (WHERE f.detection_status = 'active' AND f.verification = 'live' AND f.decision IS DISTINCT FROM 'false_alarm') AS live,
-		(SELECT count(*) FROM {credential} k WHERE k.tenant_id = $1 AND k.deleted_at IS NULL AND k.is_exposed) AS credentials FROM {secret_finding} f WHERE f.tenant_id = $1`, c.Tenant.ID)
+		(SELECT count(*) FROM {credential} k WHERE k.tenant_id = $1 AND k.deleted_at IS NULL AND k.is_exposed) AS credentials FROM {secret_finding} f WHERE f.tenant_id = $1`, &store.Args{List: []any{c.Tenant.ID}})
 	if err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
 	w := "f.tenant_id = " + args.Add(c.Tenant.ID) + " AND " + leakViews[view] + search(args, q, "f.repository_path", "f.file_path", "f.secret_type", "f.committer_email") + anyOf(args, "f.code_host", hosts) + anyOf(args, "f.repository_path", repos) +
 		anyOf(args, "f.secret_type", kinds) + anyOf(args, "f.verification", state) + isBool(args, "f.in_history", history)
-	out, err := list(c, pg, leakCols, "{secret_finding} f WHERE "+w, "(f.verification = 'live') DESC, f.detected_at DESC, f.id", args)
+	out, err := list(c, pg, "f.id", leakCols, "{secret_finding} f WHERE "+w, "(f.verification = 'live') DESC, f.detected_at DESC, f.id", args)
 	if m, ok := out.(obj); ok {
 		m["counts"] = counts
 	}
@@ -643,12 +643,16 @@ func (a *API) actOnLeaks(c *web.Ctx) (any, error) {
 }
 
 func (a *API) repositories(c *web.Ctx) (any, error) {
-	if err := noParams(c); err != nil {
+	p := c.Params()
+	pg, q, hosts := p.Page(), p.Text("search"), p.CSV("code_host")
+	if err := p.Err(); err != nil {
 		return nil, err
 	}
-	return c.List(`SELECT r.id, r.code_host, r.path, r.default_branch, r.is_private, r.last_scanned_at, left(r.last_commit, 10) AS last_commit, r.history_status, r.history_at, r.history_by,
-		(SELECT count(*) FROM {secret_finding} f WHERE f.tenant_id = r.tenant_id AND f.repository_path = r.path AND f.detection_status = 'active' AND f.decision IS DISTINCT FROM 'false_alarm') AS open,
-		(SELECT count(*) FROM {secret_finding} f WHERE f.tenant_id = r.tenant_id AND f.repository_path = r.path) AS total FROM {code_repository} r WHERE r.tenant_id = $1 ORDER BY open DESC, r.path`, c.Tenant.ID)
+	args := &store.Args{}
+	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + search(args, q, "r.path") + anyOf(args, "r.code_host", hosts)
+	return list(c, pg, "r.id", "r.id, r.code_host, r.path, r.default_branch, r.is_private, r.last_scanned_at, left(r.last_commit, 10) AS last_commit, r.history_status, r.history_at, r.history_by, coalesce(x.open, 0) AS open, coalesce(x.total, 0) AS total",
+		`{code_repository} r LEFT JOIN (SELECT repository_path, count(*) AS total, count(*) FILTER (WHERE detection_status = 'active' AND decision IS DISTINCT FROM 'false_alarm') AS open FROM {secret_finding} WHERE tenant_id = $1 GROUP BY 1) x ON x.repository_path = r.path WHERE `+w,
+		"coalesce(x.open, 0) DESC, r.path, r.id", args)
 }
 
 // scanHistory asks the scanner to read every old commit of a repository. The

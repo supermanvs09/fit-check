@@ -55,7 +55,7 @@ func (a *API) reports(c *web.Ctx) (any, error) {
 		kinds = append(kinds, k)
 	}
 	args := &store.Args{}
-	out, err := list(c, pg, "r.id, r.kind, r.title, r.platform, r.format, r.row_count, octet_length(r.file) AS size, r.created_by, r.created_at", "{report} r WHERE r.tenant_id = "+args.Add(c.Tenant.ID)+" AND r.kind <> ALL("+args.Add(hidden)+")", "r.created_at DESC, r.id", args)
+	out, err := list(c, pg, "r.id", "r.id, r.kind, r.title, r.platform, r.format, r.row_count, octet_length(r.file) AS size, r.created_by, r.created_at", "{report} r WHERE r.tenant_id = "+args.Add(c.Tenant.ID)+" AND r.kind <> ALL("+args.Add(hidden)+")", "r.created_at DESC, r.id", args)
 	if m, ok := out.(obj); ok {
 		m["kinds"] = kinds
 	}

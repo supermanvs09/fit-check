@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,17 +26,21 @@ type API struct {
 	cfg     *config.Config
 	db      *store.DB
 	auth    *authn.Service
+	memo    *memo
 	Rescore func(*store.Tenant) // asks the worker to run the checks again soon
 	Wake    func()              // tells the worker there is something to read
 }
 
 // New makes the API.
 func New(cfg *config.Config, db *store.DB, auth *authn.Service) *API {
-	return &API{cfg: cfg, db: db, auth: auth, Wake: func() {}, Rescore: func(*store.Tenant) {}}
+	return &API{cfg: cfg, db: db, auth: auth, memo: newMemo(), Wake: func() {}, Rescore: func(*store.Tenant) {}}
 }
 
 // rescore lets the numbers follow a decision without making the person wait.
 func (a *API) rescore(c *web.Ctx) { a.Rescore(c.Tenant) }
+
+// Changed is told by the worker when it wrote something for a workspace.
+func (a *API) Changed(tenant string) { a.memo.touched(tenant) }
 
 type handler func(*web.Ctx) (any, error)
 
@@ -148,6 +153,7 @@ func (a *API) Handler() http.Handler {
 	on("GET /reports/{id}/file", authz.Export, "REPORT_LOAD_FAILED", a.reportFile)
 	on("DELETE /reports/{id}", authz.Write, "REPORT_DELETE_FAILED", a.dropReport)
 	on("GET /connections", authz.Read, "CONNECTIONS_LOAD_FAILED", a.connections)
+	on("GET /connections/names", authz.Read, "CONNECTIONS_LOAD_FAILED", a.connectionNames)
 	on("POST /connections", authz.Integrations, "CONNECTION_SAVE_FAILED", a.addConnection)
 	on("POST /connections/check", authz.Integrations, "CONNECTION_CHECK_FAILED", a.checkDraft)
 	on("GET /connections/{id}", authz.Read, "CONNECTION_LOAD_FAILED", a.connection)
@@ -176,6 +182,9 @@ func (a *API) guard(need authz.Capability, module string, h handler) http.Handle
 			return
 		}
 		out, err := h(c)
+		if r.Method != http.MethodGet {
+			a.memo.touched(t.ID)
+		}
 		if err != nil {
 			web.Fail(w, r, err, module)
 			return
@@ -220,6 +229,11 @@ func (a *API) scope(c *web.Ctx, p *web.Params) (scope, error) {
 	return s, err
 }
 
+// key names the choice for answers that are kept.
+func (s scope) key() []any {
+	return []any{s.Platforms, s.Connections, s.picked.platforms, s.picked.connections}
+}
+
 func (s scope) empty() bool {
 	return len(s.Platforms)+len(s.Connections)+len(s.picked.platforms)+len(s.picked.connections) == 0
 }
@@ -240,31 +254,60 @@ func (s scope) where(args *store.Args, platform, connection string) string {
 	return q
 }
 
-// list answers one page of a query together with its size.
-func list(c *web.Ctx, pg web.Page, cols, from, order string, args *store.Args) (any, error) {
-	var total int
-	if err := c.DB.Pool.QueryRow(c, c.SQL("SELECT count(*) FROM "+from), args.List...).Scan(&total); err != nil {
+// countUpTo is where counting a list stops. Nobody turns 400 pages; the search
+// and the filters are the way to go. What a company has in all is in the
+// numbers above the list.
+const countUpTo = 10_000
+
+// total counts up to countUpTo rows.
+func total(c *web.Ctx, from string, args *store.Args) (n int, more bool, err error) {
+	err = c.DB.Pool.QueryRow(c, c.SQL("SELECT count(*) FROM (SELECT 1 FROM "+from+" LIMIT "+strconv.Itoa(countUpTo+1)+") x"), args.List...).Scan(&n)
+	return min(n, countUpTo), n > countUpTo, err
+}
+
+func paged(pg web.Page, n int, more bool, rows json.RawMessage) obj {
+	return obj{"pagination": pg.Info(n, more), "data": rows}
+}
+
+// list answers one page of a query together with its size. First it finds the
+// ids of the rows on the page, then it works out everything else for those
+// alone. from ends with a WHERE, key is the id of a row.
+func list(c *web.Ctx, pg web.Page, key, cols, from, order string, args *store.Args) (any, error) {
+	var n int
+	var more bool
+	rows := json.RawMessage("[]")
+	own := &store.Args{List: append([]any{}, args.List...)}
+	jobs := []func() error{func() (err error) { n, more, err = total(c, from, args); return }}
+	if pg.Offset() < countUpTo {
+		jobs = append(jobs, func() (err error) {
+			page := " ORDER BY " + order + " LIMIT " + own.Add(pg.Size) + " OFFSET " + own.Add(pg.Offset())
+			if key == "" {
+				rows, err = c.List("SELECT "+cols+" FROM "+from+page, own.List...)
+				return
+			}
+			rows, err = c.List("SELECT "+cols+" FROM "+from+" AND "+key+" = ANY(ARRAY(SELECT "+key+" FROM "+from+page+")) ORDER BY "+order, own.List...)
+			return
+		})
+	}
+	if err := together(jobs...); err != nil {
 		return nil, err
 	}
-	rows := json.RawMessage("[]")
-	if total > pg.Offset() {
-		var err error
-		rows, err = c.List("SELECT "+cols+" FROM "+from+" ORDER BY "+order+" LIMIT "+args.Add(pg.Size)+" OFFSET "+args.Add(pg.Offset()), args.List...)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return obj{"pagination": pg.Info(total), "data": rows}, nil
+	return paged(pg, n, more, rows), nil
 }
 
 // counted adds the numbers for the tabs above a list. They count everything in
 // view, whatever the list below is filtered to.
-func counted(c *web.Ctx, out any, sql string, args *store.Args) (any, error) {
+// sum is one row of numbers over a whole table.
+func (a *API) sum(c *web.Ctx, sql string, args *store.Args) (any, error) {
+	return a.keep(c, []any{sql, args.List}, func(c *web.Ctx) (any, error) { return c.One(sql, args.List...) })
+}
+
+func (a *API) counted(c *web.Ctx, out any, sql string, args *store.Args) (any, error) {
 	m, ok := out.(obj)
 	if !ok {
 		return out, nil
 	}
-	n, err := c.One(sql, args.List...)
+	n, err := a.sum(c, sql, args)
 	m["counts"] = n
 	return m, err
 }
@@ -296,6 +339,20 @@ func search(args *store.Args, s string, cols ...string) string {
 	return " AND (" + strings.Join(cols, " OR ") + ")"
 }
 
+// searchVia finds rows by their own words or by the name of the identity they
+// belong to. Each half can use its own index, which one OR over two tables
+// cannot.
+func searchVia(args *store.Args, s, table, key string, cols ...string) string {
+	if s == "" {
+		return ""
+	}
+	p := args.Add(like(s))
+	for i := range cols {
+		cols[i] = "x." + cols[i] + " ILIKE " + p
+	}
+	return " AND " + key + " IN (SELECT x.id FROM " + table + " x WHERE " + strings.Join(cols, " OR ") + " UNION ALL SELECT x.id FROM " + table + " x JOIN {principal} y ON y.id = x.principal_id WHERE y.display_name ILIKE " + p + ")"
+}
+
 func isBool(args *store.Args, col string, v *bool) string {
 	if v == nil {
 		return ""
@@ -324,11 +381,19 @@ func oneOf(v string, allowed ...string) bool {
 	return false
 }
 
+// peopleMax is how many people a picker offers at once. In a larger company the
+// person types a part of the name.
+const peopleMax = 100
+
 func (a *API) people(c *web.Ctx) (any, error) {
-	if err := noParams(c); err != nil {
+	p := c.Params()
+	q := p.Text("search")
+	if err := p.Err(); err != nil {
 		return nil, err
 	}
-	return store.JSONList(c, c.DB.Pool, c.DB.Registry.SQL("SELECT email, full_name, role FROM {dashboard_user} WHERE tenant_id = $1 AND is_active ORDER BY lower(full_name), email"), c.Tenant.ID)
+	args := &store.Args{}
+	w := "tenant_id = " + args.Add(c.Tenant.ID) + " AND is_active" + search(args, q, "full_name", "email")
+	return store.JSONList(c, c.DB.Pool, c.DB.Registry.SQL("SELECT email, full_name, role FROM {dashboard_user} WHERE "+w+" ORDER BY lower(full_name), email LIMIT "+strconv.Itoa(peopleMax)), args.List...)
 }
 
 func (a *API) auditLog(c *web.Ctx) (any, error) {
@@ -359,13 +424,15 @@ func (a *API) auditLog(c *web.Ctx) (any, error) {
 	if to != nil {
 		w += " AND at < " + args.Add(*to)
 	}
-	var total int
-	if err := c.DB.Pool.QueryRow(c, c.DB.Registry.SQL("SELECT count(*) FROM "+w), args.List...).Scan(&total); err != nil {
+	var n int
+	if err := c.DB.Pool.QueryRow(c, c.DB.Registry.SQL("SELECT count(*) FROM (SELECT 1 FROM "+w+" LIMIT "+strconv.Itoa(countUpTo+1)+") x"), args.List...).Scan(&n); err != nil {
 		return nil, err
 	}
-	rows, err := store.JSONList(c, c.DB.Pool, c.DB.Registry.SQL("SELECT id, at, actor_email, action, target_type, target_id, target_name, outcome, host(ip) AS ip, details FROM "+w+" ORDER BY at DESC, id DESC LIMIT "+args.Add(pg.Size)+" OFFSET "+args.Add(pg.Offset())), args.List...)
+	rows, err := store.JSONList(c, c.DB.Pool, c.DB.Registry.SQL("SELECT id, at, actor_email, action, target_type, target_id, target_name, outcome, host(ip) AS ip, details FROM "+w+" ORDER BY at DESC, id DESC LIMIT "+args.Add(pg.Size)+" OFFSET "+args.Add(min(pg.Offset(), countUpTo))), args.List...)
 	if err != nil {
 		return nil, err
 	}
-	return obj{"pagination": pg.Info(total), "data": rows, "everyone": c.Can(authz.AuditAll)}, nil
+	out := paged(pg, min(n, countUpTo), n > countUpTo, rows)
+	out["everyone"] = c.Can(authz.AuditAll)
+	return out, nil
 }

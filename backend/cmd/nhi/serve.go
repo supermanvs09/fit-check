@@ -26,7 +26,7 @@ func serve(ctx context.Context, cfg *config.Config, db *store.DB) error {
 		return err
 	}
 	a, w := api.New(cfg, db, auth), worker.New(cfg, db)
-	a.Rescore, a.Wake = w.Rescore, w.Wake
+	a.Rescore, a.Wake, w.Changed = w.Rescore, w.Wake, a.Changed
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() { // sessions that ended long ago

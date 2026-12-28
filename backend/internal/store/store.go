@@ -90,6 +90,8 @@ func Open(ctx context.Context, c *config.Config) (*DB, error) {
 	}
 	pc.ConnConfig.RuntimeParams["statement_timeout"] = "25000"
 	pc.ConnConfig.RuntimeParams["application_name"] = "nhi"
+	// Compiling a query costs more than it saves: ours are short and there are many.
+	pc.ConnConfig.RuntimeParams["jit"] = "off"
 	pool, err := pgxpool.NewWithConfig(ctx, pc)
 	if err != nil {
 		return nil, err

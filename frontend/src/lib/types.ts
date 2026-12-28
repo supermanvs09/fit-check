@@ -6,7 +6,7 @@ export type Me = {
   user: { id: string; email: string; full_name: string; role: Role; capabilities: Can[]; mfa_enabled: boolean; must_change_password: boolean; last_login_at: string | null; password_changed_at: string | null; auth_method: string; created_at: string };
   workspace: { slug: string; name: string; sso: boolean; mfa_required: boolean; example: boolean; created_at: string };
 };
-export type PageOf<T, C = undefined> = { data: T[]; counts: C; pagination: { page: number; page_size: number; total_count: number; total_pages: number } };
+export type PageOf<T, C = undefined> = { data: T[]; counts: C; pagination: { page: number; page_size: number; total_count: number; total_pages: number; more?: boolean } };
 export type Platform = {
   key: string; name: string; short: string; group: "cloud" | "directory" | "workload" | "delivery" | "data"; about: string; scope_type: string; scope_label: string; scope_hint: string; endpoint_hint: string; endpoint_fixed: boolean; access: string;
   reads: string[]; setup: { title: string; detail: string; command?: string }[]; collects: boolean; types: Record<string, string>;
@@ -36,11 +36,13 @@ export type Home = {
   counts: Record<"identities" | "identities_new" | "people" | "privileged" | "unowned" | "idle" | "credentials" | "expiring" | "events_24h", number>;
   todo: Todo[]; waiting: Record<"alerts" | "critical_alerts" | "plans_review" | "plans_apply" | "plans_open" | "anomalies" | "leaks" | "investigations", number>;
   expiring: { id: string; name: string; platform: string; type: string; expires_at: string; holder_id: string | null; holder: string | null; owner_team: string | null }[];
-  connections: { id: string; name: string; platform: string; status: string; last_full_sync: string | null; last_error: string | null; score: number | null; identities: number }[];
+  connections: { id: string; name: string; platform: string; status: string; last_full_sync: string | null; last_error: string | null; score: number | null; identities: number; of: number; trouble: number }[];
   changes: { id: number; change_type: string; object_class: string; object_id: string; name: string; platform: string; actor: string | null; at: string; type: string | null; fields: string[] | null }[];
   calls: { date: string; total: number; denied: number }[];
 };
 export type Run = { id: string; status: string; run_type: string; started_at: string | null; finished_at: string | null; objects_seen: number; objects_written: number; objects_deleted: number; error: string | null; requested_by: string };
+/** A connection as every choice in the console knows it. */
+export type Place = { id: string; platform: string; display_name: string; scope_id: string; status: string; last_full_sync: string | null; is_example: boolean; identities: number; last_run: { id: string; status: string; finished_at: string | null } | null };
 export type Connection = {
   id: string; platform: string; scope_type: string; scope_id: string; display_name: string; region: string | null; endpoint_url: string | null; credential_ref: string | null; capabilities: string[]; status: string; environment: string | null; settings: Record<string, unknown>;
   sync_interval_minutes: number; last_full_sync: string | null; last_error: string | null; last_checked_at: string | null; created_by: string | null; created_at: string; is_example: boolean; identities: number; people: number; credentials: number; open_findings: number; score: number | null; last_run: Run | null;
@@ -101,7 +103,7 @@ export type Entry = { id: number; at: string; actor_email: string; action: strin
 export type Report = { id: string; kind: string; title: string; platform: string; format: string; row_count: number; size: number; created_by: string; created_at: string };
 export type ReportKind = { key: string; name: string; about: string; formats: string[] };
 export type Known = { platform: string; scope_id: string; scope_type: string; scope_name: string; notes: string | null; enabled: boolean; updated_at: string; used_by: number };
-export type Unknown = { platform: string; scope_id: string; used_by: number; last_used_at: string | null; identities: { id: string; name: string }[] };
+export type Unknown = { of: number; platform: string; scope_id: string; used_by: number; last_used_at: string | null; identities: { id: string; name: string }[] };
 export type Session = { id: string; ip: string | null; user_agent: string | null; created_at: string; last_seen_at: string; is_current: boolean };
 export type ConnectionFull = Connection & { required_approvals: Record<"low" | "medium" | "high", number>; runs: (Run & { changes: number })[]; objects: { kind: string; type: string; count: number }[] };
 export type CheckResult = { ok?: boolean; at?: string; steps: { title: string; ok: boolean; detail: string }[] };

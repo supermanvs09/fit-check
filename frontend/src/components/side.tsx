@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { int } from "@/lib/format";
 import { useCan, useConnections, useNames, useScope } from "@/lib/hooks";
-import type { Connection } from "@/lib/types";
+import type { Place as Connected } from "@/lib/types";
 import { PlatformMark } from "./brand";
 import { Logo, Mark } from "./mark";
 import { isOn, placeOf, PLACES, type Badges, type Place } from "./places";
@@ -72,7 +72,7 @@ function useRoom(on: boolean) {
   return [box, on ? n : 99] as const;
 }
 /** The platforms with the most identities. One press shows only that platform on every page, a second press shows all again. */
-function Platforms({ list, rail, all: whole }: { list: Connection[]; rail: boolean; all: boolean }) {
+function Platforms({ list, rail, all: whole }: { list: Connected[]; rail: boolean; all: boolean }) {
   const can = useCan(), n = useNames(), scope = useScope(), by = new Map<string, { n: number; bad: boolean }>(), [box, room] = useRoom(!whole);
   for (const c of list) { const x = by.get(c.platform) ?? { n: 0, bad: false }; by.set(c.platform, { n: x.n + c.identities, bad: x.bad || troubled(c) }); }
   const most = Math.min(6, room), all = [...by.entries()].sort((a, b) => b[1].n - a[1].n), only = scope.platforms.length === 1 ? scope.platforms[0] : "", chosen = all.find(([k]) => k === only), top = all.slice(0, most);

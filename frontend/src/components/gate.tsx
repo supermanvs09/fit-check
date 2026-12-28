@@ -3,23 +3,12 @@ import { spoken } from "./labels";
 import { Marks, Pitch } from "./pitch";
 import { Avatar } from "./ui";
 
-/** The light half of the card. The lines keep their width at every size of the card. */
-const Bowl = ({ d, light, rest, className }: { d: string; light: string; rest: string; className: string }) => (
-  <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" className={`absolute inset-0 -z-10 size-full overflow-visible *:[vector-effect:non-scaling-stroke] ${className}`}>
-    <path d={rest} fill="var(--deep)" /><path d={d} stroke="#0068ac" strokeWidth={34} /><path d={d} stroke="#00aeef" strokeWidth={18} />
-    <path d={light} stroke="#d3f4ff" strokeWidth={9} className="signal" />
-    <path d={d} fill="var(--surface)" />
-  </svg>
-);
-
-/** Every step outside the workspace: one card on a quiet page. Its light half, where the step is, ends in the curve of the D of the logo, in the two blues of the logo; what the product does is in its deep half. `who` is the account the step is about, `foot` a line under the form. */
+/** Every step outside the workspace: one deep card on a quiet page, a single picture from edge to edge. The step lies on it as a white sheet, so there is no line where two halves meet. `who` is the account the step is about, `foot` a line under the form. */
 export function Gate({ title, about, who, onOther, foot, children }: { title: string; about?: React.ReactNode; who?: string; onOther?: () => void; foot?: React.ReactNode; children: React.ReactNode }) {
   return (
     <main className="door mx-auto grid min-h-dvh w-full max-w-[96rem] px-[4.4vw] py-[clamp(1rem,4dvh,4rem)] max-lg:max-w-[52rem] max-lg:px-6 max-sm:p-3 sm:content-center">
-      <div className="grid overflow-hidden rounded-[1.375rem] bg-surface shadow-card dark:ring-1 dark:ring-line lg:grid-cols-2 lg:grid-rows-[minmax(min-content,clamp(38rem,80dvh,48rem))]">
-      <section className="relative z-10 flex min-w-0 flex-col items-center px-6 pb-6 pt-[clamp(1.25rem,4.2dvh,3.5rem)] max-sm:px-4 lg:pt-6 lg:pr-10">
-        <Bowl d="M-9-9H112V94C70 105.6 30 105.6-12 94Z" light="M112 94C70 105.6 30 105.6-12 94" rest="M0 50H100V101H0Z" className="max-sm:hidden lg:hidden" />
-        <Bowl d="M-9-9H85.4L88 0C106 27 106 73 88 100L85.4 109H-9Z" light="M88 0C106 27 106 73 88 100" rest="M50 0H101V100H50Z" className="max-lg:hidden" />
+      <div className="relative grid overflow-hidden rounded-[1.625rem] shadow-card dark:ring-1 dark:ring-line sm:bg-[var(--deep)] sm:p-3.5 lg:grid-cols-[minmax(0,47fr)_minmax(0,53fr)] lg:grid-rows-[minmax(min-content,clamp(38rem,80dvh,48rem))]">
+      <section className="relative z-20 flex min-w-0 flex-col items-center rounded-[1rem] bg-surface px-6 pb-6 pt-[clamp(1.25rem,4.2dvh,3.5rem)] max-sm:rounded-none max-sm:px-4 lg:pt-6">
         <img src="/brand/logo.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="mt-auto h-13 w-auto max-sm:h-11 dark:hidden" />
         <img src="/brand/logo-dark.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="mt-auto hidden h-13 w-auto max-sm:h-11 dark:block" />
         <div key={title} className="step-in mb-auto w-full max-w-[27rem] pb-6 pt-[clamp(1.25rem,3.6dvh,2.25rem)]">

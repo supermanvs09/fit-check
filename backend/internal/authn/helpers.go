@@ -28,3 +28,7 @@ func me(c *web.Ctx) (any, error) {
 	return map[string]any{"user": out, "workspace": map[string]any{"slug": c.Tenant.Slug, "name": c.Tenant.Name,
 		"mfa_required": c.Tenant.Settings.MFARequired, "sso": c.Tenant.Settings.SSO != nil, "example": c.InExample(), "created_at": c.Tenant.Created}}, nil
 }
+
+func registryOne(c *web.Ctx, q string, args ...any) (json.RawMessage, error) {
+	return store.JSONOne(c, c.DB.Pool, c.DB.Registry.SQL(q), args...)
+}

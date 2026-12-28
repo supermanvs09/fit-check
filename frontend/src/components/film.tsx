@@ -26,6 +26,8 @@ const SCRIPT: Record<string, Key[]> = {
   picture: [[0, whole], [3900, whole], [4620, tile], [4800, tile], [4900, { ...tile, opacity: 0 }], [9320, { ...tile, opacity: 0 }], [9340, { ...whole, opacity: 0 }], [15200, { ...whole, opacity: 0 }], [ROUND, whole]],
   bar: [[0, shut], [350, shut], [900, open], [1350, open], [1580, { transform: "translate(0.5%,0.34%)" }], [1720, shut]],
   lit: [[0, { opacity: 1 }], [100, { opacity: 1 }], [500, { opacity: 0 }], [1580, { opacity: 0 }], [2000, { opacity: 1 }]],
+  glow: [[0, { opacity: 1 }], [100, { opacity: 1 }], [500, { opacity: 0 }], [1580, { opacity: 0 }], [2000, { opacity: 1 }], [3900, { opacity: 1 }], [4620, { opacity: 0 }], [15100, { opacity: 0 }], [ROUND, { opacity: 1 }]],
+  field: [[0, { opacity: 0.36 }], [3900, { opacity: 0.36 }], [4620, { opacity: 0.16 }], [15100, { opacity: 0.16 }], [ROUND, { opacity: 0.36 }]],
   who: stay(4350, 9000, { opacity: 0, transform: "none" }), name: stay(4900, 9000), reach: stay(4900, 9000),
   way0: draw(5200), way1: draw(5320), way2: draw(5440), ways: [[0, { opacity: 1 }], [9000, { opacity: 1 }], [9300, { opacity: 0 }]],
   to0: stay(5650, 9000), to1: stay(5770, 9000), to2: stay(5890, 9000),
@@ -51,7 +53,7 @@ export function Film({ className }: { className?: string }) {
     const stop = () => { reel.current.forEach((a) => a.cancel()); reel.current = []; };
     const start = async () => {
       stop(); if (!room.matches) return;
-      await Promise.all(["board", "bar", "case", "lit"].map((n) => { const i = new Image(); i.src = `/brand/lock/${n}.webp`; return i.decode().catch(() => {}); }));
+      await Promise.all(["board", "glow", "bar", "case", "lit"].map((n) => { const i = new Image(); i.src = `/brand/lock/${n}.webp`; return i.decode().catch(() => {}); }));
       if (left || !room.matches || reel.current.length) return;
       reel.current = Object.entries(SCRIPT).map(([name, keys]) => box.querySelector(`[data-part="${name}"]`)!.animate(frames(name, keys), { duration: ROUND, iterations: Infinity }));
       if (calm) reel.current.forEach((a) => { a.pause(); a.currentTime = 3800; });
@@ -62,12 +64,17 @@ export function Film({ className }: { className?: string }) {
   }, []);
   const turn = () => { reel.current.forEach((a) => (playing ? a.pause() : a.play())); setPlaying(!playing); };
   return (
-    <div className={cn("@container-size relative overflow-hidden bg-[#03182a]", className)}>
+    <>
+    <div className={cn("@container-size relative", className)}>
       <div ref={stage} aria-hidden className="absolute left-1/2 top-1/2 h-[28.5em] w-[28em] -translate-1/2 leading-tight text-white" style={{ fontSize: "min(calc(100cqw / 28), calc(100cqh / 28.5))" }}>
-        <div className="absolute -left-[3em] -top-[3em] size-[70em] opacity-[0.09]" style={layer("board")} />
-        <div data-part="picture" className="absolute -left-[4em] -top-[3.75em] size-[36em] origin-[58.5%_50%]" style={layer("board")}>
+        {/* the board runs on under the whole card; the lock stands on it at the same place in both pictures */}
+        <div data-part="field" className="absolute -left-[29.2em] -top-[12.75em] h-[54em] w-[86.4em] opacity-[0.36]" style={layer("board")}>
+          {[-1, 1].map((n) => <div key={n} className="absolute inset-y-0 w-full -scale-x-100" style={{ ...layer("board"), left: `${n * 99.95}%` }} />)}
+          <div data-part="glow" className="absolute inset-0" style={layer("glow")} />
+          <svg viewBox="0 0 100 100" fill="none" className="absolute left-[25.2em] top-[9em] size-[36em] overflow-visible">{LINES.map((d, i) => <path key={d} data-part={`signal${i}`} d={d} pathLength={1} strokeDasharray="0.11 3" strokeDashoffset={0.16} stroke="#e2f8ff" strokeWidth={0.6} />)}</svg>
+        </div>
+        <div data-part="picture" className="absolute -left-[4em] -top-[3.75em] size-[36em] origin-[58.5%_50%]">
           <div data-part="bar" className="absolute inset-0" style={layer("bar")} /><div className="absolute inset-0" style={layer("case")} /><div data-part="lit" className="absolute inset-0" style={layer("lit")} />
-          <svg viewBox="0 0 100 100" fill="none" className="absolute inset-0 size-full">{LINES.map((d, i) => <path key={d} data-part={`signal${i}`} d={d} pathLength={1} strokeDasharray="0.11 3" strokeDashoffset={0.16} stroke="#c4f0ff" strokeWidth={0.55} />)}</svg>
         </div>
 
         <div data-part="reach" className="absolute left-[2em] top-[1.6em] opacity-0"><span className="text-[1.15em] font-medium text-white/80">What it can reach</span></div>
@@ -95,7 +102,8 @@ export function Film({ className }: { className?: string }) {
             <span data-part="done" className="absolute inset-0 flex items-center justify-center gap-[0.5em] bg-[#1f8a55] opacity-0"><CheckIcon weight="bold" className="size-[1.3em]" /><span className="text-[1.15em] font-semibold">Fixed</span></span></div></div>
         </div>
       </div>
-      <button type="button" onClick={turn} aria-label={playing ? "Pause the animation" : "Play the animation"} className="absolute bottom-2 right-2 grid size-7 place-items-center rounded-full bg-[#03182a] text-white/80 ring-1 ring-white/15 transition-colors hover:bg-[#0b2b45] hover:text-white focus-visible:outline-white">{playing ? <PauseIcon weight="fill" className="size-3.5" /> : <PlayIcon weight="fill" className="size-3.5" />}</button>
     </div>
+    <button type="button" onClick={turn} aria-label={playing ? "Pause the animation" : "Play the animation"} className="absolute right-9 top-10 z-10 hidden max-xl:right-6 size-9 film:grid place-items-center rounded-full bg-[#03182a] text-white/80 ring-1 ring-white/15 transition-colors hover:bg-[#0b2b45] hover:text-white focus-visible:outline-white">{playing ? <PauseIcon weight="fill" className="size-3.5" /> : <PlayIcon weight="fill" className="size-3.5" />}</button>
+    </>
   );
 }

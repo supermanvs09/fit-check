@@ -210,10 +210,12 @@ func (a *API) graph(c *web.Ctx) (any, error) {
 	if start == "" {
 		args := &store.Args{}
 		w := "l.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "l.platform", "l.connection_id")
-		rows, err := c.List(`SELECT o.id, o.kind, o.type AS native_type, o.name, o.platform, o.identity_class, x.links, x.used_by, sp.score, sp.band FROM (
-				SELECT id, count(*) AS links, count(*) FILTER (WHERE incoming) AS used_by FROM (SELECT l.from_id AS id, false AS incoming FROM {ispm_subject_links} l WHERE `+w+` UNION ALL SELECT l.to_id, true FROM {ispm_subject_links} l WHERE `+w+`) y GROUP BY 1) x
-			JOIN {object_index} o ON o.id = x.id AND o.kind IN ('principal','access_role') LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = o.tenant_id AND sp.subject_id = o.id
-			WHERE o.identity_class <> 'human' ORDER BY x.used_by DESC, x.links DESC, o.name LIMIT 24`, args.List...)
+		rows, err := a.keep(c, []any{"most connected", s.key()}, func(c *web.Ctx) (any, error) {
+			return c.List(`WITH x AS MATERIALIZED (SELECT coalesce(i.id, u.id) AS id, coalesce(i.n, 0) + coalesce(u.n, 0) AS links, coalesce(i.n, 0) AS used_by FROM (SELECT l.to_id AS id, count(*) AS n FROM {ispm_subject_links} l WHERE `+w+` GROUP BY 1 ORDER BY 2 DESC LIMIT 2000) i
+					FULL JOIN (SELECT l.from_id AS id, count(*) AS n FROM {ispm_subject_links} l WHERE `+w+` GROUP BY 1 ORDER BY 2 DESC LIMIT 2000) u USING (id))
+				SELECT o.id, o.kind, o.type AS native_type, o.name, o.platform, o.identity_class, x.links, x.used_by, sp.score, sp.band FROM x JOIN {object_index} o ON o.id = x.id AND o.kind IN ('principal','access_role') LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = o.tenant_id AND sp.subject_id = o.id
+				WHERE o.identity_class IS DISTINCT FROM 'human' ORDER BY x.used_by DESC, x.links DESC, o.name LIMIT 24`, args.List...)
+		})
 		return obj{"suggestions": rows}, err
 	}
 	f, err := a.find(c, start)

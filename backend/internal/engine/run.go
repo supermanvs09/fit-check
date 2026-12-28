@@ -179,6 +179,9 @@ func (r *runner) do(started time.Time) error {
 	if err := r.links(); err != nil {
 		return err
 	}
+	if err := r.sizes(); err != nil {
+		return err
+	}
 	if err := r.changes(); err != nil {
 		return err
 	}
@@ -703,7 +706,26 @@ func (r *runner) dropAlerts() error {
 		WHERE a.tenant_id = $1 AND a.kind = 'score_drop' AND a.status <> 'closed' AND p.tenant_id = a.tenant_id AND p.subject_id = a.subject_id AND NOT p.drop_alert`, r.tenant, r.now); err != nil {
 		return err
 	}
-	return r.exec(`UPDATE {ispm_subject_posture} p SET open_alerts = (SELECT count(*) FROM {alert} a WHERE a.tenant_id = p.tenant_id AND a.subject_id = p.subject_id AND a.status = 'open') WHERE tenant_id = $1`, r.tenant)
+	return r.exec(`UPDATE {ispm_subject_posture} p SET open_alerts = coalesce(a.n, 0) FROM {ispm_subject_posture} x LEFT JOIN (SELECT subject_id, count(*) AS n FROM {alert} WHERE tenant_id = $1 AND status = 'open' GROUP BY 1) a USING (subject_id)
+		WHERE x.tenant_id = $1 AND p.tenant_id = x.tenant_id AND p.subject_type = x.subject_type AND p.subject_id = x.subject_id AND p.open_alerts <> coalesce(a.n, 0)`, r.tenant)
+}
+
+// sizes keeps the numbers that lists are sorted by: who holds a role, who is
+// in a group, who can reach a resource. Counting them for every request would
+// read whole tables.
+func (r *runner) sizes() error {
+	for _, q := range []struct{ table, col, from string }{
+		{"access_role", "holders", "SELECT role_id AS id, count(*) AS n FROM {role_assignment} WHERE tenant_id = $1 AND deleted_at IS NULL GROUP BY 1"},
+		{"access_role", "entitlements", "SELECT role_id AS id, count(*) AS n FROM {entitlement} WHERE tenant_id = $1 AND deleted_at IS NULL AND role_id IS NOT NULL GROUP BY 1"},
+		{"directory_group", "members", "SELECT group_id AS id, count(*) AS n FROM {group_member} WHERE deleted_at IS NULL GROUP BY 1"},
+		{"directory_group", "roles", "SELECT assignee_id AS id, count(*) AS n FROM {role_assignment} WHERE tenant_id = $1 AND assignee_type = 'group' AND deleted_at IS NULL GROUP BY 1"},
+		{"resource", "reached_by", "SELECT to_id AS id, count(DISTINCT from_id) AS n FROM {ispm_subject_links} WHERE tenant_id = $1 AND relation = 'can_reach' GROUP BY 1"},
+	} {
+		if err := r.exec("UPDATE {"+q.table+"} t SET "+q.col+" = coalesce(c.n, 0) FROM {"+q.table+"} x LEFT JOIN ("+q.from+") c USING (id) WHERE x.tenant_id = $1 AND x.id = t.id AND t."+q.col+" <> coalesce(c.n, 0)", r.tenant); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // changes fills in how each score moved over the usual windows.

@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api, ApiError, forget, type Query } from "./api";
-import type { Can, Connection, Filters, Home, Me, Meta, Sample, Settings } from "./types";
+import type { Can, Place, Filters, Home, Me, Meta, Sample, Settings } from "./types";
 
 export function useGet<T>(path: string | null, query?: Query, o: { every?: number | ((data?: T) => number); keep?: boolean; stale?: number } = {}) {
   return useQuery<T, ApiError>({
@@ -39,8 +39,9 @@ export function useCan() {
   return useCallback((c: Can) => Boolean(data?.user.capabilities.includes(c)) && !(c === "integrations" && data?.workspace.example), [data]);
 }
 export const useHome = () => useGet<Home>("/home", undefined, { every: 60_000 });
-const moving = (list?: Connection[]) => (list ?? []).filter((c) => ["queued", "running"].includes(c.last_run?.status ?? ""));
-export const useConnections = () => useGet<Connection[]>("/connections", undefined, { every: (d) => (moving(d).length ? 5_000 : 60_000) });
+const moving = (list?: Place[]) => (list ?? []).filter((c) => ["queued", "running"].includes(c.last_run?.status ?? ""));
+/** What every connection is called and whether it is being read. The numbers of each are on the page of the integrations. */
+export const useConnections = () => useGet<Place[]>("/connections/names", undefined, { every: (d) => (moving(d).length ? 5_000 : 60_000) });
 /** When a read ends, every number on the page may be old. */
 export function useFreshAfterRead() {
   const list = useConnections().data, qc = useQueryClient(), now = moving(list).map((c) => `${c.id}:${c.last_run!.id}`).join(","), before = useRef("");

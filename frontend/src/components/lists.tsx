@@ -15,12 +15,12 @@ export type Narrow = { key: string; label: string; param?: string; options: [val
 export type Sort = [key: string, label: string, by: Query];
 
 /** A list whose search, filters, order and page all live in the address. */
-export function useList<T, C = Record<string, number>>(path: string, o: { fixed?: Query; fields?: Narrow[]; sorts?: Sort[]; size?: number; every?: number } = {}) {
+export function useList<T, C = Record<string, number>>(path: string | null, o: { fixed?: Query; fields?: Narrow[]; sorts?: Sort[]; size?: number; every?: number } = {}) {
   const params = useSearchParams(), set = useSetParams(), fields = o.fields ?? [], query: Query = { ...o.fixed, search: params.get("q") ?? undefined, page: Number(params.get("page") ?? 1), page_size: o.size ?? 25 };
   const on = fields.filter((f) => params.get(f.key)), seen = on.filter((f) => f.options.length > 0);
   for (const f of on) Object.assign(query, f.send ? f.send(params.get(f.key)!) : { [f.param ?? f.key]: params.get(f.key)! });
   // links from a connection or from one read of it narrow a list too; the bar shows them as something to take off
-  const from = LINKED.filter(([k, , paths]) => params.get(k) && paths.includes(path)).map(([k, param]) => { Object.assign(query, { [param]: params.get(k)! }); return k; });
+  const from = LINKED.filter(([k, , paths]) => params.get(k) && paths.includes(path ?? "")).map(([k, param]) => { Object.assign(query, { [param]: params.get(k)! }); return k; });
   const sort = o.sorts?.find((s) => s[0] === params.get("sort")) ?? o.sorts?.[0];
   if (sort) Object.assign(query, sort[2]);
   const q = useGet<PageOf<T, C>>(path, query, { every: o.every });

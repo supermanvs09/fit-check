@@ -7,14 +7,17 @@ const MARKS = [["SOC 2 Type II Certified", ShieldCheckIcon], ["ISO 27001 Complia
 /** What the company stands for, in one line. */
 export const Marks = ({ className }: { className?: string }) => <ul aria-label="Trust and compliance" className={cn("flex items-center gap-x-5 text-sm", className)}>{MARKS.map(([t, Icon]) => <li key={t} className="flex items-center gap-2 whitespace-nowrap lg:max-xl:gap-1.5"><Icon aria-hidden className="size-[1.4em] shrink-0 text-[#0091d0] sm:text-[#00aeef]" />{t}</li>)}</ul>;
 
-/** The deep half of the card: the name of the product, a small film of what it does in the middle, and what the company stands for. A phone shows only the last line, under the form, and a small tablet no film. */
+/** The deep part of the card: the name of the product, a small film of what it does, and what the company stands for. A phone shows only the last line, under the form, and a small tablet no film. */
 export function Pitch() {
   return (
-    <aside className="flex min-w-0 flex-col items-center bg-[var(--deep)] px-9 pb-6 pt-14 text-center text-white max-sm:hidden lg:pl-[9%] lg:pr-8 lg:pt-8">
-      <h2 className="text-[clamp(1.875rem,2.5vw,2.75rem)] font-semibold leading-tight tracking-[-0.022em]">NHI Security</h2>
-      <p className="mt-1.5 text-[clamp(0.9375rem,1.1vw,1.0625rem)] leading-snug text-white/75">Discover, govern and protect every machine identity.</p>
-      <Film className="my-6 hidden min-h-0 w-full max-w-[33rem] flex-1 rounded-[1.25rem] ring-1 ring-white/10 film:block film:max-lg:aspect-[1.25] film:max-lg:max-w-[21rem] film:max-lg:flex-none" />
-      <Marks className="w-full max-w-[34rem] justify-between text-white/75 lg:max-xl:justify-center max-lg:mt-5 film:mt-0 lg:text-[clamp(0.6875rem,0.9vw,0.875rem)]" />
+    <aside className="relative isolate flex min-w-0 flex-col px-9 pb-6 pt-7 text-white max-sm:hidden lg:pb-7 lg:px-9 lg:pt-10 lg:max-xl:px-6">
+      <div aria-hidden className="absolute inset-0 -z-10 bg-[url(/brand/lock/board.webp)] bg-cover bg-center opacity-30 film:hidden" />
+      <div className="relative z-10">
+        <h2 className="text-[clamp(1.75rem,2.3vw,2.375rem)] font-semibold leading-tight tracking-[-0.025em]">NHI Security</h2>
+        <p className="mt-2 text-[clamp(0.9375rem,1.15vw,1.125rem)] leading-snug text-white/80">Discover, govern and protect every machine identity.</p>
+      </div>
+      <Film className="my-7 hidden min-h-0 w-full flex-1 film:block film:max-lg:h-[clamp(14rem,100dvh-53rem,24rem)] film:max-lg:flex-none" />
+      <Marks className="relative z-10 justify-between border-t border-white/20 pt-5 text-white/85 mt-7 film:mt-0 lg:gap-x-3 lg:text-[clamp(0.75rem,0.92vw,0.875rem)]" />
     </aside>
   );
 }

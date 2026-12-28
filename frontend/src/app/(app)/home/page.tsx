@@ -39,7 +39,7 @@ const say = (h: Home) => { const w = h.waiting, n = w.critical_alerts; return n 
 const ASK: [string, string][] = [["Administrators nobody owns", "/identities?privileged=1&unowned=1"], ["Keys older than a year", "/credentials?older=365"], ["Not used for 90 days", "/identities?idle=90"], ["Secrets in plain text", "/credentials?plain=1"]];
 /** Where things stand, in one sentence and a few facts, and the way to anything else. */
 function Brief({ h }: { h: Home }) {
-  const c = h.counts, can = useCan(), bad = h.connections.filter(troubled), link = "hover:underline", w = h.waiting;
+  const c = h.counts, can = useCan(), bad = h.connections.filter(troubled), inTrouble = h.connections[0]?.trouble ?? 0, all = h.connections[0]?.of ?? 0, link = "hover:underline", w = h.waiting;
   const scan = useAct(() => api.post<{ new_findings: number; resolved_findings: number }>("/posture/scan", {}), { done: (r) => `Checked. ${int(r?.new_findings ?? 0)} new, ${int(r?.resolved_findings ?? 0)} fixed` });
   return (
     <section aria-label="Where things stand" className="flex flex-col rounded-lg border bg-surface p-5 md:p-6">
@@ -51,7 +51,7 @@ function Brief({ h }: { h: Home }) {
       <p className="mt-6 text-[1.5rem] font-medium leading-[2rem] tracking-[-0.016em] text-balance max-md:text-[1.3rem] max-md:leading-[1.7rem]">{say(h)}</p>
       <Rows className="mb-6 mt-5 gap-y-4 sm:grid-cols-[11rem_1fr]" items={[
         ["To decide", <span key="d">{!waits(h) ? "Nothing" : ([[w.alerts, "alert", "alerts", "/alerts"], [w.plans_review, "fix to approve", "fixes to approve", "/plans"], [w.plans_apply, "fix to carry out", "fixes to carry out", "/plans?status=approved"], [w.anomalies, "anomaly", "anomalies", "/behaviour"], [w.leaks, "exposed secret", "exposed secrets", "/exposure"]] as const).filter(([n]) => n > 0).map(([n, a, b, to], i) => <span key={to}>{i > 0 && ", "}<Link href={to} className={link}><b className="font-medium">{int(n)}</b> {n === 1 ? a : b}</Link></span>)}</span>, CheckSquareOffsetIcon],
-        ["Reading", bad.length ? <span key="r"><Link href="/integrations" className={cn(link, "text-bad-ink")}>{bad.map((b) => b.name).join(", ")} cannot be read</Link>{h.connections.length > bad.length && <>, the other {h.connections.length - bad.length} are up to date</>}</span> : `All ${h.connections.length} connections are up to date`, PlugsConnectedIcon],
+        ["Reading", bad.length ? <span key="r"><Link href="/integrations" className={cn(link, "text-bad-ink")}>{bad.slice(0, 2).map((b) => b.name).join(", ")}{inTrouble > 2 && ` and ${int(inTrouble - 2)} more`} cannot be read</Link>{all > inTrouble && <>, the other {int(all - inTrouble)} are up to date</>}</span> : `All ${int(all)} connections are up to date`, PlugsConnectedIcon],
         ["Activity", `${short(c.events_24h)} calls in the last 24 hours`, PulseIcon],
       ] as Row[]} />
       <span className="flex-1" />
@@ -69,9 +69,9 @@ function Expiring({ h }: { h: Home }) {
   );
 }
 function Connected({ h }: { h: Home }) {
-  const list = [...h.connections].sort((a, b) => Number(troubled(b)) - Number(troubled(a)) || (a.score ?? 101) - (b.score ?? 101)).slice(0, 7);
+  const list = h.connections.slice(0, 7);
   return (
-    <Panel title="Platforms" about={`${plural(h.connections.length, "connection")}, weakest first`} actions={<LinkButton size="sm" look="quiet" href="/integrations">All</LinkButton>} body="pt-3 pb-3 px-3">
+    <Panel title="Platforms" about={`${plural(h.connections[0]?.of ?? 0, "connection")}, weakest first`} actions={<LinkButton size="sm" look="quiet" href="/integrations">All</LinkButton>} body="pt-3 pb-3 px-3">
       <ul>{list.map((c) => <li key={c.id}><Link href={`/integrations/${c.id}`} className="item flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><PlatformTile name={c.platform} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span><span className={cn("block truncate text-sm", troubled(c) ? "text-bad-ink" : "text-ink-2")}>{troubled(c) ? "Cannot be read" : plural(c.identities, "identity", "identities")}</span></span><Score value={c.score} /></Link></li>)}</ul>
     </Panel>
   );

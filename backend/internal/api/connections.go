@@ -25,11 +25,42 @@ const connectionCols = `n.id, n.platform, n.scope_type, n.scope_id, n.display_na
 	(SELECT round(avg(score), 1) FROM {ispm_subject_posture} s WHERE s.tenant_id = n.tenant_id AND s.connection_id = n.id) AS score,
 	(SELECT row_to_json(x) FROM (SELECT r.id, r.status, r.run_type, r.started_at, r.finished_at, r.objects_seen, r.objects_written, r.objects_deleted, r.error_detail->>'message' AS error, r.requested_by FROM {sync_run} r WHERE r.connection_id = n.id ORDER BY r.started_at DESC LIMIT 1) x) AS last_run`
 
+// troubleFirst puts what needs somebody at the top.
+const troubleFirst = "array_position(ARRAY['auth_failed','unreachable','error','degraded','active','suspended'], n.status::text), n.platform, lower(n.display_name), n.id"
+
+var cannotRead = []string{"auth_failed", "unreachable", "error"}
+
+// connections is the page of all of them. The numbers of the rows on the page
+// are counted for those rows alone.
 func (a *API) connections(c *web.Ctx) (any, error) {
+	p := c.Params()
+	pg, q, platforms, status := p.Page(), p.Text("search"), p.CSV("platform"), p.Enum("status", "", "active", "degraded", "suspended", "bad")
+	if err := p.Err(); err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	base := "n.tenant_id = " + args.Add(c.Tenant.ID) + " AND n.deleted_at IS NULL"
+	w := base + search(args, q, "n.display_name", "n.scope_id", "n.environment") + anyOf(args, "n.platform", platforms) + anyOf(args, "n.status", map[string][]string{"bad": cannotRead, "active": {"active"}, "degraded": {"degraded"}, "suspended": {"suspended"}}[status])
+	out, err := list(c, pg, "n.id", connectionCols, "{platform_connection} n WHERE "+w, troubleFirst, args)
+	if err != nil {
+		return nil, err
+	}
+	args = &store.Args{List: args.List[:1]}
+	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE status IN ('auth_failed','unreachable','error')) AS bad, count(*) FILTER (WHERE status = 'degraded') AS part, max(last_full_sync) AS last_read,
+		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = $1 AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities,
+		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT platform AS type, count(*) AS count FROM {platform_connection} n WHERE `+base+` GROUP BY 1 ORDER BY 2 DESC, 1) x) AS platforms FROM {platform_connection} n WHERE `+base, args)
+}
+
+// connectionNames is what the choices of the whole console need to know about
+// the connections: what they are called and whether one is being read.
+func (a *API) connectionNames(c *web.Ctx) (any, error) {
 	if err := noParams(c); err != nil {
 		return nil, err
 	}
-	return c.List("SELECT "+connectionCols+" FROM {platform_connection} n WHERE n.tenant_id = $1 AND n.deleted_at IS NULL ORDER BY array_position(ARRAY['auth_failed','degraded','active','suspended'], n.status::text), n.platform, lower(n.display_name)", c.Tenant.ID)
+	return c.List(`SELECT n.id, n.platform, n.display_name, n.scope_id, n.status, n.last_full_sync, coalesce((n.settings->>'example')::boolean, false) AS is_example, r.last_run, coalesce(p.n, 0) AS identities
+		FROM {platform_connection} n LEFT JOIN LATERAL (SELECT json_build_object('id', r.id, 'status', r.status, 'finished_at', r.finished_at) AS last_run FROM {sync_run} r WHERE r.connection_id = n.id ORDER BY r.started_at DESC LIMIT 1) r ON true
+		LEFT JOIN (SELECT connection_id, count(*) AS n FROM {principal} WHERE tenant_id = $1 AND deleted_at IS NULL AND identity_class <> 'human' GROUP BY 1) p ON p.connection_id = n.id
+		WHERE n.tenant_id = $1 AND n.deleted_at IS NULL ORDER BY `+troubleFirst+` LIMIT 5000`, c.Tenant.ID)
 }
 
 func (a *API) connection(c *web.Ctx) (any, error) {

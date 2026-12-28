@@ -277,12 +277,12 @@ export function Table({ head, children, className, label }: { head: (React.React
     </div>
   );
 }
-export function Pager({ at, onChange, className }: { at: { page: number; page_size: number; total_count: number; total_pages: number }; onChange: (page: number) => void; className?: string }) {
+export function Pager({ at, onChange, className }: { at: { page: number; page_size: number; total_count: number; total_pages: number; more?: boolean }; onChange: (page: number) => void; className?: string }) {
   if (at.total_pages < 2) return null;
   const from = (at.page - 1) * at.page_size;
   return (
     <nav aria-label="Pages" className={cn("flex items-center justify-between gap-3 border-t px-5 py-2.5 text-sm text-ink-2", className)}>
-      <span className="num">{from + 1}–{Math.min(at.total_count, from + at.page_size)} of {new Intl.NumberFormat("en-GB").format(at.total_count)}</span>
+      <span className="num">{from + 1}–{Math.min(at.total_count, from + at.page_size)} of {new Intl.NumberFormat("en-GB").format(at.total_count)}{at.more && " or more"}</span>
       <span className="flex gap-2">
         <Button size="sm" disabled={at.page <= 1} onClick={() => onChange(at.page - 1)}>Previous</Button>
         <Button size="sm" disabled={at.page >= at.total_pages} onClick={() => onChange(at.page + 1)}>Next</Button>

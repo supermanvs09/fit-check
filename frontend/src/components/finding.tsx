@@ -3,11 +3,11 @@ import { ArrowSquareOutIcon, CalendarBlankIcon, ChartLineUpIcon, ClipboardTextIc
 import { CalendarClock, Check, ShieldCheck, StickyNote, UserCheck, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ago, date, dateTime, human, inDays, isoDay, plural } from "@/lib/format";
-import { copyText, useAct, useCan, useGet, useNames } from "@/lib/hooks";
+import { copyText, useAct, useCan, useDebounced, useGet, useNames } from "@/lib/hooks";
 import type { FindingFull, Person, Step } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { Owner, Score, Severity, Status, TypeTag, Who } from "./labels";
@@ -46,7 +46,9 @@ export function Steps({ steps, onDone, busy }: { steps: Step[]; onDone?: (i: num
 }
 
 export const PersonSelect = ({ value, onChange, none = "Nobody yet", ...p }: { value: string; onChange: (v: string) => void; none?: string } & Omit<React.ComponentProps<typeof Select>, "value" | "onChange">) => {
-  const people = useGet<Person[]>("/people", undefined, { stale: 60_000 }).data ?? [];
+  const [text, setText] = useState(""), people = useGet<Person[]>("/people", undefined, { stale: 60_000 }).data ?? [], many = people.length >= 100, word = useDebounced(text.trim(), 250), found = useGet<Person[]>(many && word ? "/people" : null, { search: word }, { stale: 60_000 }).data ?? people, id = useId();
+  // In a large company nobody scrolls through thousands of names: a part of the name or the address finds them.
+  if (many) return <><Input list={id} placeholder={none} aria-label={p["aria-label"]} disabled={p.disabled} defaultValue={value} onChange={(e) => { setText(e.target.value); onChange(found.some((x) => x.email === e.target.value) ? e.target.value : ""); }} autoComplete="off" /><datalist id={id}>{found.map((x) => <option key={x.email} value={x.email}>{x.full_name || x.email}</option>)}</datalist></>;
   return <Select value={value} onChange={(e) => onChange(e.target.value)} {...p}><option value="">{none}</option>{people.map((x) => <option key={x.email} value={x.email}>{x.full_name || x.email}</option>)}</Select>;
 };
 
