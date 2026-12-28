@@ -39,7 +39,7 @@ export function SetupCode({ s }: { s: Setup }) {
 
 const Rule = ({ met, children }: { met: boolean; children: string }) => <li className={cn("flex items-center gap-2 transition-colors", met ? "text-good-ink" : "text-ink-2")}><span className={cn("grid size-4 shrink-0 place-items-center rounded-full border transition-colors", met ? "border-transparent bg-good text-white" : "border-line-strong")}>{met && <Check aria-hidden className="pop-in size-3" strokeWidth={3} />}</span>{children}<span className="sr-only">{met ? ": done" : ": not yet"}</span></li>;
 export function PasswordForm({ onDone, wide }: { onDone: () => void; wide?: boolean }) {
-  const [now, setNow] = useState(""), [next, setNext] = useState(""), [again, setAgain] = useState(""), big = wide ? "h-11" : "";
+  const [now, setNow] = useState(""), [next, setNext] = useState(""), [again, setAgain] = useState(""), big = wide ? "h-12" : "";
   const save = useAct(async () => api.post("/me/password", { current_password: await seal(now), new_password: await seal(next) }), { quiet: true, done: "Your password is changed. Other browsers were signed out.", then: onDone });
   const same = next.length > 0 && again === next;
   return (
@@ -48,7 +48,7 @@ export function PasswordForm({ onDone, wide }: { onDone: () => void; wide?: bool
       <Field label="New password" help="A few unrelated words work well." error={save.error && save.error.code !== "PASSWORD_WRONG" ? save.error.message : undefined}><PasswordInput icon={KeyIcon} autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} className={big} /></Field>
       <Field label="New password again"><PasswordInput icon={KeyIcon} autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} className={big} /></Field>
       <ul className="space-y-1.5 text-sm"><Rule met={next.length >= 12}>At least 12 characters</Rule><Rule met={same}>Both are the same</Rule></ul>
-      <Button type="submit" look="primary" busy={save.isPending} disabled={!now || next.length < 12 || !same} className={cn(wide && "h-11 w-full")}>Change password</Button>
+      <Button type="submit" look="primary" busy={save.isPending} disabled={!now || next.length < 12 || !same} className={cn(wide && "h-12 w-full")}>Change password</Button>
     </form>
   );
 }

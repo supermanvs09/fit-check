@@ -175,6 +175,7 @@
   .pop-in { animation: pop-in 160ms var(--ease-out); }
   .sheet-in { animation: sheet-in 260ms var(--ease-out); }
   .fade-in { animation: fade-in 140ms ease-out; }
+  .turn { animation: turn 8s linear forwards; }
   .step-in { animation: step-in 240ms var(--ease-out); }
   .gauge { stroke-dasharray: 100 100; animation: gauge 700ms var(--ease-out); }
 }
@@ -184,11 +185,15 @@
 @keyframes sheet-in { from { transform: translateX(32px); opacity: 0; } }
 @keyframes gauge { from { stroke-dasharray: 0 100; } }
 @keyframes fade-in { from { opacity: 0; } }
+@keyframes turn { from { transform: scaleX(0); } }
 @keyframes step-in { from { opacity: 0; transform: translateX(14px); } }
 /* What opens and closes says so with a thin arrow. */
 summary { list-style: none; } summary::-webkit-details-marker { display: none; }
 summary:not(.list-none)::before { content: ""; display: inline-block; width: 0.875rem; height: 0.875rem; margin-right: 0.5rem; vertical-align: -0.125rem; background: currentColor; mask: url("/arrow.svg") center / contain no-repeat; transition: rotate 160ms var(--ease-out); }
 details[open] > summary:not(.list-none)::before { rotate: 90deg; }
+/* the panel beside the sign-in: the blue of the logo, in three flat steps */
+.door { --door-2: #0b3c5f; --door-3: #0f4c78; background: #082f4d; }
+.door :focus-visible { outline-color: #fff; }
 /* a filled-in password keeps the colours of the page */
 input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60px var(--surface); caret-color: var(--ink); }
 /* ---- hover: everything answers the pointer ---------------------------------------------------

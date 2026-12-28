@@ -72,10 +72,10 @@ function Login() {
     <Gate title={step === "code" ? "Enter your code" : "Add a second step"} about={step === "setup" ? "Your workspace asks everybody for a code from an authenticator app." : spare ? "One of the recovery codes you kept when you switched the second step on. Each works once." : "Open the authenticator app on your phone."} who={email} onOther={again}>
       <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         {step === "setup" && setup && <SetupCode s={setup} />}
-        {spare ? <Field label="Recovery code"><Input key="spare" icon={KeyIcon} autoFocus required value={code} onChange={(e) => { setCode(e.target.value); setError(""); }} maxLength={14} autoCapitalize="none" autoComplete="off" spellCheck={false} placeholder="xxxx-xxxx" aria-invalid={Boolean(error) || undefined} className="h-11 font-mono" /></Field>
+        {spare ? <Field label="Recovery code"><Input key="spare" icon={KeyIcon} autoFocus required value={code} onChange={(e) => { setCode(e.target.value); setError(""); }} maxLength={14} autoCapitalize="none" autoComplete="off" spellCheck={false} placeholder="xxxx-xxxx" aria-invalid={Boolean(error) || undefined} className="h-12 font-mono" /></Field>
           : <Field label={step === "code" ? "Six digits" : "Enter the six digits the app shows"}><CodeInput autoFocus={step === "code"} invalid={Boolean(error)} value={code} onChange={(v) => { setCode(v); setError(""); }} onFull={(v) => { if (!busy) void go(slug, v); }} /></Field>}
         <Problem>{error}</Problem>
-        <Button type="submit" look="primary" busy={busy} disabled={code.trim().length < 6} className="h-11 w-full">Continue{!busy && <ArrowRight />}</Button>
+        <Button type="submit" look="primary" busy={busy} disabled={code.trim().length < 6} className="h-12 w-full">Continue{!busy && <ArrowRight />}</Button>
       </form>
       {step === "code" && <Button look="quiet" className="mt-2 w-full" onClick={() => { setSpare(!spare); setCode(""); setError(""); }}>{spare ? "Use the app instead" : "Phone lost? Use a recovery code"}</Button>}
     </Gate>
@@ -83,27 +83,27 @@ function Login() {
   if (step === "sso") return (
     <Gate title="Company sign-in" about="Your company's own sign-in page takes over from here.">
       <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); const s = slug.trim().toLowerCase(); setBusy(true); last.set(s); location.assign(`/api/v1/auth/sso/${encodeURIComponent(s)}`); }}>
-        <Field label="Workspace" help="The short name of your company here, for example acme."><Input icon={BuildingsIcon} autoFocus required autoCapitalize="none" autoComplete="organization" spellCheck={false} pattern="[A-Za-z0-9\-]+" title="Letters, digits and dashes" value={slug} onChange={(e) => { setSlug(e.target.value); setError(""); }} className="h-11" /></Field>
+        <Field label="Workspace" help="The short name of your company here, for example acme."><Input icon={BuildingsIcon} autoFocus required autoCapitalize="none" autoComplete="organization" spellCheck={false} pattern="[A-Za-z0-9\-]+" title="Letters, digits and dashes" value={slug} onChange={(e) => { setSlug(e.target.value); setError(""); }} className="h-12" /></Field>
         <Problem>{error}</Problem>
-        <Button type="submit" look="primary" busy={busy} className="h-11 w-full">Continue{!busy && <ArrowRight />}</Button>
+        <Button type="submit" look="primary" busy={busy} className="h-12 w-full">Continue{!busy && <ArrowRight />}</Button>
       </form>
       <div className="mt-2"><Back onClick={again}>Use a password instead</Back></div>
     </Gate>
   );
   const typed = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value); setError(""); };
   return (
-    <Gate title="Sign in" about="With your work email, or through your company.">
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-        <Field label="Email"><Input icon={EnvelopeSimpleIcon} type="email" autoComplete="username" autoFocus required value={email} onChange={typed(setEmail)} aria-invalid={Boolean(error) || undefined} className="h-11" /></Field>
+    <Gate title="Welcome back" about="Sign in to your workspace.">
+      <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+        <Field label="Email"><Input icon={EnvelopeSimpleIcon} type="email" autoComplete="username" autoFocus required value={email} onChange={typed(setEmail)} aria-invalid={Boolean(error) || undefined} className="h-12" /></Field>
         <div className="relative">
-          <Field label="Password"><PasswordInput ref={pass} icon={LockKeyIcon} autoComplete="current-password" required value={password} onChange={typed(setPassword)} aria-invalid={Boolean(error) || undefined} className="h-11" /></Field>
+          <Field label="Password"><PasswordInput ref={pass} icon={LockKeyIcon} autoComplete="current-password" required value={password} onChange={typed(setPassword)} aria-invalid={Boolean(error) || undefined} className="h-12" /></Field>
           <button type="button" onClick={() => setHelp(true)} className="absolute right-0 top-0 rounded-sm text-brand-ink hover:underline">Forgot it?</button>
         </div>
         <Problem>{error}</Problem>
-        <Button type="submit" look="primary" busy={busy} className="mt-1 h-11 w-full">Sign in{!busy && <ArrowRight />}</Button>
+        <Button type="submit" look="primary" busy={busy} className="mt-1 h-12 w-full">Sign in{!busy && <ArrowRight />}</Button>
       </form>
-      <div className="my-5 flex items-center gap-3 text-sm text-ink-2"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
-      <Button className="h-11 w-full gap-2.5" onClick={() => { setError(""); setSlug(last.get()); setStep("sso"); }}><span aria-hidden className="flex gap-1.5">{["entra", "okta", "ping"].map((k) => <Emblem key={k} name={k} className="size-6 rounded-[6px] shadow-none" />)}</span>Use your company sign-in</Button>
+      <div className="my-6 flex items-center gap-3 text-sm text-ink-2"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
+      <Button className="h-12 w-full gap-2.5" onClick={() => { setError(""); setSlug(last.get()); setStep("sso"); }}><span aria-hidden className="flex gap-1.5 max-[360px]:hidden">{["entra", "okta", "ping"].map((k) => <Emblem key={k} name={k} className="size-6 rounded-[6px] shadow-none" />)}</span>Use your company sign-in</Button>
       <Dialog open={help} onClose={() => setHelp(false)} title="Forgot your password?" about="An administrator of your workspace sets a new one for you. No email is sent from here." footer={<><Button onClick={() => setHelp(false)}>Close</Button><Button look="primary" onClick={() => copyText(`Hello, I cannot sign in to Deep Algorithms${email ? ` with ${email.trim()}` : ""}. Could you open Users and roles, press the three dots beside my name and choose "Set a new password"? Thank you.`, "Copied. Send it to your administrator.")}><Copy />Copy a message for them</Button></>}>
         <ol className="space-y-4">{["Ask the person who gave you access.", "They open Users and roles and choose “Set a new password” beside your name.", "You sign in with it once, and then choose your own."].map((t, i) => <li key={t} className="flex items-start gap-3"><span className="num grid size-6 shrink-0 place-items-center rounded-full border text-sm text-ink-2">{i + 1}</span><span className="pt-0.5">{t}</span></li>)}</ol>
       </Dialog>

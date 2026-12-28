@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/deepalgorithms/nhi/internal/catalog"
 	"github.com/deepalgorithms/nhi/internal/testkit"
 )
 
@@ -186,16 +185,16 @@ func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
 	}
 }
 
-// doorIsTrue: the sign-in page shows one identity of the example per platform. Its scores and findings are the ones the checks gave.
+// doorIsTrue: the sign-in page shows three identities of the example. Their scores and findings are the ones the checks gave.
 func doorIsTrue(t *testing.T, k *testkit.Kit, schema string) {
 	t.Helper()
 	page, err := os.ReadFile("../../../frontend/src/components/showcase.tsx")
 	if err != nil {
 		t.Skip("the web app is not beside the service")
 	}
-	rows := regexp.MustCompile(`key: "(\w+)".*?name: "([^"]+)", type: "(\w+)".*?score: (\d+), grade: "(\w)", lost: \[(.*?)\], near:`).FindAllStringSubmatch(string(page), -1)
-	if len(rows) != len(catalog.Platforms) {
-		t.Fatalf("the sign-in page shows %d platforms of %d", len(rows), len(catalog.Platforms))
+	rows := regexp.MustCompile(`key: "(\w+)".*?name: "([^"]+)", type: "(\w+)".*?score: (\d+), grade: "(\w)", lost: \[(.*)\] \}`).FindAllStringSubmatch(string(page), -1)
+	if len(rows) != 3 {
+		t.Fatalf("the sign-in page shows %d identities, the test knows 3", len(rows))
 	}
 	for _, r := range rows {
 		var id, grade string
