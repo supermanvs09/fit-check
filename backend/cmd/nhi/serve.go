@@ -34,8 +34,9 @@ func serve(ctx context.Context, cfg *config.Config, db *store.DB) error {
 		auth.Clean(ctx)
 	}()
 	if cfg.RunWorker {
-		wg.Add(1)
+		wg.Add(2)
 		go func() { defer wg.Done(); w.Run(ctx) }()
+		go func() { defer wg.Done(); w.Fixes(ctx) }()
 	}
 	srv := &http.Server{Addr: cfg.Addr, Handler: a.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
 	stopped := make(chan error, 1)

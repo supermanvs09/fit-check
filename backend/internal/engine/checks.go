@@ -98,6 +98,9 @@ func unique(in []string) []string {
 }
 
 func (w *world) checkPrincipal(kind string, p *principal) verdict {
+	if p.locked && slices.Contains([]string{"admin", "wildcard", "escalate", "pass_role", "all_secrets", "unused_rights", "inactive"}, kind) {
+		return ok("A policy denies it everything")
+	}
 	switch kind {
 	case "admin":
 		if len(p.admin) > 0 {
@@ -401,7 +404,7 @@ func (w *world) checkPassRole(p *principal) verdict {
 			create, from = append(create, a), append(from, g.Ref)
 		}
 	}
-	mine, others := rank(p), 0
+	mine, others, kept := rank(p), 0, 0
 	for _, o := range w.principals {
 		if o.Conn != p.Conn || o.Type != "aws_iam_role" || o.ID == p.ID {
 			continue
@@ -415,12 +418,19 @@ func (w *world) checkPassRole(p *principal) verdict {
 			continue // nobody said whether compute may take it, so nothing is claimed
 		}
 		if r := rank(o); r > mine {
+			if p.denied("iam:PassRole", o.Native) {
+				kept++
+				continue
+			}
 			strong = append(strong, fmt.Sprintf("%d%s", 9-r, o.Name))
 		}
 	}
 	sort.Strings(strong) // the strongest first
 	for i := range strong {
 		strong[i] = strong[i][1:]
+	}
+	if kept > 0 && len(strong) == 0 {
+		return ok("A policy denies handing on the %s stronger than itself", plural(kept, "role that is", "roles that are"))
 	}
 	if others > 0 {
 		ev["not_usable"] = others
@@ -437,6 +447,9 @@ func (w *world) checkPassRole(p *principal) verdict {
 
 // rank says roughly how much somebody may do.
 func rank(p *principal) int {
+	if p.locked {
+		return 0
+	}
 	if len(p.admin) > 0 || p.Privileged {
 		return 3
 	}

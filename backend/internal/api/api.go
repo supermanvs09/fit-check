@@ -127,6 +127,7 @@ func (a *API) Handler() http.Handler {
 	on("POST /plans", authz.Write, "PLAN_SAVE_FAILED", a.addPlans)
 	on("GET /plans/{id}", authz.Read, "PLAN_LOAD_FAILED", a.plan)
 	on("POST /plans/{id}/actions", authz.Read, "PLAN_SAVE_FAILED", a.actOnPlan) // each action asks for its own capability
+	on("POST /fixes/preview", authz.Read, "FIX_PREVIEW_FAILED", a.previewFixes)
 	on("GET /exposure", authz.Exposure, "EXPOSURE_LOAD_FAILED", a.exposure)
 	on("GET /exposure/{id}", authz.Exposure, "EXPOSURE_LOAD_FAILED", a.leak)
 	on("POST /exposure/actions", authz.Exposure, "EXPOSURE_SAVE_FAILED", a.actOnLeaks)
@@ -160,6 +161,9 @@ func (a *API) Handler() http.Handler {
 	on("PATCH /connections/{id}", authz.Integrations, "CONNECTION_SAVE_FAILED", a.changeConnection)
 	on("DELETE /connections/{id}", authz.Integrations, "CONNECTION_SAVE_FAILED", a.dropConnection)
 	on("POST /connections/{id}/check", authz.Integrations, "CONNECTION_CHECK_FAILED", a.checkConnection)
+	on("GET /connections/{id}/fixes", authz.Read, "FIX_ACCESS_LOAD_FAILED", a.fixAccess)
+	on("PUT /connections/{id}/fixes", authz.Integrations, "FIX_ACCESS_SAVE_FAILED", a.saveAccess)
+	on("POST /connections/{id}/fixes/check", authz.Integrations, "FIX_ACCESS_CHECK_FAILED", a.checkAccess)
 	on("POST /connections/{id}/sync", authz.Operate, "SYNC_FAILED", a.syncNow)
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

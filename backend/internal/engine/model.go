@@ -6,6 +6,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +35,7 @@ type principal struct {
 	roles   []roleHeld
 	groups  []*group
 	admin   []string // where administrator rights come from
+	locked  bool     // a rule denies it everything
 	usedBy  []*binding
 	keys    []*credential
 	results []result
@@ -342,6 +344,11 @@ func (w *world) loadAccess(ctx context.Context, tx pgx.Tx, s store.Schema, args 
 				p.grants = append(p.grants, h.role.grants...)
 			}
 		}
+		for _, g := range p.grants {
+			if g.Effect == "deny" && g.everywhere() && len(g.Conditions) == 0 && slices.Contains(g.Actions, "*") {
+				p.locked, p.admin = true, nil // what is allowed beside it does not count
+			}
+		}
 	}
 	if err := each(ctx, tx, s.SQL(`SELECT id, principal_id, binding_type, workload_ref, workload_kind, issuer_uri, subject_claim, bound_network_cidr::text, trust_condition, coalesce(is_wildcard_subject,false), last_used_at, sessions
 		FROM {binding} WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY id`), args, func(r pgx.Rows) error {
@@ -438,6 +445,13 @@ func (p *principal) grantFor(action string, everywhere bool) *grant {
 		}
 	}
 	return nil
+}
+
+// denied says whether a rule takes an action away for one target.
+func (p *principal) denied(action, target string) bool {
+	return slices.ContainsFunc(p.grants, func(g grant) bool {
+		return g.Effect == "deny" && len(g.Conditions) == 0 && g.allows(action) && slices.ContainsFunc(g.Targets, func(t string) bool { return match(t, target) })
+	})
 }
 
 func (p *principal) subjectType() string {

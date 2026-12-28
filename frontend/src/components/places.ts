@@ -3,12 +3,12 @@ import type { Can, Home } from "@/lib/types";
 
 export type Badges = Home["waiting"];
 export type Item = { href: string; label: string; icon: Icon; badge?: keyof Badges; words?: string; also?: string[]; need?: Can; empty?: string };
-/** `part` is the heading it stands under in the menu; a place without one is opened from somewhere else. */
-export type Place = Omit<Item, "href"> & { items: Item[]; part?: "General" | "Detection" | "Low" };
-/** The places for the work in two groups, and settings at the bottom. What belongs together is a tab inside one place. */
+/** `part` is where it stands in the menu: with the work, or low at the bottom. A place without one is opened from somewhere else. */
+export type Place = Omit<Item, "href"> & { items: Item[]; part?: "Work" | "Low" };
+/** One list in the order of the work: what there is, what is wrong with it, what looks suspicious, fix it, report it. Settings stand at the bottom. What belongs together is a tab inside one place. */
 export const PLACES: Place[] = [
-  { label: "Home", part: "General", icon: HouseIcon, items: [{ href: "/home", label: "Home", icon: HouseIcon, words: "overview dashboard today" }] },
-  { label: "Inventory", part: "General", icon: FingerprintIcon, items: [
+  { label: "Home", part: "Work", icon: HouseIcon, items: [{ href: "/home", label: "Home", icon: HouseIcon, words: "overview dashboard today" }] },
+  { label: "Inventory", part: "Work", icon: FingerprintIcon, items: [
     { href: "/inventory", empty: "How many identities and credentials you have, of which kind, where and since when.", label: "Overview", icon: ChartDonutIcon, words: "inventory summary regions environments" },
     { href: "/identities", empty: "Roles, service accounts, applications, workloads and machines, each with its owner, its score and what it can reach.", label: "Non-human", icon: FingerprintIcon, words: "identities nhi service accounts roles applications machine discovery", also: ["/records", "/activity"] },
     { href: "/people", empty: "The people in your directories, and which machine identities they made or own.", label: "People", icon: UsersThreeIcon, words: "human users directory" },
@@ -18,25 +18,25 @@ export const PLACES: Place[] = [
     { href: "/resources", empty: "Buckets, databases, topics and repositories, and what can reach them.", label: "Resources", icon: StackIcon, words: "buckets databases queues repositories" },
     { href: "/changes", empty: "What was added, changed or removed between two reads, and by whom.", label: "Changes", icon: ClockCounterClockwiseIcon, words: "added removed modified history" },
   ] },
-  { label: "Posture", part: "General", icon: GaugeIcon, items: [
+  { label: "Access graph", part: "Work", icon: GraphIcon, items: [{ href: "/graph", empty: "Who can become what, and what can reach your data.", label: "Access graph", icon: GraphIcon, words: "relationships who can reach blast radius" }] },
+  { label: "Posture", part: "Work", icon: GaugeIcon, items: [
     { href: "/posture", empty: "One score from 0 to 100, what it is made of, and what raises it most.", label: "Overview", icon: GaugeIcon, words: "ispm posture score trend" },
     { href: "/posture/scores", empty: "The score of every connection, type, identity and credential.", label: "Scores", icon: ListNumbersIcon, words: "weakest band healthy critical" },
     { href: "/controls", empty: "What every identity is measured against, and what is not met.", label: "Controls", icon: ListChecksIcon, words: "policies measures" },
     { href: "/posture/standards", empty: "How much of CIS, NIST, ISO 27001, SOC 2 and PCI DSS you meet.", label: "Compliance", icon: SealCheckIcon, words: "standards frameworks cis nist iso soc pci" },
   ] },
-  { label: "Remediation", part: "General", icon: WrenchIcon, badge: "plans_review", items: [
+  { label: "Genome", part: "Work", icon: DnaIcon, badge: "anomalies", items: [{ href: "/genome", empty: "What each identity usually does, from where and when, and what does not fit. Learned in 14 days.", label: "Genome", icon: DnaIcon, words: "behaviour baseline habits fingerprint anomalies unusual drift" }] },
+  { label: "Threats", part: "Work", icon: ShieldWarningIcon, badge: "leaks", items: [
+    { href: "/investigations", empty: "One place for a suspicion: who is involved, what happened and what they could reach.", label: "Threat investigation", icon: BinocularsIcon, words: "incident case timeline" },
+    { href: "/exposure", empty: "Working secrets that a scanner found in source code.", label: "Credential exposure", icon: EyeSlashIcon, badge: "leaks", words: "leaks exposed secrets code scanning repositories", need: "exposure" },
+  ] },
+  { label: "Remediation", part: "Work", icon: WrenchIcon, badge: "plans_review", items: [
     { href: "/findings", empty: "Everything that should be fixed, on what, and the steps that fix it.", label: "Findings", icon: WarningDiamondIcon, words: "issues problems failed posture" },
     { href: "/approvals", empty: "Fixes that wait for a second person, and approved ones that wait to be carried out.", label: "Approvals", icon: StampIcon, badge: "plans_review", words: "review approve decline" },
     { href: "/plans", empty: "Fixes for findings: written here, approved by a second person, carried out by hand and proved by the next read.", label: "Fixes", icon: WrenchIcon, words: "remediation plans guided" },
     { href: "/fixed", empty: "What was wrong and is not any more, with the read that proved it.", label: "Fixed", icon: CheckCircleIcon, words: "resolved done history closed" },
   ] },
-  { label: "Access graph", part: "General", icon: GraphIcon, items: [{ href: "/graph", empty: "Who can become what, and what can reach your data.", label: "Access graph", icon: GraphIcon, words: "relationships who can reach blast radius" }] },
-  { label: "Reports", part: "General", icon: FileTextIcon, items: [{ href: "/reports", label: "Reports", icon: FileTextIcon, words: "pdf excel csv export" }] },
-  { label: "Genome", part: "Detection", icon: DnaIcon, badge: "anomalies", items: [{ href: "/genome", empty: "What each identity usually does, from where and when, and what does not fit. Learned in 14 days.", label: "Genome", icon: DnaIcon, words: "behaviour baseline habits fingerprint anomalies unusual drift" }] },
-  { label: "Threats", part: "Detection", icon: ShieldWarningIcon, badge: "leaks", items: [
-    { href: "/investigations", empty: "One place for a suspicion: who is involved, what happened and what they could reach.", label: "Threat investigation", icon: BinocularsIcon, words: "incident case timeline" },
-    { href: "/exposure", empty: "Working secrets that a scanner found in source code.", label: "Credential exposure", icon: EyeSlashIcon, badge: "leaks", words: "leaks exposed secrets code scanning repositories", need: "exposure" },
-  ] },
+  { label: "Reports", part: "Work", icon: FileTextIcon, items: [{ href: "/reports", label: "Reports", icon: FileTextIcon, words: "pdf excel csv export" }] },
   { label: "Notifications", icon: BellIcon, items: [
     { href: "/notifications", label: "For you", icon: TrayIcon, words: "notifications inbox assigned to me tasks" },
     { href: "/notifications/alerts", empty: "What changed for the worse, as it happens.", label: "Alerts", icon: SirenIcon, badge: "alerts", words: "notifications critical" },

@@ -25,6 +25,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/deepalgorithms/nhi/internal/catalog"
 	"github.com/deepalgorithms/nhi/internal/ingest"
 )
@@ -36,6 +38,7 @@ type Target struct {
 	SecretDir                      string
 	Private                        bool // addresses in private networks are allowed
 	Settings                       map[string]any
+	Writer                         bool // the access of the one-click fix, which is a different one than that of the reader
 }
 
 // Step is one line of a connection check.
@@ -61,14 +64,30 @@ func EnvPrefix(workspace string) string {
 	return "NHI_READER_" + strings.ToUpper(strings.ReplaceAll(workspace, "-", "_")) + "__"
 }
 
+// WriterPrefix is the same for the access of the one-click fix.
+func WriterPrefix(workspace string) string {
+	return "NHI_FIXER_" + strings.TrimPrefix(EnvPrefix(workspace), "NHI_READER_")
+}
+
 // CheckRef refuses names of secrets that do not belong to the workspace.
-func CheckRef(workspace, ref string) error {
+func CheckRef(workspace, ref string) error { return checkRef(EnvPrefix(workspace), ref) }
+
+// CheckWriterRef does so for the access of the one-click fix, which only this
+// service uses.
+func CheckWriterRef(workspace, ref string) error {
+	if kind, _, _ := strings.Cut(ref, ":"); kind != "env" && kind != "file" {
+		return errors.New("start with env: or file:. Never enter the secret itself")
+	}
+	return checkRef(WriterPrefix(workspace), ref)
+}
+
+func checkRef(prefix, ref string) error {
 	kind, name, _ := strings.Cut(ref, ":")
 	switch kind {
 	case "env":
-		rest, ok := strings.CutPrefix(name, EnvPrefix(workspace))
+		rest, ok := strings.CutPrefix(name, prefix)
 		if !ok || !envName.MatchString(rest) {
-			return fmt.Errorf("the variable must be named %sSOMETHING, in capitals", EnvPrefix(workspace))
+			return fmt.Errorf("the variable must be named %sSOMETHING, in capitals", prefix)
 		}
 	case "file":
 		if !fileName.MatchString(name) {
@@ -87,7 +106,11 @@ func CheckRef(workspace, ref string) error {
 }
 
 func (t Target) secret() (string, error) {
-	if err := CheckRef(t.Workspace, t.Ref); err != nil {
+	check := CheckRef
+	if t.Writer {
+		check = CheckWriterRef
+	}
+	if err := check(t.Workspace, t.Ref); err != nil {
 		return "", err
 	}
 	kind, name, _ := strings.Cut(t.Ref, ":")
@@ -181,6 +204,45 @@ func (t Target) tls() (*tls.Config, error) {
 	}
 	return cfg, nil
 }
+
+// Hand is what the one-click fix needs from here: the sign-in and a way to the
+// platform that keeps to the same rules about addresses and certificates.
+func (t Target) Hand() (string, *http.Client, error) {
+	secret, err := t.secret()
+	if err != nil {
+		return "", nil, err
+	}
+	if err := CheckAddress(t.Platform, t.Endpoint, t.Private); err != nil {
+		return "", nil, err
+	}
+	c, err := t.client()
+	if err != nil {
+		return "", nil, err
+	}
+	return secret, c.http, nil
+}
+
+// Database is the same for PostgreSQL, with a session that may write.
+func (t Target) Database(ctx context.Context) (*pgx.Conn, error) {
+	secret, err := t.secret()
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckAddress(t.Platform, t.Endpoint, t.Private); err != nil {
+		return nil, err
+	}
+	r, err := newPostgres(t, secret)
+	if err != nil {
+		return nil, err
+	}
+	p := r.(*postgres)
+	delete(p.cfg.RuntimeParams, "default_transaction_read_only")
+	p.cfg.RuntimeParams["application_name"] = "nhi-fixer"
+	return p.open(ctx)
+}
+
+// Reach words a network failure for a person.
+func Reach(err error) error { return reach(err) }
 
 // client asks one platform over HTTP.
 type client struct {

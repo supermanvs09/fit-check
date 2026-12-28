@@ -102,9 +102,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useFreshAfterRead();
   const [find, setFind] = useState(false), [drawer, setDrawer] = useState(false), [theme, setTheme] = useTheme();
   const main = useRef<HTMLElement>(null), seen = useRef<Record<string, number>>({}), back = useRef(false), menu = useRef<HTMLElement>(null), [rail, setRail] = useState(false), [small, setSmall] = useState(false);
-  // A tablet has no room for the wide menu beside a page: there it starts narrow, and opened it lies over the page until something is chosen.
+  // A tablet or a small laptop has no room for the wide menu beside a page: there it starts narrow, and opened it lies over the page until something is chosen.
   useEffect(() => {
-    const m = matchMedia("(width < 64rem)"), set = () => { setSmall(m.matches); setRail(m.matches || localStorage.getItem("menu") === "narrow"); };
+    const m = matchMedia("(width < 75rem)"), set = () => { setSmall(m.matches); setRail(m.matches || localStorage.getItem("menu") === "narrow"); };
     set(); m.addEventListener("change", set);
     return () => m.removeEventListener("change", set);
   }, []);

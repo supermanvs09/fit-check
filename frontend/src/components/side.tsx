@@ -98,7 +98,7 @@ export function Side({ badges, onGo, onPick, rail = false }: { badges?: Badges; 
       </div>
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col max-md:overflow-y-auto">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-4 [scrollbar-width:none] max-md:flex-none max-md:overflow-visible">
-          {(["General", "Detection"] as const).map((part) => <div key={part} className="group shrink-0 last-of-type:mb-0 [&+&]:mt-3"><div className="mb-0.5 flex h-7 items-center px-3 rail:hidden"><Cap>{part}</Cap></div><ul className="space-y-0.5">{PLACES.filter((p) => p.part === part && (!p.need || can(p.need))).map(spot)}</ul></div>)}
+          <ul className="shrink-0 space-y-0.5">{PLACES.filter((p) => p.part === "Work" && (!p.need || can(p.need))).map(spot)}</ul>
           {list && <Platforms list={list} rail={rail} all={Boolean(onGo)} />}
         </div>
         <div className="px-3 pb-3">

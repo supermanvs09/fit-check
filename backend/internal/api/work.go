@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/deepalgorithms/nhi/internal/audit"
 	"github.com/deepalgorithms/nhi/internal/authz"
 	"github.com/deepalgorithms/nhi/internal/catalog"
+	"github.com/deepalgorithms/nhi/internal/fixer"
 	"github.com/deepalgorithms/nhi/internal/ids"
 	"github.com/deepalgorithms/nhi/internal/store"
 	"github.com/deepalgorithms/nhi/internal/web"
@@ -148,12 +150,13 @@ func (a *API) actOnAlerts(c *web.Ctx) (any, error) {
 }
 
 // ── plans ───────────────────────────────────────────────────────────────
-// This service never changes a platform itself. A plan holds the steps, a
-// second person reviews it, somebody carries it out, and the next complete
-// sync proves whether it worked.
+// A plan holds what is going to change, and a second person reviews it. Then
+// either somebody carries out the steps, or this service makes the change by
+// itself (see fixes.go). The next complete sync proves whether it worked.
 
 const planCols = `r.plan_id AS id, r.number, r.title, r.platform, r.connection_id, n.display_name AS connection_name, r.subject_type, r.subject_id, r.subject_name, r.rule_ids, r.finding_ids, r.risk_level, r.status, r.assigned_to, r.due_at, r.created_by, r.created_at, r.submitted_at, r.applied_by, r.applied_at, r.verified_at,
-	r.score_now, r.score_after, r.required_approvals, (SELECT count(*) FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id AND v.decision = 'approved') AS approvals, jsonb_array_length(r.steps) AS steps_total,
+	r.score_now, r.score_after, r.required_approvals, r.way,
+	(SELECT row_to_json(x) FROM (SELECT u.kind, u.status, u.error, u.requested_at, u.finished_at FROM {remediation_runs} u WHERE u.plan_id = r.plan_id ORDER BY u.requested_at DESC, u.run_id DESC LIMIT 1) x) AS run, (SELECT count(*) FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id AND v.decision = 'approved') AS approvals, jsonb_array_length(r.steps) AS steps_total,
 	(SELECT count(*) FROM jsonb_array_elements(r.steps) x WHERE x->>'done_at' IS NOT NULL) AS steps_done, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1) AS type`
 
 func (a *API) plans(c *web.Ctx) (any, error) {
@@ -162,8 +165,8 @@ func (a *API) plans(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pg, q, status, mine := p.Page(), p.Text("search"), p.CSVOf("status", "draft", "in_review", "approved", "rejected", "applied", "verified", "not_fixed", "cancelled"), p.Bool("mine")
-	risks, late := p.CSVOf("risk_level", "low", "medium", "high"), p.Bool("late")
+	pg, q, status, mine := p.Page(), p.Text("search"), p.CSVOf("status", "draft", "in_review", "approved", "rejected", "applied", "verified", "not_fixed", "cancelled", "undone"), p.Bool("mine")
+	risks, late, way := p.CSVOf("risk_level", "low", "medium", "high"), p.Bool("late"), p.CSVOf("way", "guided", "one_click")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
@@ -173,13 +176,13 @@ func (a *API) plans(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	w := base + search(args, q, "r.title", "r.subject_name", "r.number::text") + anyOf(args, "r.status", status) + anyOf(args, "r.risk_level", risks) + isBool(args, "coalesce("+planLate+", false)", late)
+	w := base + search(args, q, "r.title", "r.subject_name", "r.number::text") + anyOf(args, "r.status", status) + anyOf(args, "r.risk_level", risks) + anyOf(args, "r.way", way) + isBool(args, "coalesce("+planLate+", false)", late)
 	if mine != nil && *mine {
 		me := args.Add(c.User.Email)
 		w += " AND (r.assigned_to = " + me + " OR r.created_by = " + me + ")"
 	}
 	out, err := list(c, pg, "r.plan_id", planCols, "{remediation_plans} r LEFT JOIN {platform_connection} n ON n.id = r.connection_id WHERE "+w,
-		"array_position(ARRAY['in_review','approved','not_fixed','draft','applied','verified','rejected','cancelled'], r.status::text), r.due_at NULLS LAST, r.created_at DESC, r.plan_id", args)
+		"array_position(ARRAY['in_review','approved','not_fixed','draft','applied','verified','rejected','undone','cancelled'], r.status::text), r.due_at NULLS LAST, r.created_at DESC, r.plan_id", args)
 	if m, ok := out.(obj); ok {
 		m["counts"] = counts
 	}
@@ -197,7 +200,8 @@ func (a *API) plan(c *web.Ctx) (any, error) {
 }
 
 func (a *API) readPlan(c *web.Ctx, id string) (any, error) {
-	raw, err := c.One(`SELECT `+planCols+`, r.reason, r.steps, r.affected, r.native_id,
+	raw, err := c.One(`SELECT `+planCols+`, r.reason, r.steps, r.affected, r.native_id, coalesce(r.params->'acts', '[]') AS acts, coalesce((n.settings->>'example')::boolean, false) AS is_example,
+			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT u.run_id AS id, u.kind, u.status, u.steps, u.error, u.requested_by, u.requested_at, u.started_at, u.finished_at FROM {remediation_runs} u WHERE u.plan_id = r.plan_id ORDER BY u.requested_at DESC, u.run_id DESC LIMIT 20) x) AS runs,
 			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT approver, decision, comment, decided_at FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id ORDER BY decided_at) x) AS reviews,
 			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT event, actor, details, at FROM {remediation_events} v WHERE v.plan_id = r.plan_id ORDER BY id DESC) x) AS events,
 			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT f.finding_id AS id, f.rule_id, f.rule_name, f.severity, f.status, f.evidence->>'detail' AS detail, f.resolved_at FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.finding_id = ANY(r.finding_ids) ORDER BY f.risk_score DESC) x) AS findings
@@ -218,7 +222,7 @@ func (a *API) readPlan(c *web.Ctx, id string) (any, error) {
 	}
 	out["can_approve"] = out["status"] == "in_review" && c.Can(authz.Approve) && out["created_by"] != c.User.Email && !reviewed
 	out["own"] = out["created_by"] == c.User.Email
-	return out, nil
+	return out, a.readRuns(c, out)
 }
 
 type planStep struct {
@@ -231,12 +235,14 @@ var riskOrder = map[string]int{"low": 0, "medium": 1, "high": 2}
 
 func (a *API) addPlans(c *web.Ctx) (any, error) {
 	var in struct {
-		Findings   []string   `json:"finding_ids"`
-		Title      string     `json:"title"`
-		Reason     string     `json:"reason"`
-		AssignedTo string     `json:"assigned_to"`
-		Due        *time.Time `json:"due_at"`
-		Submit     bool       `json:"submit"`
+		Findings   []string          `json:"finding_ids"`
+		Title      string            `json:"title"`
+		Reason     string            `json:"reason"`
+		AssignedTo string            `json:"assigned_to"`
+		Due        *time.Time        `json:"due_at"`
+		Submit     bool              `json:"submit"`
+		Way        string            `json:"way"`     // guided or one_click
+		Choices    map[string]string `json:"choices"` // finding -> the credential to switch off, when there are several
 	}
 	if err := web.Body(c.W, c.R, &in); err != nil {
 		return nil, err
@@ -244,6 +250,12 @@ func (a *API) addPlans(c *web.Ctx) (any, error) {
 	in.Title, in.Reason = strings.TrimSpace(in.Title), strings.TrimSpace(in.Reason)
 	if len(in.Findings) == 0 || len(in.Findings) > 100 {
 		return nil, web.Bad("Choose between 1 and 100 findings")
+	}
+	if in.Way == "" {
+		in.Way = "guided"
+	}
+	if !oneOf(in.Way, "guided", "one_click") {
+		return nil, web.Bad("way must be guided or one_click")
 	}
 	if len(in.Title) > 255 || len(in.Reason) > 2000 {
 		return nil, web.Bad("The title can be at most 255 and the reason 2000 characters")
@@ -260,7 +272,7 @@ func (a *API) addPlans(c *web.Ctx) (any, error) {
 		Planned                                                            bool
 	}
 	rows, err := c.DB.Pool.Query(c, c.SQL(`SELECT f.finding_id, f.rule_id, f.rule_name, f.platform, f.connection_id, f.subject_type, f.subject_id, f.subject_name, f.native_id, f.affected_subjects, coalesce(s.required_approvals, '{}'),
-			EXISTS (SELECT 1 FROM {remediation_plans} r WHERE r.finding_ids @> ARRAY[f.finding_id::text] AND r.status NOT IN ('cancelled','rejected','verified','not_fixed'))
+			EXISTS (SELECT 1 FROM {remediation_plans} r WHERE r.finding_ids @> ARRAY[f.finding_id::text] AND r.status NOT IN ('cancelled','rejected','verified','not_fixed','undone'))
 		FROM {ispm_nhi_findings} f LEFT JOIN {ispm_connection_settings} s ON s.tenant_id = f.tenant_id AND s.connection_id = f.connection_id WHERE f.tenant_id = $1 AND f.finding_id = ANY($2) AND f.status = 'open' ORDER BY f.risk_score DESC, f.finding_id`), c.Tenant.ID, in.Findings)
 	if err != nil {
 		return nil, err
@@ -269,10 +281,25 @@ func (a *API) addPlans(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	quick := map[string]*fixer.Act{}
+	why := ""
+	if in.Way == "one_click" {
+		l, err := a.quicks(c, in.Findings, in.Choices)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range l {
+			if x.State == "ready" {
+				quick[x.Finding] = x.Act
+			} else if why == "" && x.State != "planned" {
+				why = x.Why
+			}
+		}
+	}
 	groups, order := map[string][]finding{}, []string{}
 	skipped := 0
 	for _, f := range found {
-		if f.Planned {
+		if f.Planned || in.Way == "one_click" && quick[f.ID] == nil {
 			skipped++
 			continue
 		}
@@ -282,6 +309,9 @@ func (a *API) addPlans(c *web.Ctx) (any, error) {
 		groups[f.Subject] = append(groups[f.Subject], f)
 	}
 	if len(order) == 0 {
+		if why != "" {
+			return nil, web.Refuse(409, "NOT_ONE_CLICK", "%s", why)
+		}
 		if skipped > 0 {
 			return nil, web.Refuse(409, "ALREADY_PLANNED", "There is a plan for this already")
 		}
@@ -321,8 +351,25 @@ func (a *API) addPlans(c *web.Ctx) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		acts := []fixer.Act{}
+		if in.Way == "one_click" {
+			risk = "low"
+			for _, f := range g {
+				act := quick[f.ID]
+				if riskOrder[act.Risk] > riskOrder[risk] {
+					risk = act.Risk
+				}
+				if i := slices.IndexFunc(acts, func(x fixer.Act) bool { return x.Job.Action == act.Job.Action && x.Job.ID == act.Job.ID }); i >= 0 {
+					acts[i].Findings = append(acts[i].Findings, f.ID) // one change answers both
+					continue
+				}
+				acts = append(acts, *act)
+			}
+		}
 		title := in.Title
-		if title == "" || len(order) > 1 {
+		if (title == "" || len(order) > 1) && len(acts) == 1 {
+			title = cutText(g[0].SubjectName+": "+strings.ToLower(acts[0].Title[:1])+acts[0].Title[1:], 255)
+		} else if title == "" || len(order) > 1 {
 			title = g[0].SubjectName + ": "
 			if r := catalog.RuleByID(g[0].Rule); r != nil && len(g) == 1 {
 				title += strings.ToLower(r.Fix[:1]) + r.Fix[1:]
@@ -331,25 +378,34 @@ func (a *API) addPlans(c *web.Ctx) (any, error) {
 			}
 			title = cutText(title, 255)
 		}
-		need := max(1, g[0].Approvals[risk])
+		need := approvalsFor(g[0].Approvals, risk, in.Way)
 		status, submitted := "draft", any(nil)
 		if in.Submit {
 			status, submitted = "in_review", time.Now()
+			if need == 0 {
+				status = "approved"
+			}
 		}
 		id := ids.New("pln")
 		var number int64
 		err = change(c, "plan.created", "plan", id, title, obj{"findings": len(g), "submitted": in.Submit}, func(tx pgx.Tx) error {
-			if err := tx.QueryRow(c, c.SQL(`INSERT INTO {remediation_plans} (plan_id, tenant_id, platform, connection_id, subject_type, subject_id, subject_name, native_id, finding_ids, rule_ids, title, reason, steps, risk_level, required_approvals, affected, score_now, score_after, status, assigned_to, due_at, created_by, submitted_at)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,(SELECT p.score FROM {ispm_subject_posture} p WHERE p.tenant_id = $2::varchar AND p.subject_id = $6::varchar LIMIT 1),$17,$18,nullif($19,''),$20,$21,$22) RETURNING number`),
-				id, c.Tenant.ID, g[0].Platform, g[0].Conn, g[0].Type, subject, g[0].SubjectName, g[0].Native, findings, rules, title, in.Reason, steps, risk, need, hit, after, status, in.AssignedTo, in.Due, c.User.Email, submitted).Scan(&number); err != nil {
+			if err := tx.QueryRow(c, c.SQL(`INSERT INTO {remediation_plans} (plan_id, tenant_id, platform, connection_id, subject_type, subject_id, subject_name, native_id, finding_ids, rule_ids, title, reason, steps, risk_level, required_approvals, affected, score_now, score_after, status, assigned_to, due_at, created_by, submitted_at, way, params)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,(SELECT p.score FROM {ispm_subject_posture} p WHERE p.tenant_id = $2::varchar AND p.subject_id = $6::varchar LIMIT 1),$17,$18,nullif($19,''),$20,$21,$22,$23,$24) RETURNING number`),
+				id, c.Tenant.ID, g[0].Platform, g[0].Conn, g[0].Type, subject, g[0].SubjectName, g[0].Native, findings, rules, title, in.Reason, steps, risk, need, hit, after, status, in.AssignedTo, in.Due, c.User.Email, submitted, in.Way, obj{"acts": acts}).Scan(&number); err != nil {
 				return err
 			}
-			return planEvent(c, tx, id, map[bool]string{true: "submitted", false: "created"}[in.Submit], obj{"checks": names})
+			if err := planEvent(c, tx, id, map[bool]string{true: "submitted", false: "created"}[in.Submit], obj{"checks": names}); err != nil || status != "approved" {
+				return err
+			}
+			return a.start(c, tx, id, "fix", fixer.Waiting(acts))
 		})
 		if err != nil {
 			return nil, err
 		}
 		created = append(created, obj{"id": id, "number": number, "title": title, "status": status})
+	}
+	if in.Way == "one_click" {
+		a.Wake()
 	}
 	return obj{"plans": created, "skipped": skipped}, nil
 }
@@ -395,7 +451,7 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 	if oneOf(in.Action, "approve", "reject") {
 		need = authz.Approve
 	}
-	if !c.Can(need) {
+	if !c.Can(need) && !(in.Action == "undo" && c.Can(authz.Approve)) { // in a hurry, whoever may approve may also take back
 		return nil, web.Refuse(403, "FORBIDDEN", "Your role does not allow this. Ask an administrator.")
 	}
 	if in.Action == "assign" && in.AssignedTo != "" {
@@ -405,10 +461,11 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 	}
 	id := c.R.PathValue("id")
 	err := c.DB.Tx(c, func(tx pgx.Tx) error {
-		var status, title, author string
+		var status, title, author, way string
 		var required int
 		var steps []planStep
-		err := tx.QueryRow(c, c.SQL("SELECT status, title, created_by, required_approvals, steps FROM {remediation_plans} WHERE tenant_id = $1 AND plan_id = $2 FOR UPDATE"), c.Tenant.ID, id).Scan(&status, &title, &author, &required, &steps)
+		var acts []fixer.Act
+		err := tx.QueryRow(c, c.SQL("SELECT status, title, created_by, required_approvals, steps, way, coalesce(params->'acts', '[]') FROM {remediation_plans} WHERE tenant_id = $1 AND plan_id = $2 FOR UPDATE"), c.Tenant.ID, id).Scan(&status, &title, &author, &required, &steps, &way, &acts)
 		if err == pgx.ErrNoRows {
 			return web.Missing("PLAN_NOT_FOUND", "This plan does not exist any more")
 		}
@@ -418,6 +475,13 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 		from := func(allowed ...string) error {
 			if !oneOf(status, allowed...) {
 				return web.Refuse(409, "WRONG_STATE", "The plan is %s now, so this is not possible. Load it again.", strings.ReplaceAll(status, "_", " "))
+			}
+			return nil
+		}
+		quick := way == "one_click"
+		byHand := func() error {
+			if quick {
+				return web.Refuse(409, "ONE_CLICK", "This fix carries itself out. Choose to do it by hand first.")
 			}
 			return nil
 		}
@@ -438,6 +502,12 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 				steps[i].DoneAt, steps[i].DoneBy = nil, ""
 			}
 			event, set, args = "submitted", "status = 'in_review', submitted_at = now(), applied_at = NULL, applied_by = NULL, verified_at = NULL, steps = $2", append(args, steps)
+			if quick && required == 0 {
+				set = strings.Replace(set, "in_review", "approved", 1)
+				if err := a.start(c, tx, id, "fix", fixer.Waiting(acts)); err != nil {
+					return err
+				}
+			}
 		case "approve", "reject":
 			if err := from("in_review"); err != nil {
 				return err
@@ -467,11 +537,67 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 				set = "status = 'rejected'"
 			} else if n >= required {
 				set = "status = 'approved'"
+				if quick { // the last approval starts it
+					if err := a.start(c, tx, id, "fix", fixer.Waiting(acts)); err != nil {
+						return err
+					}
+				}
 			} else {
 				set = "updated_at = now()"
 			}
+		case "run": // again, after it failed
+			if err := from("approved"); err != nil {
+				return err
+			}
+			if !quick {
+				return web.Refuse(409, "NOT_ONE_CLICK", "This fix is carried out by a person")
+			}
+			kind, was, log, err := lastRun(c, tx, id)
+			if err != nil {
+				return err
+			}
+			if kind != "fix" || was != "failed" || len(log) != len(acts) {
+				log = fixer.Waiting(acts)
+			}
+			if err := a.start(c, tx, id, "fix", log); err != nil {
+				return err
+			}
+			event, set = "run_again", "updated_at = now()"
+		case "undo":
+			if err := from("approved", "applied", "verified", "not_fixed"); err != nil {
+				return err
+			}
+			kind, was, log, err := lastRun(c, tx, id)
+			if err != nil {
+				return err
+			}
+			again := kind == "undo" && was == "failed" // what is left to take back stands in its log
+			if !quick || kind != "fix" && !again || !fixer.CanUndo(acts, log) {
+				return web.Refuse(409, "NO_UNDO", "There is nothing here that can be taken back")
+			}
+			if err := a.start(c, tx, id, "undo", log); err != nil {
+				return err
+			}
+			event, set = "undo_asked", "updated_at = now()"
+		case "by_hand":
+			if err := from("draft", "in_review", "approved", "rejected", "not_fixed"); err != nil {
+				return err
+			}
+			if !quick {
+				return web.Refuse(409, "WRONG_STATE", "This fix is carried out by a person already")
+			}
+			if err := idle(c, tx, id); err != nil {
+				return err
+			}
+			event, set = "by_hand", "way = 'guided', required_approvals = greatest(1, required_approvals)"
+			if required == 0 && status == "approved" { // nobody has looked at it so far
+				set += ", status = 'in_review'"
+			}
 		case "step":
 			if err := from("approved"); err != nil {
+				return err
+			}
+			if err := byHand(); err != nil {
 				return err
 			}
 			if in.Step == nil || *in.Step < 0 || *in.Step >= len(steps) {
@@ -489,6 +615,9 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 			if err := from("approved"); err != nil {
 				return err
 			}
+			if err := byHand(); err != nil {
+				return err
+			}
 			for i := range steps {
 				if steps[i].DoneAt == nil {
 					steps[i].DoneAt, steps[i].DoneBy = ptr(time.Now().UTC()), c.User.Email
@@ -497,6 +626,9 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 			event, set, args = "applied", "status = 'applied', applied_at = now(), applied_by = $2, steps = $3", append(args, c.User.Email, steps)
 		case "cancel":
 			if err := from("draft", "in_review", "approved", "rejected", "not_fixed"); err != nil {
+				return err
+			}
+			if err := idle(c, tx, id); err != nil {
 				return err
 			}
 			event, set = "cancelled", "status = 'cancelled'"
@@ -509,7 +641,7 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 			}
 			event, set = "comment", "updated_at = now()"
 		default:
-			return web.Bad("action must be submit, approve, reject, step, applied, cancel, assign or comment")
+			return web.Bad("action must be submit, approve, reject, run, undo, by_hand, step, applied, cancel, assign or comment")
 		}
 		if !strings.Contains(set, "updated_at") {
 			set += ", updated_at = now()"
@@ -525,6 +657,7 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.Wake()
 	return a.readPlan(c, id)
 }
 

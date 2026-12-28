@@ -12,6 +12,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/deepalgorithms/nhi/internal/config"
+	"github.com/deepalgorithms/nhi/internal/engine"
+	"github.com/deepalgorithms/nhi/internal/fixer"
 	"github.com/deepalgorithms/nhi/internal/ids"
 	"github.com/deepalgorithms/nhi/internal/store"
 )
@@ -169,6 +172,37 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 		return err
 	}
 	if _, err := plan(aisha, "AWS-100", "svc-terraform", "", "aisha.khan", 14, false, 2*time.Hour); err != nil {
+		return err
+	}
+
+	// two that this service carries out itself: one is done and proved, one waits for a review
+	for _, x := range []struct {
+		rule, name, reason, who string
+		old                     time.Duration
+	}{{"K8S-601", "cart", "The shopping cart never talks to the cluster.", "aisha.khan", 0},
+		{"AWS-400", "aster-customer-photos", "The photos are served through the website. Nobody needs to open the bucket itself.", "aisha.khan", 90 * time.Minute}} {
+		var l page[finding]
+		if err := aisha.call("GET", "/posture/findings?status=open&page_size=50&rule_id="+x.rule, nil, &l); err != nil {
+			return err
+		}
+		for _, f := range l.Data {
+			if f.Name != x.name {
+				continue
+			}
+			var out created
+			if err := aisha.call("POST", "/plans", m{"finding_ids": []string{f.ID}, "way": "one_click", "reason": x.reason, "submit": true, "assigned_to": x.who + "@aster.example"}, &out); err != nil {
+				return err
+			}
+			ago[out.Plans[0].ID] = x.old
+		}
+	}
+	for did := true; did; {
+		var err error
+		if did, _, err = fixer.RunOne(ctx, db, &config.Config{}, t); err != nil {
+			return err
+		}
+	}
+	if _, err := engine.Run(ctx, db, t, "one-click fix", time.Now()); err != nil {
 		return err
 	}
 

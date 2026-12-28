@@ -107,7 +107,7 @@ func TestCompaniesCannotReachEachOther(t *testing.T) {
 	bodies := map[string]any{
 		"PUT /records/{id}/owner": m{"owner_team": "Mine"}, "POST /plans/{id}/actions": m{"action": "approve"}, "PATCH /investigations/{id}": m{"title": "mine"},
 		"POST /investigations/{id}/subjects": m{"principal_ids": []string{k.Text(b.Schema.SQL("SELECT min(id) FROM {principal}"))}}, "POST /investigations/{id}/notes": m{"kind": "note", "body": "hello"},
-		"PATCH /connections/{id}": m{"display_name": "Mine"}, "PATCH /users/{id}": m{"role": "admin"},
+		"PATCH /connections/{id}": m{"display_name": "Mine"}, "PUT /connections/{id}/fixes": m{"enabled": true}, "PATCH /users/{id}": m{"role": "admin"},
 	}
 	n := 0
 	for _, r := range regexp.MustCompile(`on\("(\w+) ((/[^"{]+)/\{id\}[^"]*)"`).FindAllStringSubmatch(string(src), -1) {
@@ -137,7 +137,7 @@ func TestCompaniesCannotReachEachOther(t *testing.T) {
 	for p, body := range map[string]any{
 		"/posture/findings/actions": m{"ids": []string{id["/posture/findings"]}, "action": "accept", "reason": "mine"}, "/alerts/actions": m{"ids": []string{ref("SELECT min(id) FROM {alert}")}, "action": "close"},
 		"/exposure/actions": m{"ids": []string{"sec-acme"}, "action": "false_alarm", "note": "mine"}, "/anomalies/actions": m{"ids": []string{"anm-acme"}, "action": "expected"},
-		"/plans": m{"finding_ids": []string{id["/posture/findings"]}}, "/investigations": m{"title": "x", "severity": "low", "principal_ids": []string{pid}},
+		"/plans": m{"finding_ids": []string{id["/posture/findings"]}}, "/fixes/preview": m{"finding_ids": []string{id["/posture/findings"]}}, "/investigations": m{"title": "x", "severity": "low", "principal_ids": []string{pid}},
 	} {
 		k.Call(btok["admin"], "POST", p, body)
 		k.Call(btok["analyst"], "POST", p, body)

@@ -29,7 +29,7 @@ const QA: [string, [string, React.ReactNode][]][] = [
     ["Where do our keys for the platforms go?", "Nowhere in here. A connection holds only the name of a variable, a file or a path in your secret store. The value of a secret found on a platform is never read or stored either."],
     ["A connection cannot be read. Is everything gone?", "No. What was read last stays, and nothing counts as removed until a read was complete. The connection says what went wrong, and Test shows at which step."],
   ]],
-  ["Detection", [
+  ["Genome and threats", [
     ["How does it know what is unusual?", <>For 14 days it learns which actions, networks, countries and hours are normal for an identity. After that, everything new is shown under <A href="/genome">Genome</A>. If you say it was expected, it is not reported again.</>],
     ["Where do exposed secrets come from?", "From the scanner of your source code. It delivers where a secret was found and whether it still works. Only administrators see this list."],
   ]],

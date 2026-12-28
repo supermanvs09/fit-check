@@ -31,11 +31,11 @@ export function Stats({ items, className, label, two }: { items: Stat[]; classNa
   return (
     <ul aria-label={label} className={cn(STRIP, "grid-cols-2", two ? "" : items.length === 3 ? "max-md:[&>li:last-child]:col-span-2 md:grid-cols-3" : cn(ODD, "lg:grid-cols-4"), className)}>
       {items.map((s) => (
-        <li key={s.key} className="cell p-4 transition-colors md:p-5">
+        <li key={s.key} className="cell @container p-4 transition-colors md:p-5">
           <Name s={s} />
           <div className="mt-3 flex items-end justify-between gap-3">
             <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="figure text-3xl max-md:text-2xl">{show(s.value)}</span>{s.change}</div>{s.note && <div className="mt-0.5 text-sm text-ink-2">{s.note}</div>}</div>
-            {s.spark && <div className="max-sm:hidden">{s.spark}</div>}
+            {s.spark && <div className="hidden @min-[12.5rem]:block">{s.spark}</div>}
           </div>
         </li>
       ))}

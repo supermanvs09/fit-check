@@ -282,9 +282,9 @@ func (a *API) changeCheck(c *web.Ctx) (any, error) {
 
 // ── findings ────────────────────────────────────────────────────────────
 
-const findingCols = `f.finding_id AS id, f.rule_id, f.rule_name, f.rule_category AS category, f.severity, f.platform, f.connection_id, n.display_name AS connection_name, f.subject_id, f.subject_type, f.subject_name, f.principal_type AS type, f.affected_count, f.evidence->>'detail' AS detail, coalesce((SELECT w.fix_label FROM {ispm_rule_weights} w WHERE w.rule_id = f.rule_id), split_part(f.remediation, chr(10), 1)) AS fix,
-	f.status, f.first_seen, f.last_seen, f.resolved_at, f.assigned_to, f.accepted_reason, f.suppressed_until, f.risk_score, sp.owner_team, sp.score, sp.band,
-	(SELECT json_build_object('id', p.plan_id, 'number', p.number, 'status', p.status) FROM {remediation_plans} p WHERE p.finding_ids @> ARRAY[f.finding_id::text] AND (p.status NOT IN ('cancelled','rejected','verified') OR p.status = 'verified' AND f.status = 'resolved') ORDER BY p.created_at DESC LIMIT 1) AS plan`
+var findingCols = `f.finding_id AS id, f.rule_id, f.rule_name, f.rule_category AS category, f.severity, f.platform, f.connection_id, n.display_name AS connection_name, f.subject_id, f.subject_type, f.subject_name, f.principal_type AS type, f.affected_count, f.evidence->>'detail' AS detail, coalesce((SELECT w.fix_label FROM {ispm_rule_weights} w WHERE w.rule_id = f.rule_id), split_part(f.remediation, chr(10), 1)) AS fix,
+	f.status, f.first_seen, f.last_seen, f.resolved_at, f.assigned_to, f.accepted_reason, f.suppressed_until, f.risk_score, sp.owner_team, sp.score, sp.band, f.status = 'open' AND ` + quickSQL + ` AS one_click,
+	(SELECT json_build_object('id', p.plan_id, 'number', p.number, 'status', p.status) FROM {remediation_plans} p WHERE p.finding_ids @> ARRAY[f.finding_id::text] AND (p.status NOT IN ('cancelled','rejected','verified','undone') OR p.status = 'verified' AND f.status = 'resolved') ORDER BY p.created_at DESC LIMIT 1) AS plan`
 
 func (a *API) findings(c *web.Ctx) (any, error) {
 	p := c.Params()
@@ -295,7 +295,7 @@ func (a *API) findings(c *web.Ctx) (any, error) {
 	pg, q := p.Page(), p.Text("search")
 	status, severity, category, rule := p.CSVOf("status", "open", "accepted", "suppressed", "resolved"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.CSV("category"), p.CSV("rule_id")
 	subject, assigned, teams, types := p.Text("subject_id"), p.Text("assigned_to"), p.CSV("owner_team"), p.CSV("subject_type")
-	planned, pillar := p.Bool("has_plan"), p.CSV("pillar")
+	planned, pillar, quick := p.Bool("has_plan"), p.CSV("pillar"), p.Bool("one_click")
 	by, dir := p.Enum("sort_by", "risk", "first_seen", "subject", "resolved_at"), p.Enum("sort_order", "desc", "asc")
 	if err := p.Err(); err != nil {
 		return nil, err
@@ -316,8 +316,9 @@ func (a *API) findings(c *web.Ctx) (any, error) {
 		w += " AND f.assigned_to = " + args.Add(assigned)
 	}
 	if planned != nil {
-		w += " AND " + "f.finding_id " + map[bool]string{true: "", false: "NOT "}[*planned] + "IN (SELECT unnest(r.finding_ids) FROM {remediation_plans} r WHERE r.tenant_id = $1 AND r.status NOT IN ('cancelled','rejected','verified'))"
+		w += " AND " + "f.finding_id " + map[bool]string{true: "", false: "NOT "}[*planned] + "IN (SELECT unnest(r.finding_ids) FROM {remediation_plans} r WHERE r.tenant_id = $1 AND r.status NOT IN ('cancelled','rejected','verified','undone'))"
 	}
+	w += isBool(args, quickSQL, quick)
 	out, err := list(c, pg, "f.finding_id", findingCols, "{ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id WHERE "+w,
 		map[string]string{"risk": "f.risk_score", "first_seen": "f.first_seen", "subject": "lower(f.subject_name)", "resolved_at": "f.resolved_at"}[by]+" "+dir+", f.finding_id", args)
 	if err != nil {

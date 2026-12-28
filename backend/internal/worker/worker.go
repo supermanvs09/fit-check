@@ -36,6 +36,7 @@ type Worker struct {
 	cfg    *config.Config
 	db     *store.DB
 	wake   chan struct{}
+	fix    chan struct{}
 	mu     sync.Mutex
 	ask    map[string]string    // workspace -> why the checks should run again
 	looked map[string]time.Time // last time behaviour was compared
@@ -45,14 +46,16 @@ type Worker struct {
 
 // New makes a worker. Nothing happens before Run.
 func New(cfg *config.Config, db *store.DB) *Worker {
-	return &Worker{cfg: cfg, db: db, wake: make(chan struct{}, 1), ask: map[string]string{}, looked: map[string]time.Time{}, Changed: func(string) {}}
+	return &Worker{cfg: cfg, db: db, wake: make(chan struct{}, 1), fix: make(chan struct{}, 1), ask: map[string]string{}, looked: map[string]time.Time{}, Changed: func(string) {}}
 }
 
 // Wake tells the worker that there is something to do.
 func (w *Worker) Wake() {
-	select {
-	case w.wake <- struct{}{}:
-	default:
+	for _, c := range []chan struct{}{w.wake, w.fix} {
+		select {
+		case c <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -147,7 +150,7 @@ func (w *Worker) schedule(ctx context.Context, t *store.Tenant) error {
 	}
 	rows, err := w.db.Pool.Query(ctx, t.Schema.SQL(`SELECT c.id, c.platform FROM {platform_connection} c LEFT JOIN LATERAL (SELECT max(started_at) AS at FROM {sync_run} r WHERE r.connection_id = c.id) r ON true
 		WHERE c.tenant_id = $1 AND c.deleted_at IS NULL AND c.status <> 'suspended' AND NOT coalesce((c.settings->>'example')::boolean, false)
-			AND (r.at IS NULL OR r.at < now() - make_interval(mins => c.sync_interval_minutes)) AND NOT EXISTS (SELECT 1 FROM {sync_run} o WHERE o.connection_id = c.id AND o.status IN ('queued','running'))`), t.ID)
+			AND (r.at IS NULL OR r.at < now() - make_interval(mins => c.sync_interval_minutes) OR EXISTS (SELECT 1 FROM {remediation_plans} p WHERE p.tenant_id = c.tenant_id AND p.connection_id = c.id AND p.way = 'one_click' AND p.status = 'applied' AND p.applied_at > r.at)) AND NOT EXISTS (SELECT 1 FROM {sync_run} o WHERE o.connection_id = c.id AND o.status IN ('queued','running'))`), t.ID)
 	if err != nil {
 		return err
 	}

@@ -352,7 +352,15 @@ func Play(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time, tol
 			c.id, t.ID, c.platform, c.scopeType, c.scope, c.name, c.place, c.endpoint, c.access, p.Reads, c.env, w.start); err != nil {
 			return err
 		}
-		if _, err := db.Pool.Exec(ctx, s.SQL(`INSERT INTO {ispm_connection_settings} (tenant_id, connection_id, platform, updated_by) VALUES ($1,$2,$3,'elena.rossi@aster.example')`), t.ID, c.id, c.platform); err != nil {
+		quick := []string{} // what may be fixed with one click
+		for _, q := range catalog.QuicksOf(c.platform) {
+			quick = append(quick, q.Key)
+		}
+		approvals := map[string]int{"low": 1, "medium": 1, "high": 1}
+		if c.platform == "kubernetes" {
+			approvals["low"] = 0
+		}
+		if _, err := db.Pool.Exec(ctx, s.SQL(`INSERT INTO {ispm_connection_settings} (tenant_id, connection_id, platform, one_click_enabled, allowed_actions, required_approvals, updated_by) VALUES ($1,$2,$3,$4,$5,$6,'elena.rossi@aster.example')`), t.ID, c.id, c.platform, len(quick) > 0, quick, approvals); err != nil {
 			return err
 		}
 	}

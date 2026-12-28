@@ -148,8 +148,8 @@ func (a *API) checkConnectionInput(c *web.Ctx, p *catalog.Platform, in *connecti
 	}
 	if in.Approvals != nil {
 		for k, v := range *in.Approvals {
-			if !oneOf(k, "low", "medium", "high") || v < 1 || v > 3 {
-				return web.Bad("Approvals are set for low, medium and high risk, between 1 and 3")
+			if !oneOf(k, "low", "medium", "high") || v > 3 || v < 1 && (k != "low" || v < 0) {
+				return web.Bad("Approvals are set for low, medium and high risk, between 1 and 3. Only one-click fixes of a low risk can do without")
 			}
 		}
 	}
