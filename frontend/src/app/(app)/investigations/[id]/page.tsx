@@ -1,37 +1,44 @@
 "use client";
 import { PlatformTile } from "@/components/brand";
-import { CalendarBlankIcon, ClockIcon, ScalesIcon, UserIcon, WarningIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, BookmarkSimpleIcon, CalendarBlankIcon, ClockIcon, GlobeSimpleIcon, PencilSimpleIcon, ProhibitIcon, PulseIcon, ScalesIcon, SirenIcon, StackIcon, UserIcon, WarningDiamondIcon, WarningIcon, type Icon } from "@phosphor-icons/react";
 import { AlertTriangle, Bookmark, Lock, PencilLine, Plus, StickyNote, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/cn";
-import { ago, country, date, dateTime, dayMonth, human, int, plural } from "@/lib/format";
+import { ago, country, date, dateTime, dayMonth, human, int, plural, time } from "@/lib/format";
 import { useAct, useCan, useGet, useNames, useParam } from "@/lib/hooks";
 import type { CaseFull } from "@/lib/types";
 import { IdentityPicker } from "@/components/case-form";
 import { PersonSelect } from "@/components/finding";
 import { Score, Severity, Status, Thing, TypeTag, usePerson, VERDICT, Who } from "@/components/labels";
+import { Stats } from "@/components/stats";
+import { Way } from "@/components/way";
 import { SENSE } from "@/components/record";
-import { Avatar, Badge, Button, Dialog, Empty, Field, LinkButton, Load, Page, Panel, Rows, Select, Table, Tabs, Tag, Textarea } from "@/components/ui";
+import { Avatar, Badge, Button, Dialog, Empty, Field, LinkButton, Load, Page, Panel, Rows, Segmented, Select, Table, Tabs, Tag, Textarea, Tile } from "@/components/ui";
 
-const KIND: Record<string, [string, number]> = { alert: ["Alert", 25], anomaly: ["Unusual", 62], change: ["Change", 262], refused: ["Refused", 25], denied: ["Refused", 25], event: ["Call", 220], write: ["Call", 220], finding: ["Finding", 340] };
+const KIND: Record<string, [string, number, Icon]> = { alert: ["Alert", 25, SirenIcon], anomaly: ["Unusual", 62, PulseIcon], change: ["Change", 262, PencilSimpleIcon], refused: ["Refused", 25, ProhibitIcon], denied: ["Refused", 25, ProhibitIcon], event: ["Call", 220, ArrowRightIcon], write: ["Call that changed something", 300, PencilSimpleIcon], finding: ["Finding", 340, WarningDiamondIcon] };
 export default function CasePage() {
   const { id } = useParams<{ id: string }>(), q = useGet<CaseFull>(`/investigations/${id}`, undefined, { keep: false });
   return <Load q={q} page>{(c) => <View c={c} />}</Load>;
 }
 function View({ c }: { c: CaseFull }) {
   const can = useCan()("write"), n = useNames(), person = usePerson(), [tab, setTab] = useParam("tab", "timeline"), [close, setClose] = useState(false), [edit, setEdit] = useState(false), [more, setMore] = useState(false), [pin, setPin] = useState<{ id: string; title: string } | null>(null);
-  const patch = useAct((v: Record<string, unknown>) => api.patch(`/investigations/${c.id}`, v), { done: "Saved", then: () => { setClose(false); setEdit(false); } }), open = c.status !== "closed", fresh = c.addresses.filter((a) => a.is_new).length;
+  const patch = useAct((v: Record<string, unknown>) => api.patch(`/investigations/${c.id}`, v), { done: "Saved", then: () => { setClose(false); setEdit(false); } }), open = c.status !== "closed", fresh = c.addresses.filter((a) => a.is_new).length, odd = c.subjects.reduce((k, x) => k + x.anomalies, 0), calls = c.subjects.reduce((k, x) => k + x.events, 0), tender = c.reach.filter((r) => r.sensitivity === "restricted" || r.sensitivity === "confidential").length;
   return (
-    <Page wide back={{ href: "/investigations", label: "Investigations" }} face={c.subjects[0] && <PlatformTile name={c.subjects[0].platform} type={c.subjects[0].type} className="size-12" />} title={c.title} about={<span className="flex flex-wrap items-center gap-3"><span>Number {c.number}</span><Severity value={c.severity} /><Status value={c.status} />{c.verdict && <Badge>{VERDICT[c.verdict]}</Badge>}</span>}
+    <Page wide back={{ href: "/investigations", label: "Threat investigation" }} face={c.subjects[0] && <PlatformTile name={c.subjects[0].platform} type={c.subjects[0].type} className="size-12" />} title={c.title} about={<span className="flex flex-wrap items-center gap-3"><span>Number {c.number}</span><Severity value={c.severity} /><Status value={c.status} />{c.verdict && <Badge>{VERDICT[c.verdict]}</Badge>}</span>}
       actions={can && (open ? <><Button onClick={() => setEdit(true)}><PencilLine />Edit</Button>{c.status === "open" && <Button busy={patch.isPending} onClick={() => patch.mutate({ status: "contained" })}><Lock />Contained</Button>}<Button look="primary" onClick={() => setClose(true)}>Close with a result</Button></> : <Button onClick={() => patch.mutate({ status: "open" })}>Open again</Button>)}>
+      <Way stops={["Look into it", "Stop the damage", "Close with a result"]} now={c.status === "closed" ? 3 : c.status === "contained" ? 2 : 0} />
+      <Stats className="mb-5" label="What is known" items={[
+        { key: "w", label: "Unusual", icon: PulseIcon, value: odd, note: `Among ${plural(calls, "call")}` },
+        { key: "a", label: "New addresses", icon: GlobeSimpleIcon, value: fresh, note: `Of ${c.addresses.length} that were used` },
+        { key: "r", label: "Could reach", icon: StackIcon, value: c.reach.length, note: tender ? `${tender} with sensitive data` : "Nothing marked as sensitive" },
+        { key: "p", label: "Kept as proof", icon: BookmarkSimpleIcon, value: c.notes.filter((x) => x.kind === "evidence").length, note: plural(c.notes.length, "note") }]} />
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">
           <Tabs label="Parts of the investigation" value={tab} onChange={setTab} className="mb-4" items={[{ key: "timeline", label: "Timeline", count: c.timeline.length }, { key: "who", label: "Identities", count: c.subjects.length }, { key: "where", label: "Addresses", count: c.addresses.length }, { key: "reach", label: "Could reach", count: c.reach.length }, { key: "notes", label: "Notes and proof", count: c.notes.length }]} />
-          {tab === "timeline" && <Panel>{!c.timeline.length ? <Empty title="Nothing in this period" className="py-6">Widen the period with Edit.</Empty> : <ol className="relative ml-1.5 space-y-6 border-l pl-6">{c.timeline.map((e) => { const [w, hue] = KIND[e.kind] ?? [human(e.kind), 232]; return <li key={e.kind + e.id} className="relative"><span aria-hidden className={cn("absolute -left-[1.72rem] top-1.5 size-2.5 rounded-full border-2 border-surface", e.severity === "critical" || e.severity === "high" ? "bg-[var(--sev-critical)]" : "bg-[var(--line-strong)]")} /><div className="flex flex-wrap items-start gap-x-4 gap-y-1"><div className="min-w-0 flex-1 basis-72"><p className="flex flex-wrap items-center gap-2"><Tag hue={hue}>{w}</Tag><span className="font-medium">{e.title}</span></p>{e.detail && <p className="mt-0.5 break-words text-ink-2">{e.detail}</p>}</div><span className="flex shrink-0 items-center gap-2 text-sm text-ink-3"><time dateTime={e.at}>{dateTime(e.at)}</time>{can && open && <Button size="sm" look="quiet" aria-label={`Keep as proof: ${e.title}`} onClick={() => setPin({ id: e.id, title: `${e.title}${e.detail ? `: ${e.detail}` : ""}` })}><Bookmark />Keep</Button>}</span></div></li>; })}</ol>}</Panel>}
-          {tab === "who" && <Panel title={plural(c.subjects.length, "identity", "identities")} actions={can && open && <Button size="sm" onClick={() => setMore(true)}><Plus />Add</Button>} body="p-0"><Table label="Identities" head={["Identity", { label: "Type", cut: 2 }, "Score", "Calls", "Unusual", { label: "Last used", cut: 1 }, ""]}>{c.subjects.map((s) => <tr key={s.id}><td><Thing id={s.id} name={s.name} platform={s.platform} type={s.type} line={s.owner_team ?? "Nobody owns it"} slim /></td><td><span className="flex flex-wrap gap-1.5"><TypeTag type={s.type} platform={s.platform} />{s.is_privileged && <Badge tone="bad">Administrator</Badge>}</span></td><td><Score value={s.score} /></td><td className="num"><Link href={`/activity?identity=${s.id}&window=30d`} className="hover:underline">{int(s.events)}</Link></td><td className="num"><Link href={`/behaviour/${s.id}`} className="hover:underline">{s.anomalies || "–"}</Link></td><td className="whitespace-nowrap text-ink-2">{ago(s.last_active_at)}</td><td className="text-right"><LinkButton size="sm" href={`/records/${s.id}?tab=controls`}><Wrench />Fixes</LinkButton></td></tr>)}</Table></Panel>}
+          {tab === "timeline" && <Timeline c={c} keep={can && open ? (e) => setPin({ id: e.id, title: `${e.title}${e.detail ? `: ${e.detail}` : ""}` }) : undefined} />}
+          {tab === "who" && <Panel title={plural(c.subjects.length, "identity", "identities")} actions={can && open && <Button size="sm" onClick={() => setMore(true)}><Plus />Add</Button>} body="p-0"><Table label="Identities" head={["Identity", { label: "Type", cut: 2 }, "Score", "Calls", "Unusual", { label: "Last used", cut: 1 }, ""]}>{c.subjects.map((s) => <tr key={s.id}><td><Thing id={s.id} name={s.name} platform={s.platform} type={s.type} line={s.owner_team ?? "Nobody owns it"} slim /></td><td><span className="flex flex-wrap gap-1.5"><TypeTag type={s.type} platform={s.platform} />{s.is_privileged && <Badge tone="bad">Administrator</Badge>}</span></td><td><Score value={s.score} /></td><td className="num"><Link href={`/activity?identity=${s.id}&window=30d`} className="hover:underline">{int(s.events)}</Link></td><td className="num"><Link href={`/genome/${s.id}`} className="hover:underline">{s.anomalies || "–"}</Link></td><td className="whitespace-nowrap text-ink-2">{ago(s.last_active_at)}</td><td className="text-right"><LinkButton size="sm" href={`/records/${s.id}?tab=controls`}><Wrench />Fixes</LinkButton></td></tr>)}</Table></Panel>}
           {tab === "where" && <Panel title={`${plural(c.addresses.length, "address", "addresses")}, ${fresh ? `${fresh} never seen before` : "all known"}`} body="p-0"><Table label="Addresses" head={["Address", "Country", "Calls", "Refused", { label: "First", cut: 1 }, "Last"]}>{c.addresses.map((a) => <tr key={a.ip}><td><span className="flex items-center gap-2"><Link href={`/activity?ip=${encodeURIComponent(a.ip)}&window=30d`} className="num font-medium hover:underline">{a.ip}</Link>{a.is_new && <Badge tone="bad">New</Badge>}</span></td><td>{country(a.country) || "–"}</td><td className="num">{int(a.events)}</td><td className="num">{a.denied || "–"}</td><td className="whitespace-nowrap text-ink-2">{dateTime(a.first_at)}</td><td className="whitespace-nowrap text-ink-2">{dateTime(a.last_at)}</td></tr>)}</Table></Panel>}
           {tab === "reach" && <Panel title="What they could reach" about="Everything their rights allow, used or not. This is what to check if somebody got in." body={c.reach.length ? "p-0" : undefined}>{!c.reach.length ? <Empty title="Nothing known" className="py-6" /> : <Table label="What they could reach" head={["Resource", { label: "Type", cut: 1 }, "Sensitivity", "May"]}>{c.reach.map((r) => <tr key={r.id + r.relation}><td><Thing id={r.id} name={r.name} platform={r.platform} type={r.type} /></td><td><TypeTag type={r.type} platform={r.platform} /></td><td>{r.sensitivity ? <Tag hue={SENSE[r.sensitivity]?.[1]}>{SENSE[r.sensitivity]?.[0] ?? human(r.sensitivity)}</Tag> : <span className="text-ink-3">–</span>}</td><td>{r.writes ? "Read and change" : "Read"}</td></tr>)}</Table>}</Panel>}
           {tab === "notes" && <Notes c={c} can={can && open} />}
@@ -48,6 +55,26 @@ function View({ c }: { c: CaseFull }) {
       {more && <AddWho id={c.id} onClose={() => setMore(false)} />}
       {pin && <NoteDialog id={c.id} event={pin} onClose={() => setPin(null)} />}
     </Page>
+  );
+}
+type Step = CaseFull["timeline"][number];
+const STANDS = ["alert", "anomaly", "refused", "denied", "finding", "change"];
+/** What happened, by day. What stands out can be looked at alone, and anything can be kept as proof. */
+function Timeline({ c, keep }: { c: CaseFull; keep?: (e: Step) => void }) {
+  const [only, setOnly] = useParam("only"), rows = only ? c.timeline.filter((e) => STANDS.includes(e.kind)) : c.timeline, days = [...new Set(rows.map((e) => date(e.at)))], name = c.subjects.length === 1 ? c.subjects[0].name : "";
+  const say = (t: string) => (name && t.startsWith(`${name} `) ? t.slice(name.length + 1).replace(/^./, (x) => x.toUpperCase()) : t), where = (t: string) => t.replace(/(^|, |country: )([A-Z]{2})(?=$|[,;])/g, (_, a, b) => a + country(b));
+  if (!c.timeline.length) return <Panel><Empty title="Nothing in this period" className="py-6">Widen the period with Edit.</Empty></Panel>;
+  return (
+    <Panel title={plural(rows.length, "entry", "entries")} about="The latest first, in your time" actions={<Segmented label="What to show" value={only || "all"} onChange={(v) => setOnly(v === "all" ? "" : v)} items={[{ key: "all", label: "Everything" }, { key: "odd", label: "Stands out" }]} />} body="px-0 pb-2">
+      {days.map((d) => (
+        <section key={d}><h3 className="border-y bg-soft px-5 py-2 text-sm font-medium text-ink-2">{d}</h3>
+          <ol className="divide-y">{rows.filter((e) => date(e.at) === d).map((e) => { const [word, hue, Sign] = KIND[e.kind] ?? [human(e.kind), 232, PulseIcon]; return (
+            <li key={e.kind + e.id} className="group flex items-start gap-3.5 px-5 py-3.5"><time dateTime={e.at} className="num w-11 shrink-0 pt-2 text-sm text-ink-3">{time(e.at)}</time><Tile icon={Sign} hue={hue} />
+              <div className="min-w-0 flex-1"><p className="flex flex-wrap items-center gap-x-2.5"><span className="break-words font-medium">{say(e.title)}</span>{(e.severity === "critical" || e.severity === "high") && <Severity value={e.severity} />}</p><p className="break-words text-sm text-ink-2">{word}{e.detail && `, ${where(e.detail)}`}</p></div>
+              {keep && <Button size="sm" look="quiet" aria-label={`Keep as proof: ${e.title}`} onClick={() => keep(e)}><Bookmark /><span className="max-sm:hidden">Keep</span></Button>}
+            </li>); })}</ol>
+        </section>))}
+    </Panel>
   );
 }
 function CloseDialog({ text, save, busy, onClose }: { text: string; save: (v: string, s: string) => void; busy: boolean; onClose: () => void }) {

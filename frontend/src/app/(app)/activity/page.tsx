@@ -7,7 +7,7 @@ import type { Query } from "@/lib/api";
 import { country, date, dateTime, dayMonth, inDays, int, isoDay, percent, plural, time } from "@/lib/format";
 import { useGet, useSetParams } from "@/lib/hooks";
 import type { Event, PageOf, Rec, Summary } from "@/lib/types";
-import { Bars, Columns } from "@/components/charts";
+import { Bars, Lines } from "@/components/charts";
 import { PlatformTile } from "@/components/brand";
 import { FilterBar, useList } from "@/components/lists";
 import { EventTable } from "@/components/record";
@@ -40,11 +40,11 @@ export default function ActivityPage() {
   const chips = ([["identity", rec?.name ?? "One identity"], ["service", p.get("service")], ["action", p.get("action")], ["country", country(p.get("country"))], ["ip", p.get("ip")]] as const).filter(([k]) => p.get(k));
   const pages = list.q.data?.pagination as (PageOf<Event>["pagination"] & { more?: boolean }) | undefined;
   return (
-    <Page wide title="Activity" about="Calls that machine identities made, from the logs of the platforms you connected." actions={<><Segmented label="Period" value={p.get("from") ? "" : window} onChange={(v) => set({ window: v === "7d" ? "" : v, from: "", to: "" })} items={WINDOWS.map(([key, label]) => ({ key, label }))} /><Dates from={p.get("from")} to={p.get("to")} set={(from, to) => set({ from, to, window: "" })} /></>}>
+    <Page wide back={who ? { href: `/records/${who}`, label: rec?.name ?? "The identity" } : { href: "/home", label: "Home" }} title="Activity" about="Calls that machine identities made, from the logs of the platforms you connected." actions={<><Segmented label="Period" value={p.get("from") ? "" : window} onChange={(v) => set({ window: v === "7d" ? "" : v, from: "", to: "" })} items={WINDOWS.map(([key, label]) => ({ key, label }))} /><Dates from={p.get("from")} to={p.get("to")} set={(from, to) => set({ from, to, window: "" })} /></>}>
       <Stats label="Activity in numbers" items={[
         { key: "t", label: "Calls", icon: PulseIcon, value: s ? int(s.total) : "–", note: s && `${int(s.denied)} refused, ${int(s.errors)} failed` }, { key: "w", label: "Change something", icon: PencilSimpleIcon, value: s ? int(s.writes) : "–", note: s && s.total > 0 && `${percent(Math.round((s.writes / s.total) * 100))} of all` },
         { key: "i", label: "Identities", icon: FingerprintIcon, value: s ? int(s.identities) : "–", note: "Were active" }, { key: "a", label: "Addresses", icon: GlobeSimpleIcon, value: s ? int(s.addresses) : "–", note: s && plural(s.countries.length, "country", "countries") }]} />
-      <Panel title="Calls" about={s?.step === "hour" ? "Per hour" : "Per day"} className="mt-4"><Load q={sum}>{(d) => d.total ? <Columns label="Calls over time" height={190} data={d.series.map((x) => ({ date: x.at, ok: x.total - x.denied - x.errors, errors: x.errors, denied: x.denied }))} series={[{ key: "ok", label: "Allowed", color: "var(--series-1)" }, { key: "errors", label: "Failed", color: "var(--ink-3)" }, { key: "denied", label: "Refused", color: "var(--series-2)" }]} when={d.step === "hour" ? (x) => (["1h", "6h", "24h"].includes(window) && !p.get("from") ? time(x) : dateTime(x)) : dayMonth} /> : <Empty title="No calls" className="py-6">Nothing in this period fits.</Empty>}</Load></Panel>
+      <Panel title="Calls" about={s?.step === "hour" ? "Per hour" : "Per day"} className="mt-4"><Load q={sum}>{(d) => d.total ? <Lines area label="Calls over time" height={190} data={d.series.map((x) => ({ date: x.at, ok: x.total - x.denied - x.errors, errors: x.errors, denied: x.denied }))} series={[{ key: "ok", label: "Allowed", color: "var(--series-1)" }, { key: "errors", label: "Failed", color: "var(--ink-3)" }, { key: "denied", label: "Refused", color: "var(--series-2)" }]} when={d.step === "hour" ? (x) => (["1h", "6h", "24h"].includes(window) && !p.get("from") ? time(x) : dateTime(x)) : dayMonth} /> : <Empty title="No calls" className="py-6">Nothing in this period fits.</Empty>}</Load></Panel>
       {s && s.total > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
           <Panel title="Busiest identities"><Bars label="Busiest identities" data={s.identities_top.map((x) => ({ key: x.id, face: <PlatformTile name={x.platform} type={x.type} className="size-6 rounded-[6px]" />, label: s.identities_top.some((y) => y.name === x.name && y.id !== x.id) && x.connection_name ? `${x.name}, ${x.connection_name}` : x.name, value: x.count }))} onPick={(k) => set({ identity: k === who ? "" : k })} picked={who ?? ""} /></Panel>

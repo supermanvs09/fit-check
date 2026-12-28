@@ -1,6 +1,6 @@
 "use client";
 import { CrownIcon, FingerprintIcon, MoonIcon, UserMinusIcon } from "@phosphor-icons/react";
-import { Download, Fingerprint, Plug, Users } from "lucide-react";
+import { Fingerprint, Plug, Users } from "lucide-react";
 import { useState } from "react";
 import { ago, int, plural } from "@/lib/format";
 import { useCan, useFilters, useNames } from "@/lib/hooks";
@@ -32,7 +32,7 @@ export default function Identities() {
   const c = list.counts, [picked, setPicked] = usePicked(list.key);
   return (
     <Page wide title="Identities" about="Everything that signs in without being a person: roles, service accounts, applications, workloads and machines."
-      actions={<>{can("export") && <LinkButton href="/reports?new=identities"><Download />Report</LinkButton>}{can("integrations") && <LinkButton look="primary" href="/integrations?add=1"><Plug />Connect a platform</LinkButton>}</>}>
+      actions={<>{can("integrations") && <LinkButton look="primary" href="/integrations?add=1"><Plug />Connect a platform</LinkButton>}</>}>
       <StatRow label="Identities in numbers" items={[
         { key: "a", label: "Identities", value: c?.total ?? "–", icon: FingerprintIcon, note: c ? `${int(c.new_last_30d)} new in 30 days` : "", ...move("identities") }, { key: "p", label: "Administrators", value: c?.privileged ?? "–", icon: CrownIcon, note: "Can do everything", href: "/identities?privileged=1", ...move("privileged", "down", "var(--series-2)") },
         { key: "o", label: "No owner", value: c?.unowned ?? "–", icon: UserMinusIcon, note: "Nobody to ask", href: "/identities?unowned=1", ...move("unowned", "down", "var(--good)") }, { key: "i", label: "Not used", value: c?.idle ?? "–", icon: MoonIcon, note: "For 90 days", href: "/identities?idle=90", ...move("idle", "down", "var(--ink-3)") }]} />

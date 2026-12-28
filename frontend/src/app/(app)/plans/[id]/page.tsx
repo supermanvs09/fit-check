@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/cn";
+
 import { ago, date, dateTime, human, isoDay, plural } from "@/lib/format";
 import { useAct, useCan, useGet, useNames } from "@/lib/hooks";
 import type { PlanFull } from "@/lib/types";
@@ -13,13 +13,9 @@ import { PlatformTile } from "@/components/brand";
 import { FindingDrawer, PersonSelect, Steps } from "@/components/finding";
 import { Score, Severity, Status, TypeTag, usePerson, Who } from "@/components/labels";
 import { Avatar, Button, Confirm, Dialog, Field, IconButton, Input, Load, Menu, Note, Page, Panel, type Row, Rows, Textarea } from "@/components/ui";
+import { Way } from "@/components/way";
 
 const STAGES: [string, string[]][] = [["Written", ["draft", "rejected"]], ["Approved", ["in_review"]], ["Carried out", ["approved", "not_fixed"]], ["Proved", ["applied"]]];
-/** Where the fix is on its way: four stops, the one that is next has an outline. */
-function Way({ status }: { status: string }) {
-  const now = status === "verified" ? 4 : status === "cancelled" ? -1 : STAGES.findIndex(([, s]) => s.includes(status));
-  return <ol aria-label="Progress" className="mb-5 grid grid-cols-4 gap-px overflow-hidden rounded-lg border bg-line">{STAGES.map(([name], i) => { const done = i < now, on = i === now; return <li key={name} aria-current={on ? "step" : undefined} className={cn("flex items-center gap-2.5 bg-surface px-4 py-3 max-sm:flex-col max-sm:px-2 max-sm:text-sm", !done && !on && "text-ink-3")}><span aria-hidden className={cn("num grid size-6 shrink-0 place-items-center rounded-full border text-sm", done ? "border-transparent bg-good-soft text-good-ink" : on && "border-brand text-brand-ink")}>{done ? <Check className="size-3.5" /> : i + 1}</span>{name}<span className="sr-only">{done ? ", done" : on ? ", next" : ""}</span></li>; })}</ol>;
-}
 const EVENT: Record<string, string> = { created: "Wrote the draft", submitted: "Sent it for approval", approved: "Approved it", rejected: "Sent it back", step_done: "Did a step", step_reopened: "Took a step back", applied: "Carried it out", verified: "The next read shows it is fixed", not_fixed: "The next read shows it is still there", cancelled: "Cancelled it", assigned: "Assigned it", comment: "Wrote" };
 
 export default function PlanPage() {
@@ -36,7 +32,7 @@ function View({ p }: { p: PlanFull }) {
   return (
     <Page wide back={{ href: "/plans", label: "Fixes" }} face={<PlatformTile name={p.platform} type={p.type} className="size-12" />} title={p.title} about={<span className="flex flex-wrap items-center gap-2.5"><span>Fix #{p.number}</span><Status value={p.status} /></span>}
       actions={<>{main}{write && !ended && p.status !== "applied" && <Menu trigger={<IconButton label="More"><MoreHorizontal /></IconButton>} items={[{ label: "Assign and set a day", icon: <UserCheck />, onSelect: () => setAsk("assign") }, null, { label: "Cancel this fix", icon: <XCircle />, danger: true, onSelect: () => setAsk("cancel") }]} />}</>}>
-      {p.status !== "cancelled" && <Way status={p.status} />}
+      {p.status !== "cancelled" && <Way stops={STAGES.map(([name]) => name)} now={p.status === "verified" ? 4 : STAGES.findIndex(([, s]) => s.includes(p.status))} />}
       {p.status === "in_review" && <Note tone="wait" icon={Hand} className="mb-5">{p.own ? "You wrote this, so somebody else has to approve it." : p.can_approve ? "This waits for you. Read what changes and what it affects, then decide." : `This waits for ${plural(p.required_approvals - p.approvals, "more approval")} from an administrator or operator.`}</Note>}
       {p.status === "applied" && <Note className="mb-5">Carried out by {person(p.applied_by)}, {ago(p.applied_at)}. The next complete read of {p.connection_name} shows whether it worked.</Note>}
       {p.status === "not_fixed" && <Note tone="bad" className="mb-5">After it was carried out, the finding is still there. Look at the steps again, or write a new fix.</Note>}

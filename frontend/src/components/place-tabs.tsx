@@ -9,12 +9,12 @@ import { itemOf, placeOf } from "./places";
 
 /** The place a page is a tab of, when the page is that tab itself and not something opened from it. */
 export function useTab() {
-  const path = usePathname(), place = placeOf(path), item = itemOf(path);
-  return place && item && item.href === path && place.items.length > 1 ? { place, item } : null;
+  const path = usePathname(), can = useCan(), place = placeOf(path), item = itemOf(path);
+  return place && item && item.href === path && place.items.filter((i) => !i.need || can(i.need)).length > 1 ? { place, item } : null;
 }
 /** The tabs of a place. Each one is a page with its own address, so it can be opened, shared and gone back to. */
 export function PlaceTabs() {
-  const at = useTab(), can = useCan(), row = useRef<HTMLUListElement>(null), waiting = useGet<Home>(at?.place.badge ? "/home" : null).data?.waiting, key = at?.item.href;
+  const at = useTab(), can = useCan(), row = useRef<HTMLUListElement>(null), waiting = useGet<Home>(at?.place.items.some((i) => i.badge) ? "/home" : null).data?.waiting, key = at?.item.href;
   useEffect(() => { const el = row.current, on = el?.querySelector<HTMLElement>('[aria-current="page"]'); if (el && on) el.scrollLeft = on.offsetLeft - el.offsetLeft - 24; }, [key]);
   if (!at) return null;
   return (

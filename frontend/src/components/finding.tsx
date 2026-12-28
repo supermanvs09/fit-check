@@ -104,7 +104,7 @@ export function useFinding(f: FindingFull | undefined) {
   return {
     open, held,
     main: f && (held ? write && <Button look="primary" onClick={() => setAct("reopen")}>Open again</Button> : open && (f.plan && f.plan.status !== "not_fixed" ? <LinkButton look="primary" href={`/plans/${f.plan.id}`}><Wrench />Open fix #{f.plan.number}</LinkButton> : write && <Button look="primary" onClick={() => setAct("plan")}>Start guided fix<ArrowRight /></Button>)),
-    copy: f && <Button onClick={() => copyText(ticket(f, `${location.origin}/findings/${f.id}`), "Copied, ready to paste into a ticket")}><CopyIcon />Copy<span className="max-sm:sr-only"> for a ticket</span></Button>,
+    copy: f && <Button onClick={() => copyText(ticket(f, `${location.origin}/findings/${f.id}`), "Copied, ready to paste into a ticket")}><CopyIcon /><span>Copy<span className="max-sm:sr-only"> for a ticket</span></span></Button>,
     menu: f && write && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[
       { label: "Assign", icon: <UserCheck />, onSelect: () => setAct("assign") }, { label: "Write a note", icon: <StickyNote />, onSelect: () => setAct("note") },
       ...(open ? [null, { label: "Pause until a date", icon: <CalendarClock />, onSelect: () => setAct("pause") }, { label: "Accept the risk", icon: <ShieldCheck />, onSelect: () => setAct("accept") }] : [])]} />,

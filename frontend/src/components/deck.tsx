@@ -76,7 +76,7 @@ function Apply({ t, onDone, extra }: Card) {
 function AlertCard({ t, onDone, extra }: Card) {
   const can = useCan()("write"), n = useNames(), q = useGet<FindingFull>(t.what === "critical_finding" && t.ref ? `/posture/findings/${t.ref}` : null, undefined, { keep: false }), f = q.data, [plan, setPlan] = useState(false);
   const act = useAct((action: "acknowledge" | "close") => api.post("/alerts/actions", { ids: [t.id], action }), { done: (_, a) => (a === "close" ? "Closed" : "Marked as seen"), then: onDone });
-  const go = t.what === "sync_failed" && t.ref ? { href: `/integrations/${t.ref}`, label: "Open the connection" } : t.what === "exposed_secret" ? { href: "/exposure", label: "Open the secret" } : t.what === "anomaly" && t.subject_id ? { href: `/behaviour/${t.subject_id}`, label: "See what is unusual" } : t.subject_id ? { href: `/records/${t.subject_id}`, label: "Open it" } : null;
+  const go = t.what === "sync_failed" && t.ref ? { href: `/integrations/${t.ref}`, label: "Open the connection" } : t.what === "exposed_secret" ? { href: "/exposure", label: "Open the secret" } : t.what === "anomaly" && t.subject_id ? { href: `/genome/${t.subject_id}`, label: "See what is unusual" } : t.subject_id ? { href: `/records/${t.subject_id}`, label: "Open it" } : null;
   return (
     <div className="p-5 md:p-6">
       <Head t={t} title={t.title} line={n.type(t.type) ? <>{n.type(t.type)}, {n.platform(t.platform)}</> : n.platform(t.platform)} end={<Severity value={t.severity} />} />
@@ -108,7 +108,7 @@ function AnomalyCard({ t, onDone, extra }: Card) {
         <div className="rounded-lg border px-4 py-3"><p className="text-sm text-ink-3">What happened</p><p className="mt-1 break-words font-medium">{a ? land(a, a.observed) : t.detail}</p>{a && <p className="text-sm text-ink-2">{plural(a.event_count, "call")}, last {ago(a.last_at)}</p>}</div>
         <div className="rounded-lg border bg-soft px-4 py-3"><p className="text-sm text-ink-3">What is usual</p><p className="mt-1 break-words">{a ? land(a, a.expected) : "Not known"}</p></div>
       </div>
-      <Foot>{can && <><Button look="primary" busy={decide.isPending} onClick={() => decide.mutate({ ids: [t.id], action: "expected" })}><Check />That is expected</Button><Button disabled={decide.isPending} onClick={() => decide.mutate({ ids: [t.id], action: "suspicious" })}><OctagonAlert />Suspicious</Button></>}<LinkButton look="quiet" href={`/behaviour/${t.subject_id}`}>What it usually does</LinkButton>{extra}</Foot>
+      <Foot>{can && <><Button look="primary" busy={decide.isPending} onClick={() => decide.mutate({ ids: [t.id], action: "expected" })}><Check />That is expected</Button><Button disabled={decide.isPending} onClick={() => decide.mutate({ ids: [t.id], action: "suspicious" })}><OctagonAlert />Suspicious</Button></>}<LinkButton look="quiet" href={`/genome/${t.subject_id}`}>What it usually does</LinkButton>{extra}</Foot>
     </div>
   );
 }
@@ -130,7 +130,7 @@ function LeakCard({ t, onDone, extra }: Card) {
 const CARDS = { plan_review: Review, plan_apply: Apply, alert: AlertCard, anomaly: AnomalyCard, leak: LeakCard };
 
 /** Everything that waits for a person, one at a time, decided without leaving the page. */
-export function Deck({ items, waiting }: { items: Home["todo"]; waiting: number }) {
+export function Deck({ items, waiting, calm }: { items: Home["todo"]; waiting: number; /** What stands here when nothing waits from the start. */ calm?: React.ReactNode }) {
   const [gone, setGone] = useState<string[]>([]), [later, setLater] = useState<string[]>([]), [at, setAt] = useState(""), box = useRef<HTMLElement>(null), row = useRef<HTMLUListElement>(null);
   const open = items.filter((x) => !gone.includes(key(x))), queue = [...open.filter((x) => !later.includes(key(x))), ...open.filter((x) => later.includes(key(x)))];
   const now = queue.find((x) => key(x) === at) ?? queue[0], i = now ? queue.indexOf(now) : -1, total = Math.max(queue.length, waiting);
@@ -145,6 +145,7 @@ export function Deck({ items, waiting }: { items: Home["todo"]; waiting: number 
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);
   }, []);
+  if (!now && !gone.length && calm) return calm;
   if (!now) return (
     <section aria-label="Your decisions" className="rounded-lg border bg-surface">
       <Empty icon={CircleCheck} title={gone.length ? `All done, ${plural(gone.length, "decision")} made` : "Nothing needs you right now"} className="py-14" action={<LinkButton href="/findings">See open findings</LinkButton>}>New alerts, fixes to approve and unusual behaviour show up here.</Empty>

@@ -1,18 +1,17 @@
 "use client";
-import { PlusIcon } from "@phosphor-icons/react";
+import { PlusIcon, type Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
-import { Sign, type SignName } from "./mark";
 import { Count } from "./ui";
 
 /** Columns side by side. Each is a pale panel with white cards on it. */
 export const Board = ({ children, stack, className }: { children: React.ReactNode; stack?: boolean; className?: string }) => (
   <div className={cn("grid gap-3.5", stack ? "max-md:grid-cols-1 md:auto-cols-[minmax(15.5rem,1fr)] md:grid-flow-col md:-mx-8 md:overflow-x-auto md:px-8 md:pb-2" : "-mx-4 auto-cols-[minmax(15.5rem,1fr)] grid-flow-col overflow-x-auto scroll-px-4 px-4 pb-2 md:-mx-8 md:scroll-px-8 md:px-8", className)}>{children}</div>
 );
-export function Column({ sign, title, count, side, add, children, over, className, ...drop }: { sign: SignName; title: string; count: number; side?: React.ReactNode; add?: { label: string; onClick: () => void; icon?: React.ReactNode }; children?: React.ReactNode; over?: boolean } & Omit<React.ComponentProps<"section">, "title">) {
+export function Column({ sign: Sign, title, count, side, add, children, over, className, ...drop }: { sign: Icon; title: string; count: number; side?: React.ReactNode; add?: { label: string; onClick: () => void; icon?: React.ReactNode }; children?: React.ReactNode; over?: boolean } & Omit<React.ComponentProps<"section">, "title">) {
   return (
     <section aria-label={title} className={cn("flex min-w-0 flex-col rounded-lg bg-canvas p-2.5 ring-inset", over ? "ring-2 ring-brand" : "ring-1 ring-line/60", className)} {...drop}>
-      <header className="flex h-10 items-center gap-2 px-1.5 pb-1"><Sign name={sign} /><h2 className="truncate text-lg">{title}</h2><Count n={count} className="bg-active" /><span className="ml-auto shrink-0 text-sm text-ink-2">{side}</span></header>
+      <header className="flex h-10 items-center gap-2 px-1.5 pb-1"><Sign aria-hidden className="size-[18px] shrink-0 text-ink-2" /><h2 className="truncate text-lg">{title}</h2><Count n={count} className="bg-active" /><span className="ml-auto shrink-0 text-sm text-ink-2">{side}</span></header>
       <ul className="mt-1 space-y-2.5">{children}</ul>
       {add && <button type="button" onClick={add.onClick} className="icon mt-1.5 flex h-10 w-fit items-center gap-2.5 rounded-md px-2 font-medium text-ink-2 hover:bg-active hover:text-ink">{add.icon ?? <PlusIcon className="size-4" />}{add.label}</button>}
     </section>

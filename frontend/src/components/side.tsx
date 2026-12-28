@@ -12,7 +12,7 @@ import { Logo, Mark } from "./mark";
 import { placeOf, PLACES, type Badges, type Place } from "./places";
 import { Menu, Tip } from "./ui";
 
-const ROW = "nav flex h-10 [@media(max-height:800px)]:md:h-9 items-center gap-3 rounded-md border px-3 text-md font-medium transition-colors max-md:h-11 rail:justify-center rail:px-0";
+const ROW = "nav flex h-10 [@media(max-height:960px)]:md:h-9 items-center gap-3 rounded-md border px-3 text-md font-medium transition-colors max-md:h-11 rail:justify-center rail:px-0";
 const IDLE = "border-transparent text-ink/85 hover:bg-sunken hover:text-ink", ON = "border-line-strong bg-active text-ink";
 const Cap = ({ children }: { children: React.ReactNode }) => <h2 className="text-xs font-medium uppercase tracking-[0.06em] text-ink-3 rail:sr-only">{children}</h2>;
 const Hr = () => <hr className="mx-3 my-4 border-line rail:mx-1" />;
@@ -89,7 +89,7 @@ function Platforms({ list, rail, all: whole }: { list: Connected[]; rail: boolea
 
 /** Everything on the left: the logo, shortcuts, the places, the platforms, help and settings. */
 export function Side({ badges, onGo, onPick, rail = false }: { badges?: Badges; onGo?: () => void; onPick?: () => void; rail?: boolean }) {
-  const path = usePathname(), help = path === "/help", list = useConnections().data, spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} rail={rail} onGo={onGo ?? onPick} />;
+  const can = useCan(), path = usePathname(), help = path === "/help", list = useConnections().data, spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} rail={rail} onGo={onGo ?? onPick} />;
   return (
     <>
       <div className="space-y-3.5 px-3 pb-1 pt-4">
@@ -98,15 +98,14 @@ export function Side({ badges, onGo, onPick, rail = false }: { badges?: Badges; 
       </div>
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col max-md:overflow-y-auto">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-4 [scrollbar-width:none] max-md:flex-none max-md:overflow-visible">
-          <div className="mb-1 flex h-7 items-center px-3 rail:hidden"><Cap>General</Cap></div>
-          <ul className="shrink-0 space-y-0.5">{PLACES.filter((p) => !p.low).map(spot)}</ul>
+          {(["General", "Detection"] as const).map((part) => <div key={part} className="group shrink-0 last-of-type:mb-0 [&+&]:mt-3"><div className="mb-0.5 flex h-7 items-center px-3 rail:hidden"><Cap>{part}</Cap></div><ul className="space-y-0.5">{PLACES.filter((p) => p.part === part && (!p.need || can(p.need))).map(spot)}</ul></div>)}
           {list && <Platforms list={list} rail={rail} all={Boolean(onGo)} />}
         </div>
         <div className="px-3 pb-3">
           <hr className="mx-3 mb-2 border-line rail:mx-1" />
           <ul className="space-y-0.5">
             <li><Named rail={rail} text="Get help"><Link href="/help" onClick={onGo} aria-current={help ? "page" : undefined} className={cn(ROW, help ? ON : IDLE)}><InfoIcon className="size-5 shrink-0" /><span className="rail:sr-only">Get help</span></Link></Named></li>
-            {PLACES.filter((p) => p.low).map(spot)}
+            {PLACES.filter((p) => p.part === "Low").map(spot)}
           </ul>
         </div>
       </nav>

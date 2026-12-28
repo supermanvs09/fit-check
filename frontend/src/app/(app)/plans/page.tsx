@@ -1,4 +1,5 @@
 "use client";
+import { CheckCircleIcon, NotePencilIcon, StampIcon, WrenchIcon, type Icon } from "@phosphor-icons/react";
 import { CheckCircle2, LayoutGrid, List, Wrench } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
@@ -9,12 +10,11 @@ import type { PageOf, Plan } from "@/lib/types";
 import { Board, Card, Column } from "@/components/board";
 import { PlatformTile } from "@/components/brand";
 import { Score, Status, Thing, usePerson, Who } from "@/components/labels";
-import type { SignName } from "@/components/mark";
 import { FilterBar, ListTable, useList } from "@/components/lists";
 import { Avatar, Empty, LinkButton, Load, Page, Segmented, Tip } from "@/components/ui";
 
 type Counts = { by_status: Record<string, number> };
-const LANES: [title: string, statuses: string[], sign: SignName][] = [["Drafts", ["draft", "rejected"], "pencil"], ["To approve", ["in_review"], "eyes"], ["To carry out", ["approved", "not_fixed"], "target"], ["Done", ["applied", "verified"], "done"]];
+const LANES: [title: string, statuses: string[], sign: Icon][] = [["Drafts", ["draft", "rejected"], NotePencilIcon], ["To approve", ["in_review"], StampIcon], ["To carry out", ["approved", "not_fixed"], WrenchIcon], ["Done", ["applied", "verified"], CheckCircleIcon]];
 const RISK: Record<string, string> = { low: "Low risk", medium: "Some risk", high: "High risk" };
 const late = (p: Plan) => p.due_at && new Date(p.due_at) < new Date() && ["draft", "in_review", "approved", "not_fixed"].includes(p.status);
 

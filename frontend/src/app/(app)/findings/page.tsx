@@ -1,6 +1,6 @@
 "use client";
 import { CheckCircleIcon, FireIcon, ListChecksIcon, SirenIcon } from "@phosphor-icons/react";
-import { CalendarClock, Download, ShieldCheck, UserCheck, Wrench } from "lucide-react";
+import { CalendarClock, ShieldCheck, UserCheck, Wrench } from "lucide-react";
 import { useState } from "react";
 import { ago, date, human, int } from "@/lib/format";
 import { useCan, useFilters, useNames, useParam } from "@/lib/hooks";
@@ -20,7 +20,7 @@ export default function Findings() {
     ] });
   const c = list.counts, tab = list.params.get("status") ?? "", [picked, setPicked] = usePicked(list.key), rows = list.rows.filter((r) => picked.includes(r.id));
   return (
-    <Page wide title="Findings" about="Everything that should be fixed, most dangerous first. A fix raises the score." actions={can("export") && <LinkButton href="/reports?new=findings"><Download />Report</LinkButton>}>
+    <Page wide title="Findings" about="Everything that should be fixed, most dangerous first. A fix raises the score.">
       <StatRow label="Findings in numbers" items={[{ key: "o", label: "Open", value: c?.open ?? "–", icon: ListChecksIcon, note: c ? `${int(c.new_last_7d)} new in 7 days` : "", ...move("findings", "down") }, { key: "c", label: "Critical", value: c?.critical ?? "–", icon: SirenIcon, note: "Fix these now", href: "/findings?severity=critical", ...move("critical", "down", "var(--sev-critical)") }, { key: "h", label: "High", value: c?.high ?? "–", icon: FireIcon, note: "Fix these next", href: "/findings?severity=high", ...move("high", "down", "var(--sev-high)") }, { key: "r", label: "Fixed", value: c?.resolved ?? "–", icon: CheckCircleIcon, note: c ? `${int(c.resolved_last_7d)} in 7 days` : "", href: "/fixed" }]} />
       <FilterBar list={list} placeholder="Identity, finding or number" />
       <ListTable<Finding> list={list} id={(r) => r.id} name={(r) => `${r.rule_name} on ${r.subject_name}`} label="Findings" picked={can("write") && tab !== "resolved" ? picked : undefined} onPick={setPicked} head={["Finding", "Severity", "Found on", { label: "Owner", cut: 1 }, { label: tab === "resolved" ? "Fixed" : tab === "suppressed" ? "Until" : "Since", cut: 2 }, "Fix"]} empty={{ title: tab ? "None" : "Nothing to fix", text: tab === "accepted" ? "Risks that somebody accepted, with the reason, are listed here." : tab === "suppressed" ? "Findings somebody paused come back on their day." : "Every control is met." }}

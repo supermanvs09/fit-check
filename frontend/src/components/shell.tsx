@@ -9,7 +9,7 @@ import { Idle } from "./idle";
 import { cn } from "@/lib/cn";
 import { ago } from "@/lib/format";
 import { useCan, useConnections, useDebounced, useExample, useGet, useMe, useNames, useFreshAfterRead } from "@/lib/hooks";
-import type { Found, Home, Todo } from "@/lib/types";
+import type { Found, Home } from "@/lib/types";
 import { PasswordForm } from "./account";
 import { PlatformMark, PlatformTile } from "./brand";
 import { Gate } from "./gate";
@@ -21,10 +21,9 @@ import { ScopePicker } from "./scope";
 import { Side } from "./side";
 import { NothingYet } from "./start";
 import { Today } from "./today";
+import { TODO, todoLink } from "./todo";
 import { Button, Avatar, Badge, Count, Dialog, IconButton, LinkButton, Loading, Menu, Page, Problem, Tip } from "./ui";
 
-const todoLink = (t: Todo) => (t.kind === "alert" ? `/alerts?open=${t.id}` : t.kind === "anomaly" ? `/behaviour/${t.subject_id}` : t.kind === "leak" ? "/exposure" : `/plans/${t.id}`);
-const TODO: Record<Todo["kind"], string> = { plan_review: "Approve", plan_apply: "Carry out", alert: "Alert", anomaly: "Unusual", leak: "Secret in code" };
 /** What waits for a decision, from every page. */
 function Bells({ home }: { home?: Home }) {
   const [open, setOpen] = useState(false), n = useNames(), person = usePerson(), w = home?.waiting, total = w ? w.alerts + w.plans_review + w.plans_apply + w.anomalies + w.leaks : 0;
@@ -34,8 +33,8 @@ function Bells({ home }: { home?: Home }) {
         <IconButton label={total ? `Waiting for you: ${total}` : "Nothing waits for you"} onClick={() => setOpen(true)}><BellIcon className="!size-5" /></IconButton>
         {total > 0 && <span className={cn("pointer-events-none absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-frame max-md:ring-surface", w!.critical_alerts ? "bg-bad" : "bg-wait")} />}
       </span>
-      <Dialog side open={open} onClose={() => setOpen(false)} title={<span className="flex items-center gap-3">Waiting for you{total > 0 && <Count n={total} on className="text-sm" />}</span>} about="The most urgent first."
-        footer={<><LinkButton href="/plans" onClick={() => setOpen(false)}>All fixes</LinkButton><LinkButton look="primary" href="/alerts" onClick={() => setOpen(false)}>All alerts</LinkButton></>}>
+      <Dialog side open={open} onClose={() => setOpen(false)} title={<span className="flex items-center gap-3">Notifications{total > 0 && <Count n={total} on className="text-sm" />}</span>} about="The most urgent first."
+        footer={<><LinkButton href="/notifications/alerts" onClick={() => setOpen(false)}>All alerts</LinkButton><LinkButton look="primary" href="/notifications" onClick={() => setOpen(false)}>Open notifications</LinkButton></>}>
         {!home ? <Loading className="p-0" /> : home.todo.length === 0 ? <p className="text-ink-2">Nothing waits. New alerts and fixes to approve will show up here.</p> : (
           <ul className="-mx-3 -mt-2">
             {home.todo.map((t) => (
@@ -97,7 +96,7 @@ function Finder({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-const PHONE = ["Home", "Inventory", "Posture", "Threats"];
+const PHONE = ["Home", "Inventory", "Posture", "Remediation"];
 export function Shell({ children }: { children: React.ReactNode }) {
   const me = useMe(), home = useGet<Home>(me.data && !me.data.user.must_change_password ? "/home" : null, undefined, { every: 60_000 }), path = usePathname();
   useFreshAfterRead();

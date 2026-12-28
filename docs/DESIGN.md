@@ -41,7 +41,9 @@ Messages never say whether an account or a workspace exists. When company sign-i
 | Home | what needs a person first, score, platforms |
 | Inventory | Non-human, People, Credentials, Roles and groups, Resources, Changes |
 | Posture | Score, Checks, Findings |
-| Threats | Alerts, Behaviour, Activity, Exposed secrets, Investigations |
+| Genome | One page. What does not fit is on it, everything unusual opens from it |
+| Threats | Threat investigation, Credential exposure |
+| Notifications (the bell, not in the menu) | For you, Alerts |
 | Fixes, Access graph, Reports | |
 | Settings | Integrations, Users and roles, Trusted accounts, Audit log |
 
@@ -50,3 +52,7 @@ Messages never say whether an account or a workspace exists. When company sign-i
 ## A new platform
 
 Add its logo to `components/brand-marks.ts`. Without one it gets its initial, never the logo of somebody else.
+
+## Charts
+
+Something over time is an area: a line over one flat tint of its colour, never columns and never a fade. A normal range is a pale band behind it, and a day that stands out is a dot. In a row of a table the same shape stands alone, without axes. What ranks actions, networks or countries of one identity is a list with the share as a number, and what was never there before says New.

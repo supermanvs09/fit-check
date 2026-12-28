@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { human, int, percent, plural } from "@/lib/format";
 import { useGet, useNames, useScope } from "@/lib/hooks";
 import type { Inventory } from "@/lib/types";
-import { Bars, Columns, Split } from "@/components/charts";
+import { Bars, Lines, Split } from "@/components/charts";
 import { PlatformTile } from "@/components/brand";
 import { Stats } from "@/components/stats";
 import { Empty, LinkButton, Load, Page, Panel } from "@/components/ui";
@@ -38,7 +38,7 @@ function Charts({ d }: { d: Inventory }) {
   if (!d.kpis.total_identities && !d.kpis.total_credentials) return <Empty title="Nothing read yet" icon={UsersThreeIcon}>Connect a platform to see its identities here.</Empty>;
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">
-      <Panel title="Made in each month" about="Non-human identities of the last 12 months that still exist" className="lg:col-span-2"><Columns label="Identities made in each month" height={210} data={c.machines_by_month} series={[{ key: "count", label: "Made", color: "var(--series-1)" }]} when={month} /></Panel>
+      <Panel title="Made in each month" about="Non-human identities of the last 12 months that still exist" className="lg:col-span-2"><Lines area label="Identities made in each month" height={210} data={c.machines_by_month} series={[{ key: "count", label: "Made", color: "var(--series-1)" }]} when={month} /></Panel>
       <Panel title="Credentials by last use" about="What nobody uses can go" actions={<LinkButton size="sm" look="quiet" href="/credentials?unused=90">Unused</LinkButton>} className="lg:max-xl:col-span-2">{used.length ? <Split label="Credentials by last use" parts={used.map((x) => ({ key: x.bucket, label: USED[x.bucket]?.[0] ?? human(x.bucket), value: x.count, color: USED[x.bucket]?.[1] ?? "var(--ink-3)" }))} /> : <p className="text-ink-2">No credentials yet.</p>}</Panel>
       <Break title="Platforms" list={c.identities_by_platform} pick={(v) => scope.set({ platforms: only ? [] : [v] })} name={n.short} face={(t) => t > "\u0001" && <PlatformTile name={t} className="size-6 rounded-[6px]" />} />
       <Break title="Kinds" list={c.machines_by_type} pick={go("type")} name={n.type} />

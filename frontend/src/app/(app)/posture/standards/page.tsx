@@ -1,22 +1,22 @@
 "use client";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { int, percent } from "@/lib/format";
-import { useCan, useGet, useParam } from "@/lib/hooks";
+import { useGet, useParam } from "@/lib/hooks";
 import type { Posture, RuleRow } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { Severity } from "@/components/labels";
 import { FilterBar, ListTable, useList } from "@/components/lists";
-import { Badge, Empty, LinkButton, Load, Page, Panel } from "@/components/ui";
+import { Badge, Empty, Load, Page, Panel } from "@/components/ui";
 
 const ABOUT: Record<string, string> = { "CIS AWS": "Benchmark for Amazon Web Services", "CIS Controls": "Safeguards of the Center for Internet Security", "CIS Kubernetes": "Benchmark for Kubernetes", "ISO 27001": "Information security management", "NIST 800-53": "Security and privacy controls", OWASP: "Risks of non-human identities", "PCI DSS 4": "Payment card data", "SOC 2": "Trust services criteria" };
 const tone = (p: number) => `var(--band-${p >= 80 ? "healthy" : p >= 60 ? "fair" : p >= 40 ? "poor" : "critical"})`;
 /** Every standard on the left, and on the right what of the chosen one is met and what is not. */
 export default function Standards() {
-  const q = useGet<Posture>("/posture/overview", { window: "30d" }), [pick, setPick] = useParam("standard"), can = useCan();
+  const q = useGet<Posture>("/posture/overview", { window: "30d" }), [pick, setPick] = useParam("standard");
   return (
-    <Page wide title="Standards" about="How much of each standard the controls here meet. It shows where you stand, it is not a certificate." actions={can("export") && <LinkButton href="/reports?new=compliance"><Download />Report</LinkButton>}>
+    <Page wide title="Compliance" about="How much of each standard the controls here meet. It shows where you stand, it is not a certificate.">
       <Load q={q}>{(d) => {
         const items = [...d.frameworks].sort((a, b) => a.framework.localeCompare(b.framework)), on = items.find((f) => f.framework === pick) ?? [...items].sort((a, b) => b.evaluated - a.evaluated)[0];
         return !on ? <Panel><Empty title="No standards yet">They fill once a platform is connected and assessed.</Empty></Panel> : (

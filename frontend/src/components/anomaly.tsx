@@ -13,8 +13,11 @@ import { Button, Dialog, Field, Textarea, Tile } from "./ui";
 
 /** One sign for each way in which something can be unusual. */
 const ODD: Record<string, [icon: typeof PulseIcon, hue: number]> = { new_action: [LightningIcon, 262], new_network: [WifiHighIcon, 185], new_country: [GlobeHemisphereWestIcon, 145], unusual_hour: [ClockIcon, 62], volume: [ChartLineUpIcon, 25], new_resource: [DatabaseIcon, 300] };
+export const ODD_KINDS: [string, string][] = [["new_action", "New action"], ["new_network", "New network"], ["new_country", "New country"], ["unusual_hour", "Unusual hour"], ["volume", "Far more than usual"], ["new_resource", "New resource"]];
 /** Countries are kept as codes and read as names. */
 export const land = (a: { kind: string }, text?: string | null) => (a.kind === "new_country" ? text?.replace(/\b[A-Z]{2}\b/g, (c) => country(c)) : text);
+/** What happened, without the name, for where the name stands above the list. */
+export const bare = (a: Anomaly) => (a.principal_name && a.title.startsWith(`${a.principal_name} `) ? a.title.slice(a.principal_name.length + 1).replace(/^./, (c) => c.toUpperCase()) : a.title);
 /** Whether something unusual was fine. The answer is learned: what is expected is not reported again. */
 export function useDecide(then?: () => void) { return useAct((v: { ids: string[]; action: "expected" | "suspicious" | "new"; note?: string }) => api.post("/anomalies/actions", v), { done: (_, v) => ({ expected: "Expected. It is not reported again.", suspicious: "Marked as suspicious", new: "Back to undecided" })[v.action], then }); }
 export function AnomalyList({ items, who }: { items: Anomaly[]; who?: boolean }) {
@@ -25,8 +28,8 @@ export function AnomalyList({ items, who }: { items: Anomaly[]; who?: boolean })
         {items.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-4 first:pt-0 last:pb-0">
             {who ? <PlatformTile name={a.platform} type={a.type} tip /> : <Tile icon={ODD[a.kind]?.[0] ?? PulseIcon} hue={ODD[a.kind]?.[1] ?? 232} />}
-            <div className="min-w-0 flex-1 basis-64">
-              <p className="font-medium">{who && a.principal_name ? <Link href={`/behaviour/${a.principal_id}`} className="hover:underline">{a.title}</Link> : a.title}</p>
+            <div className="min-w-0 flex-1 basis-52">
+              <p className="font-medium">{who && a.principal_name ? <Link href={`/genome/${a.principal_id}`} className="hover:underline">{a.title}</Link> : bare(a)}</p>
               <p className="break-words"><span className="rounded-sm bg-sunken px-1.5 py-0.5 text-sm">{land(a, a.observed)}</span> <span className="text-sm text-ink-2">{land(a, a.expected)}</span></p>
               <p className="mt-1 text-sm text-ink-3" title={dateTime(a.last_at)}>{plural(a.event_count, "call")}, last {ago(a.last_at)}{a.decided_by && `, decided by ${person(a.decided_by)}`}{a.note && `: ${a.note}`}</p>
             </div>

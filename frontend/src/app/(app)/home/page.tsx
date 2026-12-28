@@ -1,16 +1,17 @@
 "use client";
-import { CheckSquareOffsetIcon, CrownSimpleIcon, FingerprintIcon, KeyIcon, MagnifyingGlassIcon, PlugsConnectedIcon, PulseIcon, ShieldCheckIcon, UserMinusIcon } from "@phosphor-icons/react";
+import { CheckSquareOffsetIcon, CrownSimpleIcon, FingerprintIcon, KeyIcon, MagnifyingGlassIcon, PlugsConnectedIcon, PulseIcon, ShieldCheckIcon, UserFocusIcon, UserMinusIcon } from "@phosphor-icons/react";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { PlatformTile } from "@/components/brand";
-import { Columns, Lines } from "@/components/charts";
+import { Lines } from "@/components/charts";
 import { Deck } from "@/components/deck";
 import { Gauge } from "@/components/gauge";
-import { Score, Thing } from "@/components/labels";
-import { Open, Pillars, Wins } from "@/components/score";
+import { Score } from "@/components/labels";
+import { Open, Wins } from "@/components/score";
 import { Start } from "@/components/start";
 import { troubled } from "@/components/side";
 import { Change, Stats } from "@/components/stats";
+import { useMine } from "@/components/todo";
 import { useTrends } from "@/components/trends";
 import { Button, LinkButton, Load, Loading, Page, Panel, Rows, type Row } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -34,12 +35,12 @@ function Posture({ h }: { h: Home }) {
 }
 
 const waits = (h: Home) => { const w = h.waiting; return w.alerts + w.plans_review + w.plans_apply + w.anomalies + w.leaks; };
-const say = (h: Home) => { const w = h.waiting, n = w.critical_alerts; return n ? `${plural(n, "critical alert")} ${n === 1 ? "needs" : "need"} you now.` : w.plans_review ? `${plural(w.plans_review, "fix", "fixes")} ${w.plans_review === 1 ? "waits" : "wait"} for your approval.` : waits(h) ? `${plural(waits(h), "decision")} ${waits(h) === 1 ? "waits" : "wait"} for you, none of them critical.` : "Nothing needs you right now."; };
+const say = (h: Home, mine: number) => { const w = h.waiting, n = w.critical_alerts; return n ? `${plural(n, "critical alert")} ${n === 1 ? "needs" : "need"} attention now.` : mine ? `${plural(mine, "thing")} ${mine === 1 ? "is" : "are"} assigned to you.` : w.plans_review ? `${plural(w.plans_review, "fix", "fixes")} ${w.plans_review === 1 ? "waits" : "wait"} for your approval.` : waits(h) ? `${plural(waits(h), "decision")} ${waits(h) === 1 ? "waits" : "wait"} for the team, none of them critical.` : "Nothing needs you right now."; };
 /** Questions people ask every day. Each opens a list that answers it. */
 const ASK: [string, string][] = [["Administrators nobody owns", "/identities?privileged=1&unowned=1"], ["Keys older than a year", "/credentials?older=365"], ["Not used for 90 days", "/identities?idle=90"], ["Secrets in plain text", "/credentials?plain=1"]];
 /** Where things stand, in one sentence and a few facts, and the way to anything else. */
 function Brief({ h }: { h: Home }) {
-  const c = h.counts, can = useCan(), bad = h.connections.filter(troubled), inTrouble = h.connections[0]?.trouble ?? 0, all = h.connections[0]?.of ?? 0, link = "hover:underline", w = h.waiting;
+  const c = h.counts, can = useCan(), bad = h.connections.filter(troubled), inTrouble = h.connections[0]?.trouble ?? 0, all = h.connections[0]?.of ?? 0, link = "hover:underline", w = h.waiting, mine = useMine();
   const scan = useAct(() => api.post<{ new_findings: number; resolved_findings: number }>("/posture/scan", {}), { done: (r) => `Assessed. ${int(r?.new_findings ?? 0)} new, ${int(r?.resolved_findings ?? 0)} fixed` });
   return (
     <section aria-label="Where things stand" className="flex flex-col rounded-lg border bg-surface p-5 md:p-6">
@@ -48,9 +49,10 @@ function Brief({ h }: { h: Home }) {
         <div className="min-w-0 flex-1"><p className="text-md font-medium">Your identities</p><p className="truncate text-sm text-ink-2">{h.posture.computed_at ? `${int(h.posture.subjects)} assessed, ${ago(h.posture.computed_at)}` : "Not assessed yet"}</p></div>
         {can("operate") && <Button busy={scan.isPending} onClick={() => scan.mutate()}><RefreshCw />Assess now</Button>}
       </div>
-      <p className="mt-6 text-[1.5rem] font-medium leading-[2rem] tracking-[-0.016em] text-balance max-md:text-[1.3rem] max-md:leading-[1.7rem]">{say(h)}</p>
+      <p className="mt-6 text-[1.5rem] font-medium leading-[2rem] tracking-[-0.016em] text-balance max-md:text-[1.3rem] max-md:leading-[1.7rem]">{say(h, mine.total)}</p>
       <Rows className="mb-6 mt-5 gap-y-4 sm:grid-cols-[11rem_1fr]" items={[
-        ["To decide", <span key="d">{!waits(h) ? "Nothing" : ([[w.alerts, "alert", "alerts", "/alerts"], [w.plans_review, "fix to approve", "fixes to approve", "/plans"], [w.plans_apply, "fix to carry out", "fixes to carry out", "/plans?status=approved"], [w.anomalies, "anomaly", "anomalies", "/behaviour"], [w.leaks, "exposed secret", "exposed secrets", "/exposure"]] as const).filter(([n]) => n > 0).map(([n, a, b, to], i) => <span key={to}>{i > 0 && ", "}<Link href={to} className={link}><b className="font-medium">{int(n)}</b> {n === 1 ? a : b}</Link></span>)}</span>, CheckSquareOffsetIcon],
+        ...(mine.can && mine.ready ? [["Assigned to you", <span key="m">{!mine.total ? <span className="text-ink-2">Nothing right now</span> : ([[mine.count.findings, "finding", "findings", "/findings?mine=me"], [mine.count.alerts, "alert", "alerts", "/notifications/alerts?mine=me"], [mine.count.plans, "fix", "fixes", "/plans?mine=1"]] as const).filter(([n]) => n > 0).map(([n, a, b, to], i) => <span key={to}>{i > 0 && ", "}<Link href={to} className={link}><b className="font-medium">{int(n)}</b> {n === 1 ? a : b}</Link></span>)}</span>, UserFocusIcon] as Row] : []),
+        ["Waits for the team", <span key="d">{!waits(h) ? "Nothing" : ([[w.alerts, "alert", "alerts", "/notifications/alerts"], [w.plans_review, "fix to approve", "fixes to approve", "/plans"], [w.plans_apply, "fix to carry out", "fixes to carry out", "/plans?status=approved"], [w.anomalies, "anomaly", "anomalies", "/genome/unusual"], [w.leaks, "exposed secret", "exposed secrets", "/exposure"]] as const).filter(([n]) => n > 0).map(([n, a, b, to], i) => <span key={to}>{i > 0 && ", "}<Link href={to} className={link}><b className="font-medium">{int(n)}</b> {n === 1 ? a : b}</Link></span>)}</span>, CheckSquareOffsetIcon],
         ["Reading", bad.length ? <span key="r"><Link href="/integrations" className={cn(link, "text-bad-ink")}>{bad.slice(0, 2).map((b) => b.name).join(", ")}{inTrouble > 2 && ` and ${int(inTrouble - 2)} more`} cannot be read</Link>{all > inTrouble && <>, the other {int(all - inTrouble)} are up to date</>}</span> : `All ${int(all)} connections are up to date`, PlugsConnectedIcon],
         ["Activity", `${short(c.events_24h)} calls in the last 24 hours`, PulseIcon],
       ] as Row[]} />
@@ -69,7 +71,7 @@ function Expiring({ h }: { h: Home }) {
   );
 }
 function Connected({ h }: { h: Home }) {
-  const list = h.connections.slice(0, 7);
+  const list = h.connections.slice(0, 6);
   return (
     <Panel title="Platforms" about={`${plural(h.connections[0]?.of ?? 0, "connection")}, weakest first`} actions={<LinkButton size="sm" look="quiet" href="/integrations">All</LinkButton>} body="pt-3 pb-3 px-3">
       <ul>{list.map((c) => <li key={c.id}><Link href={`/integrations/${c.id}`} className="item flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><PlatformTile name={c.platform} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span><span className={cn("block truncate text-sm", troubled(c) ? "text-bad-ink" : "text-ink-2")}>{troubled(c) ? "Cannot be read" : plural(c.identities, "identity", "identities")}</span></span><Score value={c.score} /></Link></li>)}</ul>
@@ -85,39 +87,36 @@ function Changes({ h }: { h: Home }) {
   );
 }
 
-function Weakest({ h }: { h: Home }) {
-  const n = useNames();
+/** What is worth doing when nothing waits: the page is never empty, it moves on to the next best thing. */
+function Next({ h }: { h: Home }) {
   return (
-    <Panel title="Weakest identities" actions={<LinkButton size="sm" look="quiet" href="/identities?sort=score">All</LinkButton>} body="pt-3 pb-3 px-3">
-      <ul>{h.weakest.slice(0, 5).map((w) => <li key={w.id} className="pick flex items-center gap-3 rounded-md px-2.5 py-2"><Thing id={w.id} name={w.name} platform={w.platform} type={w.type} line={`${n.type(w.type)}, ${plural(w.failed_checks, "finding")}`} className="flex-1" /><Score value={w.score} /></li>)}</ul>
-    </Panel>
+    <section aria-label="What to do next" className="rounded-lg border bg-surface">
+      <div className="flex flex-wrap items-center gap-4 border-b p-5 md:px-6"><span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-[28%] bg-good-soft text-good-ink"><ShieldCheckIcon weight="fill" className="size-6" /></span><div className="min-w-0 flex-1 basis-56"><h2 className="text-lg">You are all caught up</h2><p className="text-ink-2">{h.wins.length ? "Nothing waits for a decision. With time to spare, these raise the score most." : "Nothing waits for a decision, and nothing is left that would raise the score."}</p></div><LinkButton href="/findings">All findings</LinkButton></div>
+      {h.wins.length > 0 && <div className="px-5 py-3 md:px-6"><Wins items={h.wins.slice(0, 5)} /></div>}
+    </section>
   );
 }
-
+/** From what needs a person, over what is worth doing, to what is good to know. */
 function Everything({ h }: { h: Home }) {
-  const c = h.counts, trend = h.posture.trend.map((t) => ({ date: t.at, score: t.score, open_findings: t.open_findings })), low = Math.min(...trend.map((t) => t.score ?? 100)), floor = Math.max(0, Math.floor((low - 10) / 20) * 20), move = useTrends();
+  const c = h.counts, move = useTrends(), calm = h.todo.length === 0;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <Brief h={h} />
       <Posture h={h} />
+      <Stats className="lg:col-span-2" label="Inventory" items={[
+        { key: "n", label: "Non-human identities", icon: FingerprintIcon, value: int(c.identities), note: c.identities_new ? `${int(c.identities_new)} new in 30 days` : "None new in 30 days", href: "/identities", ...move("identities") },
+        { key: "p", label: "Administrators", icon: CrownSimpleIcon, value: int(c.privileged), note: "Full control", href: "/identities?privileged=1", ...move("privileged", "down", "var(--series-2)") },
+        { key: "o", label: "No owner", icon: UserMinusIcon, value: int(c.unowned), note: "Nobody to ask", href: "/identities?unowned=1", ...move("unowned", "down", "var(--good)") },
+        { key: "k", label: "Credentials", icon: KeyIcon, value: int(c.credentials), note: c.expiring ? `${int(c.expiring)} expire in 30 days` : "None expire soon", href: "/credentials", ...move("credentials") },
+      ]} />
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
-        <Deck items={h.todo} waiting={waits(h)} />
-        <h2 className="mt-3 flex items-center justify-between text-xl">Inventory<LinkButton size="sm" look="quiet" href="/identities">All identities</LinkButton></h2>
-        <Stats two label="Inventory" items={[
-          { key: "n", label: "Identities", icon: FingerprintIcon, value: int(c.identities), note: c.identities_new ? `${int(c.identities_new)} new in 30 days` : "None new in 30 days", href: "/identities", ...move("identities") },
-          { key: "p", label: "Administrators", icon: CrownSimpleIcon, value: int(c.privileged), note: "Full control", href: "/identities?privileged=1", ...move("privileged", "down", "var(--series-2)") },
-          { key: "o", label: "No owner", icon: UserMinusIcon, value: int(c.unowned), note: "Nobody to ask", href: "/identities?unowned=1", ...move("unowned", "down", "var(--good)") },
-          { key: "k", label: "Credentials", icon: KeyIcon, value: int(c.credentials), note: c.expiring ? `${int(c.expiring)} expire in 30 days` : "None expire soon", href: "/credentials", ...move("credentials") },
-        ]} />
-        <Panel title="Biggest gains" about="What raises the score most for the least work" actions={<LinkButton size="sm" look="quiet" href="/posture">Posture</LinkButton>} body="pt-3 pb-3"><Wins items={h.wins.slice(0, 4)} /></Panel>
-        <Panel title="Score over 30 days" actions={<LinkButton size="sm" look="quiet" href="/posture">Posture</LinkButton>}><Lines height={220} min={floor} max={100} label="Posture score per day" data={trend} series={[{ key: "score", label: "Score", color: "var(--series-1)" }]} band={[80, 100, "Healthy"]} /></Panel>
-        <Panel title="Calls by these identities" about="Per day" actions={<LinkButton size="sm" look="quiet" href="/activity">Activity</LinkButton>}>{h.calls.every((d) => !d.total) ? <p className="text-ink-2">No activity has been read yet.</p> : <Columns height={200} label="Calls per day" data={h.calls.map((d) => ({ date: d.date, ok: d.total - d.denied, denied: d.denied }))} series={[{ key: "ok", label: "Allowed", color: "var(--progress)" }, { key: "denied", label: "Refused", color: "var(--series-2)" }]} />}</Panel>
+        <Deck items={h.todo} waiting={waits(h)} calm={<Next h={h} />} />
+        {!calm && <Panel title="Biggest gains" about="What raises the score most for the least work" actions={<LinkButton size="sm" look="quiet" href="/posture">Posture</LinkButton>} body="pt-3 pb-3"><Wins items={h.wins.slice(0, 4)} /></Panel>}
+        <Panel title="Calls by these identities" about="Per day" actions={<LinkButton size="sm" look="quiet" href="/activity">Activity</LinkButton>}>{h.calls.every((d) => !d.total) ? <p className="text-ink-2">No activity has been read yet.</p> : <Lines area height={190} label="Calls per day" data={h.calls.map((d) => ({ date: d.date, ok: d.total - d.denied, denied: d.denied }))} series={[{ key: "ok", label: "Allowed", color: "var(--series-1)" }, { key: "denied", label: "Refused", color: "var(--series-2)" }]} />}</Panel>
       </div>
       <div className="grid content-start gap-4">
         <Connected h={h} />
-        <Panel title="What the score is made of"><Pillars items={h.posture.pillars} /></Panel>
         <Expiring h={h} />
-        <Weakest h={h} />
         <Changes h={h} />
       </div>
     </div>

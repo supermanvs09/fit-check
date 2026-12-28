@@ -1,42 +1,51 @@
 "use client";
-import { Decide, type Do } from "@/components/leak";
+import { Closed, Decide, type Do } from "@/components/leak";
 import { CalendarBlankIcon, CheckCircleIcon, CodeIcon, FileCodeIcon, FingerprintIcon, GitBranchIcon, GitCommitIcon, IdentificationBadgeIcon, KeyIcon, PulseIcon, SirenIcon, SpinnerIcon, UserIcon, WarningDiamondIcon, WarningIcon } from "@phosphor-icons/react";
-import { Check, FolderGit2, History, OctagonAlert, ShieldCheck, X } from "lucide-react";
+import { Check, FolderGit2, OctagonAlert, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { api } from "@/lib/api";
 import { ago, dateTime, human, plural } from "@/lib/format";
-import { HOST, useAct, useCan, useParam, useSetParams } from "@/lib/hooks";
-import type { Leak, Repo } from "@/lib/types";
+import { HOST, useCan, useGet } from "@/lib/hooks";
+import type { Leak, PageOf } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { Said, Steps } from "@/components/finding";
 import { Severity, Status, usePerson, Who } from "@/components/labels";
 import { FilterBar, ListTable, PickBar, useList, usePicked } from "@/components/lists";
 import { StatRow } from "@/components/stats";
-import { Badge, Button, Dialog, Empty, LinkButton, Note, Page, Panel, Rows, Segmented, type Row } from "@/components/ui";
+import { Badge, Button, Dialog, LinkButton, Page, Rows, type Row } from "@/components/ui";
 
 type Counts = { review: number; confirmed: number; fixed: number; dismissed: number; live: number };
 const WORKS: Record<string, [string, "bad" | "good" | "neutral"]> = { live: ["Still works", "bad"], dead: ["No longer works", "good"], unknown: ["Not known if it works", "neutral"] };
 const Works = ({ value }: { value: string }) => <Badge tone={WORKS[value]?.[1] ?? "neutral"}>{WORKS[value]?.[0] ?? human(value)}</Badge>;
 
 export default function Exposure() {
-  const [show, setShow] = useParam("show", "secrets"), set = useSetParams(), can = useCan();
-  const view = <Segmented label="Secrets or repositories" value={show} onChange={(v) => { if (v === "secrets") setShow(v); else set({ show: v, q: "", view: "", works: "", history: "", host: "" }); }} items={[{ key: "secrets", label: "Secrets" }, { key: "code", label: "Repositories" }]} />;
-  if (!can("exposure")) return <Page title="Exposed secrets"><Panel><Empty title="Only administrators see this" icon={ShieldCheck}>This list says where working secrets are, so it stays with the people who can revoke them.</Empty></Panel></Page>;
+  if (!useCan()("exposure")) return <Closed />;
+  return <Page wide title="Credential exposure" about="Keys, tokens and passwords that a scanner found in source code. Only a short piece of each is kept, never the secret." actions={<LinkButton href="/exposure/repositories"><FolderGit2 />Repositories</LinkButton>}><Leaks /></Page>;
+}
+/** From the place it was found to what it opens: why this one comes first. */
+function First({ open }: { open: (r: Leak) => void }) {
+  const q = useGet<PageOf<Leak>>("/exposure", { view: "review", verification: "live", page_size: 1 }), r = q.data?.data[0], c = r?.credential;
+  if (!r) return null;
+  const Step = (k: string, face: React.ReactNode, title: React.ReactNode, line: React.ReactNode, end?: React.ReactNode) => <li key={k} className="relative flex min-w-0 items-center gap-3.5 bg-surface p-5"><span className="shrink-0">{face}</span><span className="min-w-0 flex-1"><span className="block text-sm text-ink-2">{k}</span><span className="block truncate font-medium">{title}</span><span className="block truncate text-sm text-ink-2">{line}</span>{end}</span></li>;
   return (
-    <Page wide title="Exposed secrets" about="Keys, tokens and passwords that a scanner found in source code. Only a short piece of each is kept, never the secret.">
-      {show === "code" ? <Repos view={view} /> : <Leaks view={view} />}
-    </Page>
+    <section aria-label="Replace this first" className="mb-6 overflow-hidden rounded-lg border bg-surface">
+      <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3.5"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-bad-soft text-bad-ink"><OctagonAlert className="size-[18px]" /></span><div className="min-w-0 flex-1 basis-56"><h2 className="text-md">Replace this first</h2><p className="text-sm text-ink-2">It still works, so anybody who can read the code can use it.</p></div>{c?.holder_id && <LinkButton look="quiet" href={`/activity?identity=${c.holder_id}&window=30d`}>See what it did</LinkButton>}<Button look="primary" onClick={() => open(r)}>How to replace it</Button></div>
+      <ol className="grid gap-px bg-line lg:grid-cols-3">
+        {Step("Found in", <PlatformTile name={r.code_host} className="size-11" />, r.repository_path, `${r.file_path}${r.line_number ? `, line ${r.line_number}` : ""}`)}
+        {Step("The secret", <PlatformTile name={c?.platform ?? r.code_host} type={c?.type} className="size-11" />, r.secret_type, <>{r.redacted}, found {ago(r.detected_at)}</>)}
+        {Step("Signs in as", c?.holder_id ? <PlatformTile name={c.platform} className="size-11" /> : <span className="grid size-11 place-items-center rounded-[10px] bg-sunken text-ink-2"><FingerprintIcon className="size-5" /></span>, c?.holder_id ? <Link href={`/records/${c.holder_id}`} className="hover:underline">{c.holder_name}</Link> : "Not known", c?.holder_privileged ? <span className="text-bad-ink">Administrator, can do everything</span> : c?.holder_id ? "Open it to see what it can reach" : "It does not match anything that was read")}
+      </ol>
+    </section>
   );
 }
-function Leaks({ view }: { view: React.ReactNode }) {
+function Leaks() {
   const list = useList<Leak, Counts>("/exposure", { fixed: { view: "review" }, tally: (c) => ({ view: { "": c.review, confirmed: c.confirmed, fixed: c.fixed, dismissed: c.dismissed } }), fields: [{ key: "view", label: "Status", first: "To look at", options: [["confirmed", "Real"], ["fixed", "Fixed"], ["dismissed", "Put aside"]] }, { many: true, key: "works", param: "verification", label: "Does it work", options: [["live", "Yes"], ["dead", "No"], ["unknown", "Not known"]] }, { key: "history", label: "Where", options: [["0", "In the code now"], ["1", "Only in the history"]], send: (v) => ({ in_history: v === "1" }) }, { many: true, key: "host", param: "code_host", label: "Code on", options: Object.entries(HOST) }] }), c = list.counts, tab = list.params.get("view") || "review";
   const [picked, setPicked] = usePicked(list.key), [open, setOpen] = useState<Leak | null>(null), [ask, setAsk] = useState<{ ids: string[]; action: Do } | null>(null);
   return (
     <>
       <StatRow label="Exposed secrets in numbers" items={[{ key: "r", label: "To look at", value: c?.review ?? "–", icon: WarningDiamondIcon, note: "Nobody has decided yet", href: "/exposure" }, { key: "l", label: "Still work", value: c?.live ?? "–", icon: SirenIcon, note: "Anybody with the code can use them", href: "/exposure?works=live" }, { key: "c", label: "Confirmed as real", value: c?.confirmed ?? "–", icon: KeyIcon, note: "Waiting to be replaced", href: "/exposure?view=confirmed" }, { key: "f", label: "Fixed", value: c?.fixed ?? "–", icon: CheckCircleIcon, note: "Replaced and revoked", href: "/exposure?view=fixed" }]} />
-      {tab === "review" && Boolean(c?.live) && <Note tone="bad" icon={OctagonAlert} className="mb-4">{plural(c!.live, "secret")} in your code {c!.live === 1 ? "still works" : "still work"}. Replace {c!.live === 1 ? "it" : "them"} before anything else.</Note>}
-      <FilterBar list={list} placeholder="Repository, file or type" extra={view} />
+      {tab === "review" && !list.filtered && Boolean(c?.live) && <First open={setOpen} />}
+      <FilterBar list={list} placeholder="Repository, file or type" />
       <ListTable<Leak> list={list} id={(r) => r.id} name={(r) => r.secret_type} label="Exposed secrets" picked={picked} onPick={setPicked} head={["Secret", "Severity", "Works", "Where", { label: "Belongs to", cut: 2 }, { label: "Found", cut: 1 }]} empty={{ title: tab === "review" ? "Nothing to look at" : "None", text: tab === "review" ? "Every secret that was found has been decided on." : "Nothing here yet.", icon: ShieldCheck }}
         row={(r) => (
           <>
@@ -66,16 +75,5 @@ function LeakDrawer({ r, onClose, ask }: { r: Leak; onClose: () => void; ask: (a
       <Steps steps={[{ title: "Make a new secret", detail: c ? `On ${c.holder_name ?? c.name}, and give it to what uses it.` : "Where this one came from, and give it to what uses it." }, { title: "Revoke the old one", detail: "This is the step that counts. Until then anybody who has the code can use it." }, { title: "Keep it out of the code", detail: "Read it from a secret store when the program starts." }, { title: "Look for signs of misuse", detail: c?.holder_id ? "Check what the identity did since the day it was found." : "Check the logs of the service it belongs to." }]} />
       {c?.holder_id && <LinkButton size="sm" className="mt-5" href={`/activity?identity=${c.holder_id}&window=30d`}>See what it did</LinkButton>}
     </Dialog>
-  );
-}
-function Repos({ view }: { view: React.ReactNode }) {
-  const list = useList<Repo, unknown>("/repositories", { fields: [{ many: true, key: "host", param: "code_host", label: "Code on", options: Object.entries(HOST) }] }), scan = useAct((r: Repo) => api.post(`/repositories/${r.id}/history`, {}), { done: "Asked for. The scanner takes it with its next run." });
-  return (
-    <div>
-      <Note className="mb-4">Your scanner delivers what it finds. Asking for the whole history puts a repository in its queue.</Note>
-      <FilterBar list={list} placeholder="Name of a repository" extra={view} />
-      <ListTable<Repo> list={list} id={(r) => r.id} label="Repositories" head={["Repository", "Open", "Found in all", "Last scanned", "History", { label: "", className: "w-40" }]} empty={{ title: "No repositories yet", text: "They appear when the scanner reports for the first time.", icon: FolderGit2 }}
-        row={(r) => <><td><div className="flex items-center gap-3"><PlatformTile name={r.code_host} tip /><div className="min-w-0"><p className="truncate font-medium">{r.path}</p><p className="text-sm text-ink-2">{r.default_branch}, {r.is_private ? "private" : "public"}</p></div></div></td><td className="num">{r.open || <span className="text-ink-3">–</span>}</td><td className="num text-ink-2">{r.total || "–"}</td><td className="whitespace-nowrap text-ink-2">{r.last_scanned_at ? ago(r.last_scanned_at) : "Never"}</td><td className="text-ink-2">{r.history_status === "done" ? `Searched ${ago(r.history_at)}` : r.history_status === "queued" ? "In the queue" : r.history_status === "running" ? "Searching now" : r.history_status === "failed" ? "Failed" : "Not searched"}</td><td className="text-right">{!["queued", "running"].includes(r.history_status ?? "") && <Button size="sm" busy={scan.isPending && scan.variables?.id === r.id} onClick={() => scan.mutate(r)}><History />{r.history_status === "done" ? "Search again" : "Search history"}</Button>}</td></>} />
-    </div>
   );
 }

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { dayMonth, int, short } from "@/lib/format";
+import { dayMonth, int} from "@/lib/format";
 
 /*
   Small charts in plain SVG. Rules they all follow: one axis, recessive grid, 2px lines, bars at most 24px with a rounded data end,
@@ -50,26 +50,29 @@ function TableView({ caption, head, rows }: { caption: string; head: string[]; r
 
 const at12 = (d: string) => (d.length === 10 ? `${d}T12:00:00` : d);
 /** Lines over time, all on one scale. A place without a value stays empty. */
-export function Lines<T extends { date: string }>({ data, series, height = 220, label, format = int, when = dayMonth, min = 0, max: ceil, band }: { data: T[]; series: Series[]; height?: number; label: string; format?: (n: number) => string; when?: (d: string) => string; min?: number; max?: number; band?: [from: number, to: number, name: string] }) {
+export function Lines<T extends { date: string }>({ data, series, height = 220, label, format = int, when = dayMonth, min = 0, max: ceil, band, area, marks, onPick }: { data: T[]; series: Series[]; height?: number; label: string; format?: (n: number) => string; when?: (d: string) => string; min?: number; max?: number; band?: [from: number, to: number, name: string]; /** With the ground under each line filled in one flat tint. */ area?: boolean; /** Days on which something stands out, with what it was. */ marks?: { date: string; text: string }[]; onPick?: (d: T) => void }) {
   const [ref, width] = useWidth();
   const [at, setAt] = useState<number | null>(null), [only, setOnly] = useState("");
   const val = (d: T, k: string) => { const v = (d as Record<string, unknown>)[k]; return v === null || v === undefined ? null : Number(v); };
-  const max = ceil ?? Math.max(1, ...data.flatMap((d) => series.map((s) => val(d, s.key) ?? 0)));
+  const max = ceil ?? Math.max(1, band && area ? band[1] : 1, ...data.flatMap((d) => series.map((s) => val(d, s.key) ?? 0)));
   const ys = ticks(max - min).map((t) => t + min).filter((t) => !ceil || t <= ceil), top = ceil ?? ys[ys.length - 1], m = { l: 34, r: 12, t: 10, b: 24 };
   const iw = Math.max(1, width - m.l - m.r), ih = height - m.t - m.b;
   const x = (i: number) => m.l + (data.length < 2 ? iw / 2 : (i / (data.length - 1)) * iw), y = (v: number) => m.t + ih - ((v - min) / (top - min)) * ih;
   const every = Math.max(1, Math.ceil(data.length / Math.max(2, Math.floor(iw / 80))));
   const seek = (cx: number) => setAt(Math.max(0, Math.min(data.length - 1, Math.round(((cx - m.l) / iw) * (data.length - 1)))));
   const runs = (k: string) => data.reduce<[number, number][][]>((a, d, i) => { const v = val(d, k); if (v === null) a.push([]); else a[a.length - 1].push([x(i), y(v)]); return a; }, [[]]).filter((r) => r.length);
+  // a series that is mostly nothing, such as refused calls, is only drawn where there is some
+  const parts = (k: string, first: boolean) => first || !area ? runs(k) : data.reduce<[number, number][][]>((a, d, i) => { const some = [i - 1, i, i + 1].some((j) => data[j] && (val(data[j], k) ?? 0) > 0); if (!some) a.push([]); else a[a.length - 1].push([x(i), y(val(d, k) ?? 0)]); return a; }, [[]]).filter((r) => r.length);
+  const said = at !== null && data[at] ? marks?.filter((k) => k.date === data[at].date) ?? [] : [];
   return (
     <figure className="min-w-0">
       {series.length > 1 && <Legend series={series} on={setOnly} />}
       <div ref={ref} className="relative" style={{ height }}>
         {width > 0 && data.length > 0 && (
-          <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className="touch-pan-y overflow-visible"
+          <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className={cn("touch-pan-y overflow-visible", onPick && "cursor-pointer")} onClick={() => at !== null && onPick?.(data[at])}
             onPointerMove={(e) => seek(e.clientX - e.currentTarget.getBoundingClientRect().left)} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)}
             onKeyDown={(e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); setAt((a) => Math.max(0, Math.min(data.length - 1, (a ?? (d > 0 ? -1 : data.length)) + d))); } }}>
-            {band && <g><rect x={m.l} width={iw} y={y(band[1])} height={y(band[0]) - y(band[1])} fill="var(--soft)" /><text x={width - m.r - 6} y={y(band[1]) + 14} textAnchor="end" className="fill-ink-3 text-[11px]">{band[2]}</text></g>}
+            {band && <g><rect x={m.l} width={iw} y={y(band[1])} height={y(band[0]) - y(band[1])} fill={area ? "var(--sunken)" : "var(--soft)"} /><text x={width - m.r - 6} y={y(band[1]) + 14} textAnchor="end" className="fill-ink-3 text-[11px]">{band[2]}</text></g>}
             {ys.map((v) => (
               <g key={v}>
                 <line x1={m.l} x2={width - m.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
@@ -78,11 +81,12 @@ export function Lines<T extends { date: string }>({ data, series, height = 220, 
             ))}
             {data.map((d, i) => i % every === 0 && <text key={d.date} x={x(i)} y={height - 6} textAnchor={i === 0 ? "start" : "middle"} className="fill-ink-3 text-[11px]">{when(at12(d.date))}</text>)}
             {at !== null && <line x1={x(at)} x2={x(at)} y1={m.t} y2={m.t + ih} stroke="var(--line-strong)" />}
-            {series.map((s) => <g key={s.key} className="dim" opacity={only && only !== s.key ? 0.2 : 1}>{runs(s.key).map((r, i) => r.length > 1 ? <path key={i} className="line" d={curve(r)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /> : <circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={s.color} />)}</g>)}
+            {series.map((s, n) => <g key={s.key} className="dim" opacity={only && only !== s.key ? 0.2 : 1}>{area && parts(s.key, n === 0).map((r, i) => r.length > 1 && <path key={i} d={`${curve(r)}L${r[r.length - 1][0]},${m.t + ih}L${r[0][0]},${m.t + ih}Z`} fill={s.color} fillOpacity={0.16} />)}{parts(s.key, n === 0).map((r, i) => r.length > 1 ? <path key={i} className="line" d={curve(r)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /> : <circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={s.color} />)}</g>)}
+            {marks && [...new Set(marks.map((k) => k.date))].map((d) => { const i = data.findIndex((r) => r.date === d); return i < 0 ? null : <circle key={d} cx={x(i)} cy={y(val(data[i], series[0].key) ?? 0)} r={5.5} fill="var(--series-2)" stroke="var(--surface)" strokeWidth={2.5} />; })}
             {at !== null && series.map((s) => { const v = val(data[at], s.key); return v !== null && <circle key={s.key} cx={x(at)} cy={y(v)} r={4.5} fill={s.color} stroke="var(--surface)" strokeWidth={2} />; })}
           </svg>
         )}
-        {at !== null && data[at] && <Bubble x={x(at)} width={width} title={when(at12(data[at].date))} rows={series.map((s) => [s, val(data[at], s.key) === null ? "–" : format(val(data[at], s.key)!)])} />}
+        {at !== null && data[at] && <Bubble x={x(at)} width={width} title={when(at12(data[at].date))} rows={series.map((s) => [s, val(data[at], s.key) === null ? "–" : format(val(data[at], s.key)!)])} said={said.map((k) => k.text)} />}
       </div>
       <TableView caption={label} head={["When", ...series.map((s) => s.label)]} rows={data.map((d) => [when(at12(d.date)), ...series.map((s) => (val(d, s.key) === null ? "–" : format(val(d, s.key)!)))])} />
     </figure>
@@ -90,37 +94,13 @@ export function Lines<T extends { date: string }>({ data, series, height = 220, 
 }
 /** Pointing at a name brings its line forward. */
 const Legend = ({ series, on }: { series: Series[]; on: (key: string) => void }) => <figcaption className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">{series.map((s) => <span key={s.key} onPointerEnter={() => on(s.key)} onPointerLeave={() => on("")} className="inline-flex cursor-default items-center gap-1.5 transition-colors hover:text-ink"><span className="size-2 rounded-full" style={{ background: s.color }} />{s.label}</span>)}</figcaption>;
-const Bubble = ({ x, width, title, rows }: { x: number; width: number; title: string; rows: [Series, string][] }) => (
+const Bubble = ({ x, width, title, rows, said }: { x: number; width: number; title: string; rows: [Series, string][]; said?: string[] }) => (
   <div role="status" className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-md border bg-surface px-3 py-2.5 text-sm shadow-pop" style={x > width / 2 ? { right: width - x + 12 } : { left: x + 12 }}>
     <div className="mb-1 text-ink-2">{title}</div>
     {rows.map(([s, v]) => <div key={s.key} className="flex items-center gap-2 whitespace-nowrap"><span className="size-2 rounded-full" style={{ background: s.color }} /><b className="num font-semibold">{v}</b><span className="text-ink-2">{s.label}</span></div>)}
+    {said && said.length > 0 && <ul className="mt-1.5 border-t pt-1.5 text-bad-ink">{said.slice(0, 4).map((t, i) => <li key={i}>{t}</li>)}{said.length > 4 && <li>and {said.length - 4} more</li>}</ul>}
   </div>
 );
-
-/** Columns over time, one on top of the other. The first series stands on the ground. */
-export function Columns<T extends { date: string }>({ data, series, height = 200, label, when = dayMonth, onPick }: { data: T[]; series: Series[]; height?: number; label: string; when?: (d: string) => string; onPick?: (d: T) => void }) {
-  const [ref, width] = useWidth(), [at, setAt] = useState<number | null>(null), [only, setOnly] = useState(""), val = (d: T, k: string) => Number((d as Record<string, unknown>)[k] ?? 0);
-  const ys = ticks(Math.max(1, ...data.map((d) => series.reduce((a, s) => a + val(d, s.key), 0)))), top = ys[ys.length - 1], m = { l: 38, r: 4, t: 10, b: 24 }, iw = Math.max(1, width - m.l - m.r), ih = height - m.t - m.b, step = iw / Math.max(1, data.length), w = Math.min(24, Math.max(2, step * 0.62));
-  const every = Math.max(1, Math.ceil(data.length / Math.max(2, Math.floor(iw / 70)))), mid = (i: number) => m.l + step * (i + 0.5);
-  return (
-    <figure className="min-w-0">
-      {series.length > 1 && <Legend series={series} on={setOnly} />}
-      <div ref={ref} className="relative" style={{ height }}>
-        {width > 0 && (
-          <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className={cn("touch-pan-y", onPick && "cursor-pointer")} onPointerMove={(e) => setAt(Math.max(0, Math.min(data.length - 1, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - m.l) / step))))} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onClick={() => at !== null && onPick?.(data[at])}
-            onKeyDown={(e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); setAt((a) => Math.max(0, Math.min(data.length - 1, (a ?? (d > 0 ? -1 : data.length)) + d))); } else if (e.key === "Enter" && at !== null) onPick?.(data[at]); }}>
-            {ys.map((v) => <g key={v}><line x1={m.l} x2={width - m.r} y1={m.t + ih - (v / top) * ih} y2={m.t + ih - (v / top) * ih} stroke="var(--grid)" /><text x={m.l - 8} y={m.t + ih - (v / top) * ih + 4} textAnchor="end" className="num fill-ink-3 text-[11px]">{short(v)}</text></g>)}
-            {at !== null && <rect x={m.l + step * at} y={m.t} width={step} height={ih} fill="var(--sunken)" />}
-            {data.map((d, i) => { let base = m.t + ih; const parts = series.map((s) => ({ s, h: (val(d, s.key) / top) * ih })).filter((p) => p.h > 0); return <g key={d.date}>{parts.map((p, n) => { const last = n === parts.length - 1, h = Math.max(1.5, p.h - (last ? 0 : 2)), r = last ? Math.min(4, w / 2, h) : 0; base -= p.h; const yy = base + (last ? 0 : 2) + (p.h - (last ? 0 : 2) - h), x0 = mid(i) - w / 2; return <path key={p.s.key} className="dim" opacity={only && only !== p.s.key ? 0.2 : 1} fill={p.s.color} d={`M${x0},${yy + h}V${yy + r}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}V${yy + h}z`} />; })}</g>; })}
-            {data.map((d, i) => i % every === 0 && <text key={d.date} x={mid(i)} y={height - 6} textAnchor="middle" className="fill-ink-3 text-[11px]">{when(at12(d.date))}</text>)}
-          </svg>
-        )}
-        {at !== null && data[at] && <Bubble x={mid(at)} width={width} title={when(at12(data[at].date))} rows={series.map((s) => [s, int(val(data[at], s.key))])} />}
-      </div>
-      <TableView caption={label} head={["When", ...series.map((s) => s.label)]} rows={data.map((d) => [when(at12(d.date)), ...series.map((s) => int(val(d, s.key)))])} />
-    </figure>
-  );
-}
 
 const WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** One square per hour of the week, from Monday. The darker, the more happened. */
@@ -185,5 +165,21 @@ export function Split({ parts, label }: { parts: { key: string; label: string; v
         {parts.map((p) => <span key={p.key} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: p.color }} />{p.label} <b className="num font-semibold text-ink">{p.text ?? int(p.value)}</b></span>)}
       </figcaption>
     </figure>
+  );
+}
+
+/** The shape of a day or a period, small enough for a row of a table: one line over a flat tint. */
+export function Shape({ data, label, title, className }: { data: number[]; label: string; title?: string; className?: string }) {
+  const top = Math.max(1, ...data), p = data.map((v, i): [number, number] => [(i / Math.max(1, data.length - 1)) * 144, 30 - (v / top) * 27]), d = curve(p);
+  return <svg role="img" aria-label={label} viewBox="0 0 144 32" preserveAspectRatio="none" className={cn("still h-8 w-36 overflow-visible", className)}>{title && <title>{title}</title>}<path d={`${d}L144,31L0,31Z`} fill="var(--series-1)" fillOpacity={0.14} /><path d={d} fill="none" stroke="var(--series-1)" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>;
+}
+/** A ranked list with each share as a number. What was never there before is marked. */
+export function Shares({ items, label, max = 6 }: { items: { key: string; name: React.ReactNode; share: number; face?: React.ReactNode; isNew?: boolean }[]; label: string; max?: number }) {
+  if (!items.length) return <p className="text-ink-2">Nothing known yet.</p>;
+  return (
+    <ul aria-label={label} className="-my-2 divide-y">
+      {items.slice(0, max).map((i) => <li key={i.key} className="flex items-center gap-3 py-2.5">{i.face}<span className="min-w-0 flex-1 truncate" title={i.key}>{i.name}</span>{i.isNew && <span className="shrink-0 rounded-sm bg-bad-soft px-1.5 py-0.5 text-xs font-medium text-bad-ink">New</span>}<span className="num w-14 shrink-0 text-right font-medium">{i.share < 0.001 ? "<0.1" : Math.round(i.share * 1000) / 10}%</span></li>)}
+      {items.length > max && <li className="py-2.5 text-sm text-ink-2">and {items.length - max} more</li>}
+    </ul>
   );
 }

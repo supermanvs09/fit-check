@@ -36,6 +36,7 @@ function View({ r }: { r: RuleFull }) {
           <Panel title="How to fix it" about={r.fix}><Steps steps={r.steps} /></Panel>
         </div>
         <Panel title="About this control">
+          {r.counts.passed + r.counts.failed > 0 && <div className="mb-6"><div className="flex items-baseline justify-between"><p className="figure text-2xl">{Math.floor((r.counts.passed / (r.counts.passed + r.counts.failed)) * 100)}%</p><p className="text-sm text-ink-2">{int(r.counts.passed)} of {int(r.counts.passed + r.counts.failed)} meet it</p></div></div>}
           <p>{r.description}</p><p className="mt-2 text-ink-2">{r.risk}</p>
           <Rows className="mt-6 gap-y-4" items={[["Severity", <Severity key="s" value={r.severity} />, WarningIcon], ["Costs", plural(r.penalty_points, "point"), GaugeIcon], ["Area", n.pillar(r.pillar), CrosshairIcon], ["Topic", r.category_name, FolderSimpleIcon], ["Applies to", r.subject_types.map((t) => n.kind(t, 2)).join(", "), StackIcon], ["Results", [`${int(r.counts.failed)} not met`, `${int(r.counts.passed)} met`, r.counts.accepted && `${r.counts.accepted} accepted`, r.counts.no_data && `${r.counts.no_data} not known`].filter(Boolean).join(", "), UserIcon], ["Standards", <span key="f" className="flex flex-wrap gap-1.5">{r.compliance_tags.map((t) => <Badge key={t}>{t}</Badge>)}</span>, CertificateIcon]]} />
         </Panel>

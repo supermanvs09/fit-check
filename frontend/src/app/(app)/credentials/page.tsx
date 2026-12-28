@@ -1,6 +1,6 @@
 "use client";
 import { CalendarXIcon, HourglassIcon, KeyIcon, MoonIcon } from "@phosphor-icons/react";
-import { Download, KeyRound, Users } from "lucide-react";
+import { KeyRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ago, days, human, int } from "@/lib/format";
@@ -11,7 +11,7 @@ import { BAND, BANDS, Score, Thing, TypeTag } from "@/components/labels";
 import { Expiry, STORE } from "@/components/record";
 import { StatRow } from "@/components/stats";
 import { useTrends } from "@/components/trends";
-import { Badge, Button, LinkButton, Page } from "@/components/ui";
+import { Badge, Button, Page } from "@/components/ui";
 
 const SORTS: Sort[] = [["", "Lowest score", { sort_by: "score", sort_order: "asc" }], ["expires", "Expires first", { sort_by: "expires_at", sort_order: "asc" }], ["old", "Oldest", { sort_by: "created_at_source", sort_order: "asc" }], ["used", "Last used", { sort_by: "last_used_at" }], ["name", "Name", { sort_by: "display_name", sort_order: "asc" }]];
 type Counts = { total: number; expiring: number; expired: number; exposed: number; plaintext: number; long_lived: number; unused: number; old: number };
@@ -33,7 +33,7 @@ export default function Credentials() {
   ] });
   const c = list.counts, [picked, setPicked] = usePicked(list.key);
   return (
-    <Page wide title="Credentials" about="Keys, tokens, secrets, passwords and certificates. Only what they are called is read, never the secret itself." actions={can("export") && <LinkButton href="/reports?new=credentials"><Download />Report</LinkButton>}>
+    <Page wide title="Credentials" about="Keys, tokens, secrets, passwords and certificates. Only what they are called is read, never the secret itself.">
       <StatRow label="Credentials in numbers" items={[
         { key: "a", label: "Credentials", value: c?.total ?? "–", icon: KeyIcon, note: c ? `${int(c.long_lived)} never expire or live long` : "", ...move("credentials") }, { key: "e", label: "Expire soon", value: c?.expiring ?? "–", icon: HourglassIcon, note: "Within 30 days", href: "/credentials?expires=30", ...move("expiring", "down", "var(--series-2)") },
         { key: "o", label: "Old", value: c?.old ?? "–", icon: CalendarXIcon, note: "Not rotated for 90 days", href: "/credentials?older=90" }, { key: "u", label: "Not used", value: c?.unused ?? "–", icon: MoonIcon, note: "For 90 days", href: "/credentials?unused=90" }]} />

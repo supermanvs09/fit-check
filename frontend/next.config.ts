@@ -13,7 +13,8 @@ const nextConfig: NextConfig = {
   },
   // Addresses from before, still in mails and bookmarks.
   async redirects() {
-    return [{ source: "/checks", destination: "/controls", permanent: true }, { source: "/checks/:id", destination: "/controls/:id", permanent: true }];
+    return [{ source: "/checks", destination: "/controls", permanent: true }, { source: "/checks/:id", destination: "/controls/:id", permanent: true },
+      { source: "/alerts", destination: "/notifications/alerts", permanent: true }, { source: "/behaviour", destination: "/genome", permanent: true }, { source: "/behaviour/:id", destination: "/genome/:id", permanent: true }];
   },
   async headers() {
     const csp = [
