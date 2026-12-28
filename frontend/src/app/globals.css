@@ -175,6 +175,7 @@
   .pop-in { animation: pop-in 160ms var(--ease-out); }
   .sheet-in { animation: sheet-in 260ms var(--ease-out); }
   .fade-in { animation: fade-in 140ms ease-out; }
+  .step-in { animation: step-in 240ms var(--ease-out); }
   .gauge { stroke-dasharray: 100 100; animation: gauge 700ms var(--ease-out); }
 }
 @keyframes ring { from { opacity: 0.55; transform: scale(1); } to { opacity: 0; transform: scale(1.5); } }
@@ -183,10 +184,13 @@
 @keyframes sheet-in { from { transform: translateX(32px); opacity: 0; } }
 @keyframes gauge { from { stroke-dasharray: 0 100; } }
 @keyframes fade-in { from { opacity: 0; } }
+@keyframes step-in { from { opacity: 0; transform: translateX(14px); } }
 /* What opens and closes says so with a thin arrow. */
 summary { list-style: none; } summary::-webkit-details-marker { display: none; }
 summary:not(.list-none)::before { content: ""; display: inline-block; width: 0.875rem; height: 0.875rem; margin-right: 0.5rem; vertical-align: -0.125rem; background: currentColor; mask: url("/arrow.svg") center / contain no-repeat; transition: rotate 160ms var(--ease-out); }
 details[open] > summary:not(.list-none)::before { rotate: 90deg; }
+/* a filled-in password keeps the colours of the page */
+input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60px var(--surface); caret-color: var(--ink); }
 /* ---- hover: everything answers the pointer ---------------------------------------------------
    What can be pressed rises a little and its icon moves the way the action goes. What only informs
    gets a firmer edge, never a lift, so the two stay apart. On a touch screen none of this applies. */

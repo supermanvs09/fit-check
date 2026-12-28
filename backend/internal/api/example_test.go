@@ -3,10 +3,15 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/deepalgorithms/nhi/internal/catalog"
 	"github.com/deepalgorithms/nhi/internal/testkit"
 )
 
@@ -72,6 +77,7 @@ func TestExampleCompany(t *testing.T) {
 		t.Errorf("the example is empty: %.200s", list.Raw)
 	}
 	numbersAgree(t, k, in, ola)
+	doorIsTrue(t, k, schema)
 	for _, c := range [][2]string{{"/connections", `{"platform":"aws","scope_id":"1"}`}, {"/users", `{"email":"x@y.example","role":"viewer","password":"a-long-enough-one"}`}} {
 		if a := k.Call(in, "POST", c[0], c[1]); a.Status != 409 || a.Error != "EXAMPLE_WORKSPACE" {
 			t.Errorf("%s in the example: %d %s", c[0], a.Status, a.Raw)
@@ -176,6 +182,40 @@ func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
 			if m := x.(map[string]any); m["kind"] == kind && m["id"] == id {
 				t.Errorf("the %s is still there", kind)
 			}
+		}
+	}
+}
+
+// doorIsTrue: the sign-in page shows one identity of the example per platform. Its scores and findings are the ones the checks gave.
+func doorIsTrue(t *testing.T, k *testkit.Kit, schema string) {
+	t.Helper()
+	page, err := os.ReadFile("../../../frontend/src/components/showcase.tsx")
+	if err != nil {
+		t.Skip("the web app is not beside the service")
+	}
+	rows := regexp.MustCompile(`key: "(\w+)".*?name: "([^"]+)", type: "(\w+)".*?score: (\d+), grade: "(\w)", lost: \[(.*?)\], near:`).FindAllStringSubmatch(string(page), -1)
+	if len(rows) != len(catalog.Platforms) {
+		t.Fatalf("the sign-in page shows %d platforms of %d", len(rows), len(catalog.Platforms))
+	}
+	for _, r := range rows {
+		var id, grade string
+		var score float64
+		if err := k.DB.Pool.QueryRow(t.Context(), fmt.Sprintf(`SELECT subject_id, grade, score::float8 FROM %s.ispm_subject_posture WHERE platform = $1 AND display_name = $2 AND principal_type = $3`, schema), r[1], r[2], r[3]).Scan(&id, &grade, &score); err != nil {
+			t.Errorf("%s %s: %v", r[1], r[2], err)
+			continue
+		}
+		if fmt.Sprintf("%.0f", score) != r[4] || grade != r[5] {
+			t.Errorf("%s: the page says %s %s, the checks say %.0f %s", r[2], r[4], r[5], score, grade)
+		}
+		var lost string
+		if err := k.DB.Pool.QueryRow(t.Context(), fmt.Sprintf(`SELECT coalesce(string_agg(format('["%%s", "%%s", %%s]', w.rule_name, c.severity, round(c.points_lost)), ', ' ORDER BY format('["%%s", "%%s", %%s]', w.rule_name, c.severity, round(c.points_lost)) COLLATE "C"), '')
+			FROM %[1]s.ispm_subject_checks c JOIN %[1]s.ispm_rule_weights w USING (rule_id) WHERE c.subject_id = $1 AND c.points_lost > 0`, schema), id).Scan(&lost); err != nil {
+			t.Fatal(err)
+		}
+		shown := regexp.MustCompile(`\[[^\]]*\]`).FindAllString(r[6], -1)
+		slices.Sort(shown)
+		if got := strings.Join(shown, ", "); got != lost {
+			t.Errorf("%s: the page says %s, the checks say %s", r[2], got, lost)
 		}
 	}
 }

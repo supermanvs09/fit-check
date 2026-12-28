@@ -34,16 +34,22 @@ export function KindMark({ type, className }: { type: string; className?: string
   const [, ground, Sign] = kindOf(type) ?? [null, "#5f6368", FoldersIcon] as const;
   return <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-[7px] text-white", className)} style={{ background: ground }}><Sign weight="fill" className="size-[56%]" /></span>;
 }
-/** A platform on its tile, or with a type the service itself. Marks keep their own colours, so the tile stays white in the dark too. */
-export function PlatformTile({ name, type, className, tip }: { name: string; type?: string | null; className?: string; tip?: boolean }) {
-  const n = useNames(), label = [type && n.type(type), n.platform(name)].filter(Boolean).join(", "), key = type && SERVICE.find(([re]) => re.test(type))?.[1], own = key ? SERVICES[key] : null, flow = type === "github_workflow";
-  const kind = type && (!own || key === "iam") ? kindOf(type) : null, said = tip ? { role: "img", "aria-label": label } : { "aria-hidden": true };
-  const Sign = kind?.[2], tile = (
+/** The tile alone, without the words of the server: for pages before the sign-in. */
+export function Emblem({ name, type, className, said = { "aria-hidden": true } }: { name: string; type?: string | null; className?: string; said?: React.HTMLAttributes<HTMLSpanElement> }) {
+  const key = type && SERVICE.find(([re]) => re.test(type))?.[1], own = key ? SERVICES[key] : null, flow = type === "github_workflow";
+  const kind = type && (!own || key === "iam") ? kindOf(type) : null;
+  const Sign = kind?.[2];
+  return (
     <span {...said} className={cn("face relative grid size-9 shrink-0 place-items-center rounded-md", own ? "text-white" : "border bg-white text-[#111318] shadow-btn", className)} style={own ? { background: own[0] } : undefined}>
       {own ? <svg viewBox="0 0 256 256" aria-hidden className="size-full" dangerouslySetInnerHTML={{ __html: own[1] }} /> : flow ? <svg viewBox={ACTIONS[0]} aria-hidden className="size-[58%]" dangerouslySetInnerHTML={{ __html: ACTIONS[1] }} /> : <PlatformMark name={name} className="size-[58%]" />}
       {Sign && <span className="absolute -bottom-[3px] -right-[3px] grid size-[44%] place-items-center rounded-[5px] text-white ring-2 ring-surface" style={{ background: kind[1] }}><Sign weight="fill" className="size-[72%]" /></span>}
-    </span>);
-  return tip ? <Tip text={label}>{tile}</Tip> : tile;
+    </span>
+  );
+}
+/** A platform on its tile, or with a type the service itself. Marks keep their own colours, so the tile stays white in the dark too. */
+export function PlatformTile({ name, type, className, tip }: { name: string; type?: string | null; className?: string; tip?: boolean }) {
+  const n = useNames(), label = [type && n.type(type), n.platform(name)].filter(Boolean).join(", ");
+  return tip ? <Tip text={label}><Emblem name={name} type={type} className={className} said={{ role: "img", "aria-label": label }} /></Tip> : <Emblem name={name} type={type} className={className} />;
 }
 /** Another company: its own mark when we have it, otherwise its first letter, with the platform it comes from in the corner. */
 export function VendorTile({ name, platform }: { name: string; platform: string }) {

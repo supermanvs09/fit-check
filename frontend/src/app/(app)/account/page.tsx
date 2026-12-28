@@ -6,7 +6,7 @@ import { ago, date } from "@/lib/format";
 import { useAct, useGet, useMe } from "@/lib/hooks";
 import type { Session } from "@/lib/types";
 import { PasswordForm, SecondStep } from "@/components/account";
-import { useTheme } from "@/components/shell";
+import { useTheme } from "@/components/theme";
 import { ROLE } from "@/components/labels";
 import { Avatar, Badge, Button, Dialog, Load, Page, Panel, Rows, Segmented, Tile } from "@/components/ui";
 import { DesktopIcon, DeviceMobileIcon } from "@phosphor-icons/react";

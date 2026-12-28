@@ -1,6 +1,6 @@
 "use client";
 import type { Icon } from "@phosphor-icons/react";
-import { AlertCircle, Check, ChevronDown, ChevronLeft, Info, Loader2, SearchX, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, ChevronLeft, Eye, EyeOff, Info, Loader2, SearchX, X } from "lucide-react";
 import Link from "next/link";
 import { Checkbox as RCheckbox, Dialog as RDialog, DropdownMenu, Popover as RPopover, Switch as RSwitch, Tooltip as RTooltip } from "radix-ui";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
@@ -306,9 +306,22 @@ export function Field({ label, help, error, optional, children, className }: { l
   );
 }
 const control = "w-full rounded-md border border-line-strong bg-surface px-3 text-ink transition-colors hover:border-ink-3/60 focus:border-brand disabled:bg-sunken disabled:text-ink-3 aria-[invalid=true]:border-bad max-md:text-[16px]";
-export function Input({ className, ...p }: React.ComponentProps<"input">) {
-  const f = useContext(FieldId);
-  return <input id={f.id} aria-describedby={f.describedBy} aria-invalid={f.invalid || undefined} className={cn(control, "h-9 max-md:h-11", className)} {...p} />;
+export function Input({ className, icon: Sign, ...p }: React.ComponentProps<"input"> & { icon?: Icon }) {
+  const f = useContext(FieldId), input = <input id={f.id} aria-describedby={f.describedBy} aria-invalid={f.invalid || undefined} className={cn(control, "h-9 max-md:h-11", Sign && "peer pl-10", className)} {...p} />;
+  return Sign ? <span className="relative block">{input}<Sign aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-ink-3 transition-colors peer-hover:text-ink-2 peer-focus:text-brand-ink" /></span> : input;
+}
+/** A password, with a button to look at what was typed and a word when Caps Lock is on. */
+export function PasswordInput({ className, ...p }: Omit<React.ComponentProps<typeof Input>, "type">) {
+  const [seen, setSeen] = useState(false), [caps, setCaps] = useState(false), look = (e: React.KeyboardEvent) => setCaps(e.getModifierState?.("CapsLock") ?? false);
+  return (
+    <>
+      <span className="relative block">
+        <Input {...p} type={seen ? "text" : "password"} autoCapitalize="none" spellCheck={false} className={cn("pr-11", className)} onKeyDown={look} onKeyUp={look} onBlur={() => setCaps(false)} />
+        <IconButton label={seen ? "Hide the password" : "Show the password"} aria-pressed={seen} onClick={() => setSeen(!seen)} className="absolute right-1 top-1/2 size-8 -translate-y-1/2 max-md:size-9">{seen ? <EyeOff /> : <Eye />}</IconButton>
+      </span>
+      <span role="status" className="block text-sm text-ink-2 [&:not(:empty)]:mt-1">{caps && "Caps Lock is on"}</span>
+    </>
+  );
 }
 export function Textarea({ className, rows = 4, ...p }: React.ComponentProps<"textarea">) {
   const f = useContext(FieldId);

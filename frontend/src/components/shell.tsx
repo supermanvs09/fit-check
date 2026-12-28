@@ -12,6 +12,7 @@ import type { Found, Home, Todo } from "@/lib/types";
 import { PasswordForm } from "./account";
 import { PlatformMark, PlatformTile } from "./brand";
 import { Gate } from "./gate";
+import { useTheme } from "./theme";
 import { Severity, usePerson } from "./labels";
 import { Mark } from "./mark";
 import { isOn, placeOf, PLACES, type Badges } from "./places";
@@ -19,7 +20,7 @@ import { ScopePicker } from "./scope";
 import { Side } from "./side";
 import { NothingYet } from "./start";
 import { Today } from "./today";
-import { Avatar, Badge, Count, Dialog, IconButton, LinkButton, Loading, Menu, Page, Problem, Tip } from "./ui";
+import { Button, Avatar, Badge, Count, Dialog, IconButton, LinkButton, Loading, Menu, Page, Problem, Tip } from "./ui";
 
 /** The pages inside the place you are in. */
 function Inside({ badges, className }: { badges?: Badges; className?: string }) {
@@ -113,17 +114,6 @@ function Finder({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-export function useTheme(): [string, (t: string) => void] {
-  const [theme, set] = useState("system");
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved choice exists only in the browser
-  useEffect(() => set(localStorage.getItem("theme") ?? "system"), []);
-  return [theme, (t) => {
-    set(t);
-    localStorage.setItem("theme", t);
-    document.documentElement.dataset.theme = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
-  }];
-}
-
 const PHONE = ["Home", "Inventory", "Posture", "Threats"];
 export function Shell({ children }: { children: React.ReactNode }) {
   const me = useMe(), home = useGet<Home>(me.data && !me.data.user.must_change_password ? "/home" : null, undefined, { every: 60_000 }), path = usePathname();
@@ -149,7 +139,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [path]);
   if (me.error && me.error.status !== 401) return <div className="mx-auto max-w-lg pt-24"><Problem error={me.error} retry={() => me.refetch()} /></div>;
   if (!me.data) return <div className="flex min-h-dvh items-center justify-center" role="status" aria-label="Loading"><Mark className="size-12 animate-pulse" /></div>;
-  if (me.data.user.must_change_password) return <Gate title="Choose your own password" about="Somebody else made the one you signed in with."><PasswordForm onDone={() => location.assign("/home")} /><button type="button" className="mt-5 text-ink-2 underline hover:text-ink" onClick={out}>Sign out</button></Gate>;
+  if (me.data.user.must_change_password) return <Gate title="Choose your own password" about="Somebody else made the one you signed in with." who={me.data.user.full_name || me.data.user.email}><PasswordForm wide onDone={() => location.assign("/home")} /><Button look="quiet" className="mt-2 w-full" onClick={out}><SignOutIcon />Sign out</Button></Gate>;
   const { user, workspace } = me.data, b = home.data?.waiting, waiting = b ? b.alerts + b.plans_review : 0, here = placeOf(path);
   return (
     <div className="min-h-dvh max-md:bg-surface md:flex md:h-dvh md:gap-3 md:overflow-hidden md:p-2.5 print:block print:h-auto print:overflow-visible print:p-0">

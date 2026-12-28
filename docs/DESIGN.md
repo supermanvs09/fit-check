@@ -18,6 +18,12 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 
 `/home` and `/posture` show the score as a half circle in a panel of its own, with the band written below it. The arc has the colour of the band. The three chart colours were tested for colour blindness, in light and in dark.
 
+## The way in
+
+`components/gate.tsx` frames every step before the workspace: sign in, choose a workspace, the code, adding a second step, company sign-in, choosing your own password. The form always starts at the same height, so nothing jumps when a message appears. After the first step the account stays in view, with a button to change it. The right side (`components/showcase.tsx`) shows one identity of the example company for each platform. Its scores and findings are not made up for the page: a test compares them with what the checks give. Below 1280 px it makes room for a row of logos.
+
+Messages never say whether an account or a workspace exists. When company sign-in fails, the page gets a code in its address and shows its own sentence for it, never the text of the address.
+
 ## The menu
 
 | Place | Pages |
