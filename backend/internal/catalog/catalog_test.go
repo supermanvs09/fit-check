@@ -1,10 +1,30 @@
 package catalog
 
 import (
+	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// The sign-in page names three numbers. They have to be the ones of this catalogue.
+func TestSignInPageCountsRight(t *testing.T) {
+	page, err := os.ReadFile("../../../frontend/src/components/gate.tsx")
+	if err != nil {
+		t.Skip("the web app is not beside the service")
+	}
+	standards := map[string]bool{}
+	for _, r := range Rules {
+		for _, tag := range r.Tags {
+			standards[strings.Fields(tag)[0]] = true
+		}
+	}
+	want := fmt.Sprintf(`[["%d", "platforms"], ["%d", "security checks"], ["%d", "standards"]]`, len(Platforms), len(Rules), len(standards))
+	if !strings.Contains(string(page), want) {
+		t.Errorf("the sign-in page should say %s", want)
+	}
+}
 
 func TestCatalogueHoldsTogether(t *testing.T) {
 	seen := map[string]bool{}

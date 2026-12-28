@@ -20,9 +20,13 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 
 ## The way in
 
-`components/gate.tsx` is one card in the middle of the grey page, used by every step before the workspace: sign in, choose a workspace, the code, adding a second step, single sign-on, choosing your own password. It holds the logo, a short title and the form, all on one left edge, and nothing that advertises: whoever stands here already has the product. This is how Salesforce, Microsoft, Atlassian, Okta, Databricks, Box and most others do it. On phones the card is the page.
+`components/gate.tsx` is two cards, used by every step before the workspace: sign in, choose a workspace, the code, adding a second step, single sign-on, choosing your own password. The left card holds the logo, a short title and the form. The right card says in one sentence what the product is for, shows the rack, and names three numbers.
 
-The card keeps its place from step to step. After the first step the account stays in view, with a button to change it. "Remember my email" keeps the address in this browser only, and only when it is ticked. The foot of the page asks the service every minute whether it is well.
+The rack (`components/rack.tsx`) is a drawing: one key for each platform, with the platform's real logo, in flat colours and one ink line. A new platform gets a key there. A key swings when the pointer passes, and not for people who asked for less motion. The rack takes the room that is left, so the page does not scroll on a small laptop. Under 1024 px one row of keys lies above the form; on very short screens it goes.
+
+The three numbers are counted in the catalogue of the service. `TestSignInPageCountsRight` fails when the page says something else. Never put a number here that nobody can check, and no customer names or quotes without their consent.
+
+The form keeps its place from step to step. After the first step the account stays in view, with a button to change it. "Remember my email" keeps the address in this browser only, and only when it is ticked. The foot of the card asks the service every minute whether it is well.
 
 Messages never say whether an account or a workspace exists. When company sign-in fails, the page gets a code in its address and shows its own sentence for it, never the text of the address.
 

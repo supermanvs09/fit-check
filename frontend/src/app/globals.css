@@ -142,7 +142,6 @@
   --radius-xl: 18px;
   --radius-2xl: 24px;
   --shadow-pop: 0 1px 2px hsl(var(--shade) / 0.05), 0 16px 40px -8px hsl(var(--shade) / 0.18);
-  --shadow-door: 0 1px 2px hsl(var(--shade) / 0.04), 0 12px 32px -12px hsl(var(--shade) / 0.1);
   --shadow-card: 0 1px 2px hsl(var(--shade) / 0.03);
   --shadow-btn: 0 1px 2px hsl(var(--shade) / 0.04);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -199,6 +198,10 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 .btn svg, .icon svg, .nav svg, .item svg, .cell svg:not(.still), .face, summary svg, tbody svg { transition: scale 200ms var(--ease-out), translate 200ms var(--ease-out), rotate 240ms var(--ease-out), color 150ms; }
 .btn:active:not(:disabled) { translate: 0 0; scale: 0.975; } .icon:active:not(:disabled) { scale: 0.92; }
 .panel { transition: border-color 180ms; }
+.door { --rail: #24384a; --door-2: #a9bac8; background: #0b1722; color: #fff; }
+.key-swing { transform-box: view-box; transform-origin: 50px 20px; rotate: var(--lean); transition: rotate 700ms cubic-bezier(0.3, 2.4, 0.5, 0.8); animation: hang 1100ms var(--turn) cubic-bezier(0.3, 1.9, 0.5, 0.9) backwards; }
+@keyframes hang { from { rotate: 14deg; opacity: 0; } 30% { opacity: 1; } }
+@media (hover: hover) { .key:hover .key-swing { rotate: calc(var(--lean) * -2.6); } }
 .lift { transition: border-color 180ms, box-shadow 220ms var(--ease-out), translate 220ms var(--ease-out); }
 .icon { transition: background-color 150ms, color 150ms, scale 120ms var(--ease-out); }
 .dim { transition: opacity 180ms; } .gauge, .dial circle, .trail circle, .line { transition: stroke-width 200ms var(--ease-out), r 200ms var(--ease-out); }
