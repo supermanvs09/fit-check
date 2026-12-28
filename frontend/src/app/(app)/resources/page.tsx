@@ -17,7 +17,7 @@ export default function Resources() {
     <Page wide title="Resources" about="Databases, buckets, queues and namespaces, and how many identities can reach each.">
       <StatRow className="mb-1" label="Resources in numbers" items={[{ key: "t", label: "Resources", value: c?.total ?? "–", icon: DatabaseIcon, note: "On all chosen platforms" }, { key: "s", label: "Sensitive", value: c?.sensitive ?? "–", icon: LockKeyIcon, note: "Restricted or confidential" }, { key: "p", label: "Open to the internet", value: c?.public ?? "–", icon: GlobeHemisphereWestIcon, note: c?.public ? "Check that this is meant" : "", href: "/resources?public=1" }, { key: "o", label: "Without an owner", value: c?.unowned ?? "–", icon: UserCircleDashedIcon, note: "Nobody to ask" }]} />
       <FilterBar list={list} placeholder="Name or id" />
-      <ListTable<Resource> list={list} id={(r) => r.id} label="Resources" head={["Resource", "Type", "Sensitivity", "Owner", "Reached by"]} look={(r) => <Look id={r.id} name={r.display_name} />} empty={{ title: "No resources yet", text: "They appear after the first read of a connected platform.", icon: Database }}
+      <ListTable<Resource> list={list} id={(r) => r.id} label="Resources" head={["Resource", "Type", "Sensitivity", { label: "Owner", cut: 1 }, "Reached by"]} look={(r) => <Look id={r.id} name={r.display_name} />} empty={{ title: "No resources yet", text: "They appear after the first read of a connected platform.", icon: Database }}
         row={(r) => (
           <>
             <td><Thing id={r.id} name={r.display_name} platform={r.platform} type={r.resource_type} line={[r.connection_name, r.region].filter(Boolean).join(", ")} /></td>

@@ -104,10 +104,10 @@ function Everything({ h }: { h: Home }) {
         <Deck items={h.todo} waiting={waits(h)} />
         <h2 className="mt-3 flex items-center justify-between text-xl">Inventory<LinkButton size="sm" look="quiet" href="/identities">All identities</LinkButton></h2>
         <Stats two label="Inventory" items={[
-          { key: "n", label: "Identities", icon: FingerprintIcon, value: int(c.identities), note: c.identities_new ? `${c.identities_new} new in 30 days` : "None new in 30 days", href: "/identities", ...move("identities") },
+          { key: "n", label: "Identities", icon: FingerprintIcon, value: int(c.identities), note: c.identities_new ? `${int(c.identities_new)} new in 30 days` : "None new in 30 days", href: "/identities", ...move("identities") },
           { key: "p", label: "Administrators", icon: CrownSimpleIcon, value: int(c.privileged), note: "Full control", href: "/identities?privileged=1", ...move("privileged", "down", "var(--series-2)") },
           { key: "o", label: "No owner", icon: UserMinusIcon, value: int(c.unowned), note: "Nobody to ask", href: "/identities?unowned=1", ...move("unowned", "down", "var(--good)") },
-          { key: "k", label: "Credentials", icon: KeyIcon, value: int(c.credentials), note: c.expiring ? `${c.expiring} expire in 30 days` : "None expire soon", href: "/credentials", ...move("credentials") },
+          { key: "k", label: "Credentials", icon: KeyIcon, value: int(c.credentials), note: c.expiring ? `${int(c.expiring)} expire in 30 days` : "None expire soon", href: "/credentials", ...move("credentials") },
         ]} />
         <Panel title="Biggest gains" about="What raises the score most for the least work" actions={<LinkButton size="sm" look="quiet" href="/posture">Posture</LinkButton>} body="pt-3 pb-3"><Wins items={h.wins.slice(0, 4)} /></Panel>
         <Panel title="Score over 30 days" actions={<LinkButton size="sm" look="quiet" href="/posture">Posture</LinkButton>}><Lines height={220} min={floor} max={100} label="Posture score per day" data={trend} series={[{ key: "score", label: "Score", color: "var(--series-1)" }]} band={[80, 100, "Healthy"]} /></Panel>

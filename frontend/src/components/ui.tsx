@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Checkbox as RCheckbox, Dialog as RDialog, DropdownMenu, Popover as RPopover, Switch as RSwitch, Tooltip as RTooltip } from "radix-ui";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { int, short } from "@/lib/format";
 
 /* ---- actions ------------------------------------------------------------------------------- */
 type Look = "primary" | "plain" | "quiet" | "danger" | "wait" | "bare";
@@ -157,12 +158,12 @@ export function Panel({ title, about, actions, children, className, body, id }: 
   return (
     <section id={id} className={cn("panel min-w-0 rounded-lg border bg-surface", className)}>
       {(title || actions) && (
-        <div className={cn("flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-4", !about && "items-center", body?.startsWith("p-0") && "pb-3.5")}>
-          <div className="min-w-0 flex-1 basis-40">
-            {title && <h2 className="text-md">{title}</h2>}
-            {about && <p className="max-w-[90ch] text-sm text-ink-2">{about}</p>}
+        <div className={cn("px-5 pt-4", body?.startsWith("p-0") && "pb-3.5")}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            {title && <h2 className="min-w-0 flex-1 basis-40 text-md">{title}</h2>}
+            {actions && <div className="-my-1 flex flex-wrap items-center gap-2">{actions}</div>}
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          {about && <p className="max-w-[90ch] text-sm text-ink-2">{about}</p>}
         </div>
       )}
       <div className={cn("p-5", body)}>{children}</div>
@@ -206,7 +207,7 @@ export function Segmented({ value, onChange, items, label }: { value: string; on
   );
 }
 /** A number in a small square, beside the name of what it counts. */
-export const Count = ({ n, on, className }: { n: number; on?: boolean; className?: string }) => <span className={cn("num inline-block min-w-[1.375rem] rounded-sm px-1 text-center text-xs font-medium leading-[1.375rem]", on ? "bg-brand-soft text-brand-ink" : "bg-sunken text-ink-2", className)}>{n > 999 ? "999+" : n}</span>;
+export const Count = ({ n, on, className }: { n: number; on?: boolean; className?: string }) => <span className={cn("num inline-block min-w-[1.375rem] rounded-sm px-1 text-center text-xs font-medium leading-[1.375rem]", on ? "bg-brand-soft text-brand-ink" : "bg-sunken text-ink-2", className)}>{n > 9999 ? short(n) : int(n)}</span>;
 /** The same person always gets the same colour. */
 const HUES = [62, 145, 185, 232, 262, 300, 335];
 export const hueOf = (name: string) => HUES[[...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
@@ -246,24 +247,47 @@ export function Rows({ items, className }: { items: Row[]; className?: string })
 
 /* ---- tables -------------------------------------------------------------------------------- */
 /** Columns with a `cut` step aside, lowest number first, while the table does not fit. Everything in them is in the quick look too. */
-export function Table({ head, children, className, label }: { head: (React.ReactNode | { label: React.ReactNode; className?: string; cut?: number })[]; children: React.ReactNode; className?: string; label: string }) {
+type Column = React.ReactNode | { label: React.ReactNode; className?: string; cut?: number };
+const labelOf = (h: Column) => (h !== null && typeof h === "object" && "label" in h ? h.label : h) as React.ReactNode;
+/** What explains itself without its name in front, once a row is an entry of its own. */
+const PLAIN = new Set(["Type", "Severity", "Status", "State", "Kind", "Result", "Rights", "Sensitivity", "Works", "Role", "When", "Found on", "Format", "Before and after", "Healthy to critical", "When it works", "Topic", "Person", "May", "Did"]);
+/**
+ * A table takes what room it gets. First the columns with `cut` go, the lowest number first. When the rest is still too wide,
+ * and on a phone always, each row becomes an entry: its name and what can be done on one line, everything else under it.
+ * `keep` is for a grid that only makes sense as one, it scrolls sideways instead.
+ */
+export function Table({ head, children, className, label, keep }: { head: Column[]; children: React.ReactNode; className?: string; label: string; keep?: boolean }) {
   const box = useRef<HTMLDivElement>(null), rule = useRef<HTMLStyleElement>(null), id = useId(), [wide, setWide] = useState(false);
   const cuts = head.flatMap((h, i) => (h !== null && typeof h === "object" && "cut" in h && h.cut ? [[h.cut, i + 1]] : [])).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join(",");
-  useEffect(() => { // only a table that is wider than its place needs to be reachable for scrolling by keyboard
-    const el = box.current!, over = () => el.scrollWidth > el.clientWidth + 1, order = cuts ? cuts.split(",") : [], look = () => {
-      let css = "";
+  const names = head.map(labelOf), first = names.findIndex((n) => typeof n === "string" && n !== "" && n !== "When") + 1 || 1, last = names.length, tail = names[last - 1], acts = last > 1 && (typeof tail !== "string" || tail === "" || tail === "Fix");
+  const cell = (n: number) => `[data-table="${id}"][data-stack] tbody > tr > :nth-child(${n})`;
+  const entry = keep ? "" : `${cell(first)}{order:1;flex:1 1 0;min-width:0}${cell(first)}:has(> :nth-child(2)){flex-flow:column nowrap;align-items:stretch}${first > 1 && typeof names[0] !== "string" ? `${cell(1)}{order:0}` : ""}${acts ? `${cell(last)}{order:1}` : ""}${names.map((n, i) => (typeof n === "string" && n && i + 1 !== first && !(acts && i + 1 === last) && !PLAIN.has(n) ? `${cell(i + 1)}::before{content:${JSON.stringify(n)}}` : "")).join("")}`;
+  useEffect(() => {
+    const el = box.current!, body = el.querySelector("tbody")!, order = cuts ? cuts.split(",") : [], over = () => el.scrollWidth > el.clientWidth + 1;
+    let next = 0;
+    const look = () => {
       if (!rule.current) return;
+      let css = "";
       rule.current.textContent = "";
-      for (const n of order) { if (!over()) break; css += `[data-table="${id}"] tr > :nth-child(${n}){display:none}`; rule.current.textContent = css; }
-      setWide(over());
-    }, o = new ResizeObserver(look);
-    o.observe(el); if (el.firstElementChild) o.observe(el.firstElementChild);
-    return () => o.disconnect();
-  }, [cuts, id]);
+      el.removeAttribute("data-stack");
+      const small = el.clientWidth < 600;
+      if (!small || keep) for (const n of order) { if (!over()) break; css += `[data-table="${id}"] tr > :nth-child(${n}){display:none}`; rule.current.textContent = css; }
+      if (!keep && over()) {
+        rule.current.textContent = entry;
+        for (const td of body.querySelectorAll(":scope > tr > td")) td.toggleAttribute("data-none", /^[–-]?$/.test(td.textContent!.trim()) && !td.querySelector("button,svg,img"));
+        el.setAttribute("data-stack", "");
+      }
+      setWide(over()); // only what is wider than its place needs to be reachable for scrolling by keyboard
+    }, soon = () => { cancelAnimationFrame(next); next = requestAnimationFrame(look); };
+    let width = 0;
+    const size = new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; look(); } }), rows = new MutationObserver(soon);
+    size.observe(el); rows.observe(body, { childList: true, subtree: true, characterData: true });
+    return () => { size.disconnect(); rows.disconnect(); cancelAnimationFrame(next); };
+  }, [cuts, id, entry, keep]);
   return (
     <div ref={box} data-table={id} className={cn("relative overflow-x-auto rounded-[11px]", className)} {...(wide && { tabIndex: 0, role: "region", "aria-label": `${label}, scrolls sideways` })}>
       <style ref={rule} />
-      <table className="w-full border-collapse text-left max-sm:[&_td_.truncate]:max-w-[10.5rem]" aria-label={label}>
+      <table className="w-full border-collapse text-left" aria-label={label}>
         <thead>
           <tr className="border-b text-sm text-ink-3">
             {head.map((h, i) => {
@@ -282,7 +306,7 @@ export function Pager({ at, onChange, className }: { at: { page: number; page_si
   const from = (at.page - 1) * at.page_size;
   return (
     <nav aria-label="Pages" className={cn("flex items-center justify-between gap-3 border-t px-5 py-2.5 text-sm text-ink-2", className)}>
-      <span className="num">{from + 1}–{Math.min(at.total_count, from + at.page_size)} of {new Intl.NumberFormat("en-GB").format(at.total_count)}{at.more && " or more"}</span>
+      <span className="num">{from + 1}–{Math.min(at.total_count, from + at.page_size)} of {int(at.total_count)}{at.more && " or more"}</span>
       <span className="flex gap-2">
         <Button size="sm" disabled={at.page <= 1} onClick={() => onChange(at.page - 1)}>Previous</Button>
         <Button size="sm" disabled={at.page >= at.total_pages} onClick={() => onChange(at.page + 1)}>Next</Button>

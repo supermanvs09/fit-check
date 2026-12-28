@@ -27,7 +27,7 @@ export function useList<T, C = Record<string, number>>(path: string | null, o: {
   const q = useGet<PageOf<T, C>>(path, query, { every: o.every });
   return { q, rows: q.data?.data ?? [], counts: q.data?.counts, on: seen, from, fields, sorts: o.sorts, sort: sort?.[0] ?? "", params, set, filtered: seen.length > 0 || from.length > 0 || Boolean(params.get("q")), key: JSON.stringify(query), clear: () => set(Object.fromEntries([...seen.map((f) => [f.key, ""]), ...from.map((k) => [k, ""]), ["q", ""]])) };
 }
-const LINKED: [key: string, param: string, paths: string[]][] = [["connection", "connection_id", ["/identities", "/credentials", "/roles", "/resources", "/groups", "/changes", "/posture/findings", "/posture/subjects"]], ["run", "sync_run_id", ["/changes"]]];
+const LINKED: [key: string, param: string, paths: string[]][] = [["connection", "connection_id", ["/identities", "/credentials", "/roles", "/resources", "/groups", "/changes", "/posture/findings", "/posture/subjects"]], ["run", "sync_run_id", ["/changes"]], ["rule", "rule_id", ["/posture/findings", "/posture/subjects"]]];
 type List = ReturnType<typeof useList<never>>;
 
 /** Search, filters and order, in one row above the list. */
@@ -38,11 +38,11 @@ export function FilterBar({ list: raw, placeholder, extra, className }: { list: 
   return (
     <>
       <div className={cn("my-4 flex flex-wrap items-center gap-2", className)}>
-        <Input type="search" aria-label={placeholder} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} className="w-full sm:w-80" />
+        <Input type="search" aria-label={placeholder} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} className="w-full sm:w-80 sm:min-w-44 sm:shrink md:max-lg:w-60" />
         {shown.length > 0 && <Button onClick={() => setMore(!more)} aria-expanded={more}><Filter />Filter{list.on.length > 0 && <Badge tone="brand">{list.on.length}</Badge>}</Button>}
         {list.filtered && <Button look="quiet" onClick={() => { setText(""); sent.current = ""; list.clear(); }}><X />Clear</Button>}
-        {list.from.map((k) => <Badge key={k}>{k === "run" ? "One read" : places?.find((c) => c.id === params.get(k))?.display_name ?? "One connection"}<button type="button" aria-label="Show all connections" onClick={() => set({ [k]: "" })} className="-mr-0.5 rounded-sm hover:bg-active"><X className="size-3.5" /></button></Badge>)}
-        <span className="ml-auto flex items-center gap-2">{list.sorts && list.sorts.length > 1 && <Select aria-label="Sort by" value={list.sort} onChange={(e) => set({ sort: e.target.value === list.sorts![0][0] ? "" : e.target.value })} className="w-48">{list.sorts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>}{extra}</span>
+        {list.from.map((k) => <Badge key={k}>{k === "run" ? "One read" : k === "rule" ? `Control ${params.get(k)}` : places?.find((c) => c.id === params.get(k))?.display_name ?? "One connection"}<button type="button" aria-label="Take this off" onClick={() => set({ [k]: "" })} className="-mr-0.5 rounded-sm hover:bg-active"><X className="size-3.5" /></button></Badge>)}
+        <span className="ml-auto flex items-center gap-2">{list.sorts && list.sorts.length > 1 && <Select aria-label="Sort by" value={list.sort} onChange={(e) => set({ sort: e.target.value === list.sorts![0][0] ? "" : e.target.value })} className="w-48 md:max-lg:w-44">{list.sorts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>}{extra}</span>
       </div>
       {more && (
         <div className="mb-4 grid gap-3 rounded-lg border bg-surface p-4 shadow-card sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]">

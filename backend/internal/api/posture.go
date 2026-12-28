@@ -244,7 +244,7 @@ func (a *API) check(c *web.Ctx) (any, error) {
 				FROM {ispm_subject_checks} k WHERE k.tenant_id = $1 AND k.rule_id = w.rule_id AND k.inherited_key = '') AS counts,
 			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT f.finding_id AS id, f.subject_id, f.subject_type, f.subject_name, f.principal_type AS type, f.status, f.evidence->>'detail' AS detail, f.first_seen, f.affected_count, f.assigned_to, f.risk_score, n.display_name AS connection_name, sp.owner_team, sp.score, sp.band
 				FROM {ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id
-				WHERE f.tenant_id = $1 AND f.rule_id = w.rule_id AND f.status <> 'resolved' ORDER BY f.status = 'open' DESC, f.risk_score DESC, f.first_seen LIMIT 200) x) AS findings
+				WHERE f.tenant_id = $1 AND f.rule_id = w.rule_id AND f.status <> 'resolved' ORDER BY f.status = 'open' DESC, f.risk_score DESC, f.first_seen LIMIT 25) x) AS findings
 		FROM {ispm_rule_weights} w JOIN {ispm_categories} cat USING (category_code) LEFT JOIN {remediation_guides} g ON g.rule_id = w.rule_id WHERE w.rule_id = $2`, c.Tenant.ID, id)
 	if err == nil && raw == nil {
 		return nil, web.Missing("CHECK_NOT_FOUND", "There is no control %s", id)

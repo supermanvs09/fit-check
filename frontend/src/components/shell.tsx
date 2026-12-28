@@ -33,7 +33,7 @@ function Inside({ badges, className }: { badges?: Badges; className?: string }) 
       <ul ref={row} className="flex w-fit max-w-full gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {items.map((i) => {
           const on = isOn(path, i);
-          return <li key={i.href} className="flex shrink-0 items-center"><Link href={i.href} aria-current={on ? "page" : undefined} className={cn("flex h-9 items-center gap-2 whitespace-nowrap rounded-md border px-3 font-medium transition-colors", on ? "border-line-strong bg-active text-ink" : "border-transparent text-ink-2 hover:text-ink")}>{i.label}{i.badge && badges && badges[i.badge] > 0 && <span className="num text-ink-2">{badges[i.badge]}</span>}</Link></li>;
+          return <li key={i.href} className="flex shrink-0 items-center"><Link href={i.href} aria-current={on ? "page" : undefined} className={cn("flex h-9 items-center gap-2 whitespace-nowrap rounded-md border px-3 font-medium transition-colors", on ? "border-line-strong bg-active text-ink" : "border-transparent text-ink-2 hover:text-ink")}>{i.label}{i.badge && badges && badges[i.badge] > 0 && <span className="num text-ink-2">{badges[i.badge] > 99 ? "99+" : badges[i.badge]}</span>}</Link></li>;
         })}
       </ul>
     </nav>
@@ -119,10 +119,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const me = useMe(), home = useGet<Home>(me.data && !me.data.user.must_change_password ? "/home" : null, undefined, { every: 60_000 }), path = usePathname();
   useFreshAfterRead();
   const [find, setFind] = useState(false), [drawer, setDrawer] = useState(false), [theme, setTheme] = useTheme();
-  const main = useRef<HTMLElement>(null), seen = useRef<Record<string, number>>({}), back = useRef(false), [rail, setRail] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved choice exists only in the browser
-  useEffect(() => setRail(localStorage.getItem("menu") === "narrow"), []);
-  const fold = () => { setRail(!rail); localStorage.setItem("menu", rail ? "wide" : "narrow"); };
+  const main = useRef<HTMLElement>(null), seen = useRef<Record<string, number>>({}), back = useRef(false), menu = useRef<HTMLElement>(null), [rail, setRail] = useState(false), [small, setSmall] = useState(false);
+  // A tablet has no room for the wide menu beside a page: there it starts narrow, and opened it lies over the page until something is chosen.
+  useEffect(() => {
+    const m = matchMedia("(width < 64rem)"), set = () => { setSmall(m.matches); setRail(m.matches || localStorage.getItem("menu") === "narrow"); };
+    set(); m.addEventListener("change", set);
+    return () => m.removeEventListener("change", set);
+  }, []);
+  const over = small && !rail, fold = () => { setRail(!rail); if (!small) localStorage.setItem("menu", rail ? "wide" : "narrow"); };
+  useEffect(() => {
+    if (!over) return;
+    const away = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !menu.current?.contains(e.target as Node) && !(e.target as Element).closest?.("[role=menu]")) setRail(true); };
+    addEventListener("pointerdown", away); addEventListener("keydown", away);
+    return () => { removeEventListener("pointerdown", away); removeEventListener("keydown", away); };
+  }, [over]);
   const out = async () => { try { await api.open("POST", "/logout"); } catch { /* the cookie is worthless without the server anyway */ } forget(); location.assign("/login"); };
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setFind((v) => !v); } }, p = () => { back.current = true; }, f = () => setFind(true);
@@ -145,10 +155,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh max-md:bg-surface md:flex md:h-dvh md:gap-3 md:overflow-hidden md:p-2.5 print:block print:h-auto print:overflow-visible print:p-0">
       <title>{`${waiting ? `(${waiting}) ` : ""}${here ? here.items.find((i) => isOn(path, i))!.label : workspace.name} · Deep Algorithms`}</title>
       <a href="#main" className="sr-only z-[80] rounded-md bg-brand px-3 py-2 text-on-brand focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
-      <aside aria-label="Main menu" data-rail={rail || undefined} className={cn("relative hidden shrink-0 flex-col rounded-2xl border bg-side transition-[width] duration-200 md:flex print:hidden", rail ? "w-[76px]" : "w-[268px]")}>
-        <Side badges={b} rail={rail} />
+      <div className={cn("hidden shrink-0 md:flex print:hidden", small && "relative z-40 w-[76px]")}>
+      <aside ref={menu} aria-label="Main menu" data-rail={rail || undefined} className={cn("relative flex shrink-0 flex-col rounded-2xl border bg-side transition-[width] duration-200", rail ? "w-[76px]" : "w-[268px]", over && "shadow-pop")}>
+        <Side badges={b} rail={rail} onPick={over ? () => setRail(true) : undefined} />
         <Tip side="right" text={rail ? "Wider menu" : "Narrow menu"}><button type="button" aria-label={rail ? "Wider menu" : "Narrow menu"} aria-expanded={!rail} onClick={fold} className="absolute -right-3.5 top-[24px] z-30 grid size-7 place-items-center rounded-full border bg-surface text-ink-2 shadow-btn transition-colors hover:border-line-strong hover:text-ink"><CaretDoubleLeftIcon className={cn("size-3.5 transition-transform", rail && "rotate-180")} /></button></Tip>
       </aside>
+      </div>
       <div className="min-w-0 md:flex md:flex-1 md:flex-col">
         <header className="shrink-0 max-md:sticky max-md:top-0 max-md:z-20 max-md:border-b max-md:bg-surface max-md:px-3 md:pl-4 md:pr-1 print:hidden">
           <div className="flex h-14 items-center gap-1.5">
@@ -170,7 +182,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 { label: "How this works", icon: <BookOpenTextIcon />, href: "/help" }, { label: "Sign out", icon: <SignOutIcon />, onSelect: out },
               ]} />
           </div>
-          <Inside badges={b} className="-mx-3 px-3 pb-2 md:hidden" />
+          <Inside badges={b} className={cn("-mx-3 px-3 pb-2 lg:hidden", !rail && !over && "md:hidden")} />
         </header>
         <main id="main" ref={main} tabIndex={-1} onScroll={(e) => { seen.current[path] = e.currentTarget.scrollTop; }} className="outline-none md:min-h-0 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:bg-surface print:overflow-visible print:border-0"><Filled>{children}</Filled></main>
       </div>

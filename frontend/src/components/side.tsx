@@ -98,8 +98,8 @@ function Platforms({ list, rail, all: whole }: { list: Connected[]; rail: boolea
 }
 
 /** Everything on the left: the logo, one button to start something, the places, the platforms, help and settings. */
-export function Side({ badges, onGo, rail = false }: { badges?: Badges; onGo?: () => void; rail?: boolean }) {
-  const path = usePathname(), help = path === "/help", list = useConnections().data, spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} open={Boolean(onGo)} rail={rail} onGo={onGo} />;
+export function Side({ badges, onGo, onPick, rail = false }: { badges?: Badges; onGo?: () => void; onPick?: () => void; rail?: boolean }) {
+  const path = usePathname(), help = path === "/help", list = useConnections().data, spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} open={Boolean(onGo)} rail={rail} onGo={onGo ?? onPick} />;
   return (
     <>
       <div className="space-y-3.5 px-3 pb-1 pt-4">

@@ -4,7 +4,7 @@ import { BellOff, Check, Eye, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { ago, dateTime, human } from "@/lib/format";
+import { ago, dateTime, human, int } from "@/lib/format";
 import { useAct, useCan, useGet, useParam } from "@/lib/hooks";
 import type { Alert, AlertCounts, PageOf } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
@@ -27,7 +27,7 @@ export default function Alerts() {
   useEffect(() => { mark(); }, [mark]);
   return (
     <Page wide title="Alerts" about="What changed for the worse, as it happens. Alerts about something that is fixed close by themselves.">
-      <StatRow label="Alerts in numbers" items={[{ key: "o", label: "Open", value: c?.open ?? "–", icon: BellIcon, note: c ? `${c.last_7d} new in 7 days` : "", ...move("alerts", "down") }, { key: "c", label: "Critical", value: c?.critical ?? "–", icon: SirenIcon, note: "Look at these now" }, { key: "h", label: "High", value: c?.high ?? "–", icon: WarningIcon, note: "Look at these today" }, { key: "x", label: "Closed", value: c?.closed ?? "–", icon: CheckCircleIcon, note: "" }]} />
+      <StatRow label="Alerts in numbers" items={[{ key: "o", label: "Open", value: c?.open ?? "–", icon: BellIcon, note: c ? `${int(c.last_7d)} new in 7 days` : "", ...move("alerts", "down") }, { key: "c", label: "Critical", value: c?.critical ?? "–", icon: SirenIcon, note: "Look at these now" }, { key: "h", label: "High", value: c?.high ?? "–", icon: WarningIcon, note: "Look at these today" }, { key: "x", label: "Closed", value: c?.closed ?? "–", icon: CheckCircleIcon, note: "" }]} />
       <Tabs label="Which alerts" value={tab} onChange={(v) => list.set({ status: v === "open" ? "" : v })} items={[{ key: "open", label: "Open", count: c?.open }, { key: "acknowledged", label: "Seen", count: c?.acknowledged }, { key: "closed", label: "Closed", count: c?.closed }]} />
       <FilterBar list={list} placeholder="Name or words" />
       <ListTable<Alert> list={shown} id={(r) => r.id} name={(r) => r.title} label="Alerts" picked={can("write") ? picked : undefined} onPick={setPicked} head={["Alert", "Severity", { label: "Kind", cut: 2 }, { label: "Assigned to", cut: 1 }, tab === "closed" ? "Closed" : "When"]} empty={{ title: tab === "open" ? "No open alerts" : "None", text: tab === "open" ? "New ones show up here and in the bell at the top." : "Nothing here yet.", icon: BellOff }}

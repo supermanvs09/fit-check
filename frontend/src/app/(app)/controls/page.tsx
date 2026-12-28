@@ -20,11 +20,11 @@ export default function Controls() {
     <Page wide back={{ href: "/posture", label: "Posture" }} title="Controls" about="What every identity, credential, role and resource is measured against. Only controls of platforms you connected are listed.">
       <Tabs label="Which controls" value={list.params.get("state") ?? ""} onChange={(v) => list.set({ state: v })} items={[{ key: "", label: "All", count: c?.all }, { key: "failing", label: "Not met", count: c?.failing }, { key: "passing", label: "Met", count: c?.passing }, { key: "no_data", label: "Not known yet", count: c?.no_data }, { key: "off", label: "Switched off", count: c?.off }]} />
       <FilterBar list={list} placeholder="Name or number" />
-      <ListTable<RuleRow> list={list} id={(r) => r.rule_id} label="Controls" head={["Control", "Severity", "Topic", "Result", "Not met since"]} empty={{ title: "No controls yet", text: "They appear once a platform is connected.", icon: ListChecks }}
+      <ListTable<RuleRow> list={list} id={(r) => r.rule_id} label="Controls" head={["Control", "Severity", { label: "Topic", cut: 2 }, "Result", { label: "Not met since", cut: 1 }]} empty={{ title: "No controls yet", text: "They appear once a platform is connected.", icon: ListChecks }}
         row={(r) => (
           <>
             <td><div className="flex items-center gap-3"><PlatformTile name={r.platform} tip /><div className="min-w-0"><Link href={`/controls/${r.rule_id}`} className="block max-w-[30rem] truncate font-medium hover:underline">{r.check_title}</Link><p className="text-sm text-ink-2">{r.rule_id}{!r.enabled && ", switched off"}</p></div></div></td>
-            <td><Severity value={r.severity} /></td><td className="text-ink-2">{r.category_name}</td>
+            <td><Severity value={r.severity} /></td><td className="whitespace-nowrap text-ink-2">{r.category_name}</td>
             <td>{!r.enabled ? <Badge>Switched off</Badge> : r.evaluated === 0 ? <span className="text-ink-3">Not known yet</span> : r.failed ? <span className="flex items-center gap-3"><span aria-hidden className="h-2 w-24 overflow-hidden rounded-full bg-[var(--track)]"><span className="block h-full rounded-full bg-[var(--sev-critical)]" style={{ width: `${Math.max(4, (r.failed / r.evaluated) * 100)}%` }} /></span><span className="num whitespace-nowrap">{int(r.failed)} of {int(r.evaluated)} need a fix</span></span> : <span className="num whitespace-nowrap text-good-ink">All {int(r.evaluated)} meet it</span>}</td>
             <td className="whitespace-nowrap text-ink-2">{r.since ? ago(r.since) : "–"}</td>
           </>)} />

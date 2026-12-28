@@ -11,7 +11,7 @@ import { PlatformTile } from "@/components/brand";
 import { FindingDrawer, PlanDialog, Steps } from "@/components/finding";
 import { Owner, Score, Severity, Thing, usePerson } from "@/components/labels";
 import { PickBar, usePicked } from "@/components/lists";
-import { Badge, Button, Checkbox, Confirm, Dialog, Empty, Field, Load, Note, Page, Panel, Rows, Table, Textarea } from "@/components/ui";
+import { Badge, Button, Checkbox, Confirm, Dialog, Empty, Field, LinkButton, Load, Note, Page, Panel, Rows, Table, Textarea } from "@/components/ui";
 
 export default function ControlPage() {
   const { id } = useParams<{ id: string }>(), q = useGet<RuleFull>(`/posture/checks/${encodeURIComponent(id)}`, undefined, { keep: false });
@@ -31,6 +31,7 @@ function View({ r }: { r: RuleFull }) {
               <Table label="What does not meet it" head={[...(write ? [{ label: <Checkbox key="a" hidden label="Select all" checked={picked.length === 0 ? false : picked.length === r.findings.length ? true : "indeterminate"} onChange={(v) => setPicked(v ? r.findings.map((f) => f.id) : [])} />, className: "w-10" }] : []), "Identity or resource", "Score", { label: "Owner", cut: 2 }, { label: "Since", cut: 1 }, { label: "", className: "w-16" }]}>
                 {r.findings.map((f) => <tr key={f.id}>{write && <td><Checkbox hidden label={`Select ${f.subject_name}`} checked={picked.includes(f.id)} onChange={(v) => setPicked(v ? [...picked, f.id] : picked.filter((x) => x !== f.id))} /></td>}<td><Thing id={f.subject_id} name={f.subject_name} platform={r.platform} line={f.detail} slim /></td><td><Score value={f.score} /></td><td><Owner team={f.owner_team} /></td><td className="whitespace-nowrap text-ink-2">{ago(f.first_seen)}</td><td className="text-right"><Button size="sm" onClick={() => setOpen(f.id)} aria-label={`Fix ${f.subject_name}`}>Fix</Button></td></tr>)}
               </Table>)}
+            {r.counts.failed > r.findings.length && <div className="border-t px-3 py-2"><LinkButton size="sm" look="quiet" href={`/findings?rule=${encodeURIComponent(r.rule_id)}`}>All {plural(r.counts.failed, "finding")}</LinkButton></div>}
           </Panel>
           <Panel title="How to fix it" about={r.fix}><Steps steps={r.steps} /></Panel>
         </div>

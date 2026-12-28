@@ -2,7 +2,7 @@
 import { CrownIcon, FingerprintIcon, MoonIcon, UserMinusIcon } from "@phosphor-icons/react";
 import { Download, Fingerprint, Plug, Users } from "lucide-react";
 import { useState } from "react";
-import { ago, plural } from "@/lib/format";
+import { ago, int, plural } from "@/lib/format";
 import { useCan, useFilters, useNames } from "@/lib/hooks";
 import type { Identity } from "@/lib/types";
 import { FilterBar, ListTable, Look, OwnerDialog, PickBar, useList, usePicked, type Sort } from "@/components/lists";
@@ -30,7 +30,7 @@ export default function Identities() {
     <Page wide title="Identities" about="Everything that signs in without being a person: roles, service accounts, applications, workloads and machines."
       actions={<>{can("export") && <LinkButton href="/reports?new=identities"><Download />Report</LinkButton>}{can("integrations") && <LinkButton look="primary" href="/integrations?add=1"><Plug />Connect a platform</LinkButton>}</>}>
       <StatRow label="Identities in numbers" items={[
-        { key: "a", label: "Identities", value: c?.total ?? "–", icon: FingerprintIcon, note: c ? `${c.new_last_30d} new in 30 days` : "", ...move("identities") }, { key: "p", label: "Administrators", value: c?.privileged ?? "–", icon: CrownIcon, note: "Can do everything", ...move("privileged", "down", "var(--series-2)") },
+        { key: "a", label: "Identities", value: c?.total ?? "–", icon: FingerprintIcon, note: c ? `${int(c.new_last_30d)} new in 30 days` : "", ...move("identities") }, { key: "p", label: "Administrators", value: c?.privileged ?? "–", icon: CrownIcon, note: "Can do everything", ...move("privileged", "down", "var(--series-2)") },
         { key: "o", label: "No owner", value: c?.unowned ?? "–", icon: UserMinusIcon, note: "Nobody to ask", ...move("unowned", "down", "var(--good)") }, { key: "i", label: "Not used", value: c?.idle ?? "–", icon: MoonIcon, note: "For 90 days", ...move("idle", "down", "var(--ink-3)") }]} />
       <Tabs label="Which identities" value={tab} onChange={(v) => list.set({ privileged: v === "privileged" ? "1" : "", unowned: v === "unowned" ? "1" : "", idle: v === "idle" ? "90" : "" })} items={[{ key: "", label: "All", count: c?.total }, { key: "privileged", label: "Administrators", count: c?.privileged }, { key: "unowned", label: "No owner", count: c?.unowned }, { key: "idle", label: "Not used", count: c?.idle }]} />
       <FilterBar list={list} placeholder="Name, id or team" />

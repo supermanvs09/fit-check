@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { ago, plural } from "@/lib/format";
+import { ago, int, plural } from "@/lib/format";
 import { useAct, useCan, useGet, useNames } from "@/lib/hooks";
 import type { Anomaly, FindingFull, Home, Leak, PageOf, PlanFull, Todo } from "@/lib/types";
 import { land, useDecide } from "./anomaly";
@@ -156,7 +156,7 @@ export function Deck({ items, waiting }: { items: Home["todo"]; waiting: number 
       <div className="flex items-center gap-3 border-b py-3 pl-5 pr-3 md:pl-6">
         <span className="size-2 shrink-0 rounded-full bg-wait" aria-hidden />
         <span className="min-w-0 flex-1 truncate font-medium">{what(now)}<span className="font-normal text-ink-2 max-sm:hidden">, {ago(now.at)}</span></span>
-        <span className="num text-sm text-ink-2" aria-live="polite">{i + 1} of {total}</span>
+        <span className="num text-sm text-ink-2" aria-live="polite">{i + 1} of {int(total)}</span>
         {queue.length > 1 && <span className="flex"><IconButton label="Previous (K)" onClick={() => go(i - 1)}><ChevronLeft /></IconButton><IconButton label="Next (J)" onClick={() => go(i + 1)}><ChevronRight /></IconButton></span>}
       </div>
       <div key={key(now)} className="fade-in"><One t={now} onDone={done} extra={skip} /></div>

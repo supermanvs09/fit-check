@@ -143,18 +143,15 @@ export type Bar = { key: string; label: React.ReactNode; face?: React.ReactNode;
 export function Bars({ data, label, color = "var(--progress)", max, onPick, picked }: { data: Bar[]; label: string; color?: string; max?: number; onPick?: (key: string) => void; picked?: string }) {
   const top = max ?? Math.max(1, ...data.map((d) => d.value));
   return (
-    <ul aria-label={label} className="parts space-y-2.5">
+    <ul aria-label={label} className="parts grid grid-cols-[fit-content(48%)_minmax(2.5rem,1fr)_auto] gap-x-3 gap-y-2.5">
       {data.map((d) => {
         const Row = onPick ? "button" : "div";
         return (
-          <li key={d.key} className="dim">
-            <Row type={onPick ? "button" : undefined} onClick={onPick ? () => onPick(d.key) : undefined} className={cn("group grid w-full grid-cols-[minmax(6.5rem,9.5rem)_1fr] items-center gap-3 text-left", onPick && "rounded-md hover:bg-sunken", picked === d.key && "bg-sunken")}>
-              {d.href ? <Link href={d.href} className="truncate text-ink-2 hover:underline">{d.label}</Link> : <span className="flex min-w-0 items-center gap-2 text-ink-2">{d.face}<span className="truncate">{d.label}</span></span>}
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="relative h-2.5 w-[62%] bg-[var(--track)] shrink-0 overflow-hidden rounded-full"><span className="absolute inset-y-0 left-0 min-w-0 rounded-full transition-[width] duration-300" style={{ width: d.value > 0 ? `max(0.625rem, ${(d.value / top) * 100}%)` : 0, background: color }} /></span>
-                <span className={cn("shrink-0 font-medium", !d.text && "num")}>{d.text ?? int(d.value)}</span>
-                {d.note && <span className="truncate text-sm text-ink-3">{d.note}</span>}
-              </span>
+          <li key={d.key} className="dim col-span-3 grid grid-cols-subgrid">
+            <Row type={onPick ? "button" : undefined} onClick={onPick ? () => onPick(d.key) : undefined} className={cn("group col-span-3 grid grid-cols-subgrid items-center text-left", onPick && "rounded-md hover:bg-sunken", picked === d.key && "bg-sunken")}>
+              {d.href ? <Link href={d.href} className="truncate text-ink-2 hover:underline">{d.label}</Link> : <span className="flex min-w-0 items-center gap-2 text-ink-2">{d.face}<span className="truncate" title={typeof d.label === "string" ? d.label : undefined}>{d.label}</span></span>}
+                <span className="relative h-2.5 overflow-hidden rounded-full bg-[var(--track)]"><span className="absolute inset-y-0 left-0 min-w-0 rounded-full transition-[width] duration-300" style={{ width: d.value > 0 ? `max(0.625rem, ${(d.value / top) * 100}%)` : 0, background: color }} /></span>
+              <span className="flex items-baseline gap-2 whitespace-nowrap"><span className="num font-medium">{d.text ?? int(d.value)}</span>{d.note && <span className="num text-sm text-ink-3 max-sm:hidden">{d.note}</span>}</span>
             </Row>
           </li>
         );

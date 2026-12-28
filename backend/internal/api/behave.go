@@ -118,7 +118,7 @@ func (a *API) activityExact(c *web.Ctx, w, step string, top func(cols, by, n str
 		SELECT count(*) AS total, count(*) FILTER (WHERE result = 'denied') AS denied, count(*) FILTER (WHERE result = 'error') AS errors, count(*) FILTER (WHERE is_write) AS writes, count(DISTINCT principal_id) AS identities, count(DISTINCT source_ip) AS addresses,
 		'`+step+`' AS step, (SELECT coalesce(json_agg(x ORDER BY x.at), '[]') FROM (SELECT date_trunc('`+step+`', at) AS at, count(*) AS total, count(*) FILTER (WHERE result = 'denied') AS denied, count(*) FILTER (WHERE result = 'error') AS errors, count(*) FILTER (WHERE is_write) AS writes FROM e GROUP BY 1) x) AS series,
 		`+top("service AS name, min(platform) AS platform", "service", "8")+` AS services, `+top("action AS name, min(service) AS service, bool_or(is_write) AS is_write", "action", "8")+` AS actions,
-		`+top("principal_id AS id, min(actor) AS name, min(platform) AS platform, (SELECT p.principal_type FROM {principal} p WHERE p.id = principal_id) AS type", "principal_id", "8")+` AS identities_top, `+top("country AS name", "country", "8")+` AS countries, `+top("platform AS name", "platform", "12")+` AS platforms FROM e`, args.List...)
+		`+top("principal_id AS id, min(actor) AS name, min(platform) AS platform, (SELECT p.principal_type FROM {principal} p WHERE p.id = principal_id) AS type, (SELECT n.display_name FROM {principal} p JOIN {platform_connection} n ON n.id = p.connection_id WHERE p.id = principal_id) AS connection_name", "principal_id", "8")+` AS identities_top, `+top("country AS name", "country", "8")+` AS countries, `+top("platform AS name", "platform", "12")+` AS platforms FROM e`, args.List...)
 }
 
 // activityByDay answers for whole days from the daily numbers the database
@@ -137,8 +137,8 @@ func (a *API) activityByDay(c *web.Ctx, asked *activityQuery) (any, error) {
 		return c.One(`SELECT `+sums+`, `+many("identity")+` AS identities, `+many("address")+` AS addresses, 'day' AS step,
 			(SELECT coalesce(json_agg(x ORDER BY x.at), '[]') FROM (SELECT d.day::timestamptz AS at, `+sums+` FROM {activity_daily} d`+w+` AND d.kind = 'all' GROUP BY 1) x) AS series,
 			`+top("d.name, min(d.platform) AS platform", "service", "8")+` AS services, `+top("d.name, min(d.label) AS service, sum(d.writes) > 0 AS is_write", "action", "8")+` AS actions,
-			(SELECT coalesce(json_agg(y ORDER BY y.count DESC, y.id), '[]') FROM (SELECT x.*, p.principal_type AS type FROM (SELECT d.name AS id, min(d.label) AS name, min(d.platform) AS platform, sum(d.total)::bigint AS count, sum(d.denied)::bigint AS denied
-				FROM {activity_daily} d`+w+` AND d.kind = 'identity' GROUP BY 1 ORDER BY 4 DESC, 1 LIMIT 8) x LEFT JOIN {principal} p ON p.id = x.id) y) AS identities_top,
+			(SELECT coalesce(json_agg(y ORDER BY y.count DESC, y.id), '[]') FROM (SELECT x.*, p.principal_type AS type, n.display_name AS connection_name FROM (SELECT d.name AS id, min(d.label) AS name, min(d.platform) AS platform, sum(d.total)::bigint AS count, sum(d.denied)::bigint AS denied
+				FROM {activity_daily} d`+w+` AND d.kind = 'identity' GROUP BY 1 ORDER BY 4 DESC, 1 LIMIT 8) x LEFT JOIN {principal} p ON p.id = x.id LEFT JOIN {platform_connection} n ON n.id = p.connection_id) y) AS identities_top,
 			`+top("d.name", "country", "8")+` AS countries, `+top("d.platform AS name", "all", "12")+` AS platforms FROM {activity_daily} d`+w+` AND d.kind = 'all'`, args.List...)
 	})
 }

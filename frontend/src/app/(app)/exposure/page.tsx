@@ -20,7 +20,7 @@ const WORKS: Record<string, [string, "bad" | "good" | "neutral"]> = { live: ["St
 const Works = ({ value }: { value: string }) => <Badge tone={WORKS[value]?.[1] ?? "neutral"}>{WORKS[value]?.[0] ?? human(value)}</Badge>;
 
 export default function Exposure() {
-  const [tab, setTab] = useParam("view", "review"), can = useCan();
+  const [view, setTab] = useParam("view", "review"), can = useCan(), tab = ["review", "confirmed", "fixed", "dismissed", "code"].includes(view) ? view : "review";
   if (!can("exposure")) return <Page title="Exposed secrets"><Panel><Empty title="Only administrators see this" icon={ShieldCheck}>This list says where working secrets are, so it stays with the people who can revoke them.</Empty></Panel></Page>;
   return (
     <Page wide title="Exposed secrets" about="Keys, tokens and passwords that a scanner found in source code. Only a short piece of each is kept, never the secret.">

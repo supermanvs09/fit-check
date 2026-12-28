@@ -4,7 +4,7 @@ import { ArrowRight, Check, CircleDashed, Pencil, Plus, ShieldCheck, Trash2, X }
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { ago, country, date, dateTime, days, human, plural } from "@/lib/format";
+import { ago, country, date, dateTime, days, human, int, plural } from "@/lib/format";
 import { useGet, useNames } from "@/lib/hooks";
 import type { Binding, Change, Check as CheckRow, Credential, Entitlement, Event, Link as LinkRow, PageOf, Rec } from "@/lib/types";
 import { FindingDrawer } from "./finding";
@@ -76,17 +76,17 @@ export function Checks({ items, compact }: { items: CheckRow[]; compact?: boolea
 
 /** What this is connected to, both ways. */
 export function Links({ id, compact }: { id: string; compact?: boolean }) {
-  const H = compact ? "h3" : "h2";
+  const H = compact ? "h3" : "h2", [more, setMore] = useState<Record<string, number>>({});
   const q = useGet<{ used_by: LinkRow[]; uses: LinkRow[] }>(`/records/${id}/links`, undefined, { keep: false });
   return (
     <Load q={q}>
       {(d) => d.uses.length + d.used_by.length === 0 ? <Empty title="No connections found" className="py-8">Nothing the platform told us links to this.</Empty> : (
-        <div className={cn("grid grid-cols-1 gap-x-8 gap-y-7", !compact && "xl:grid-cols-2")}>
+        <div className={cn("grid grid-cols-1 gap-x-8 gap-y-7", !compact && d.uses.length > 0 && d.used_by.length > 0 && "xl:grid-cols-2")}>
           {([["uses", "What it can use", 0], ["used_by", "Who and what uses it", 1]] as const).map(([k, title, way]) => d[k].length > 0 && (
             <section key={k} aria-label={title} className="min-w-0">
-              <H className="mb-3 text-ink-2">{title} <span className="num text-ink-3">{d[k].length}</span></H>
+              <H className="mb-3 text-ink-2">{title} <span className="num text-ink-3">{int(d[k].length)}{d[k].length >= 500 && " or more"}</span></H>
               <ul className="space-y-3.5">
-                {d[k].slice(0, compact ? 8 : 100).map((l, i) => (
+                {d[k].slice(0, compact ? 8 : (more[k] ?? 12)).map((l, i) => (
                   <li key={l.id + l.relation + i} className="flex items-center gap-3">
                     <Face platform={l.platform} type={l.native_type} person={l.identity_class === "human"} name={l.name} />
                     <div className="min-w-0 flex-1">{l.known ? <Link href={`/records/${l.id}`} className="block truncate font-medium hover:underline" title={l.name}>{l.name}</Link> : <span className="block truncate font-medium" title={l.name}>{l.name}</span>}<p className="truncate text-sm text-ink-2">{RELATION[l.relation]?.[way] ?? human(l.relation)}{Boolean(l.attributes.through) && ` through ${String(l.attributes.through)}`}{l.relation === "can_reach" && (l.attributes.writes ? ", can change it" : ", reads only")}{l.last_used_at ? `, used ${ago(l.last_used_at)}` : ""}{!l.known && ", outside what is read"}</p></div>
@@ -94,6 +94,7 @@ export function Links({ id, compact }: { id: string; compact?: boolean }) {
                   </li>
                 ))}
               </ul>
+              {!compact && d[k].length > (more[k] ?? 12) && <Button size="sm" className="mt-4" onClick={() => setMore({ ...more, [k]: (more[k] ?? 12) + 50 })}>Show {Math.min(50, d[k].length - (more[k] ?? 12))} more</Button>}
               {compact && d[k].length > 8 && <p className="mt-3 text-sm text-ink-2">And {d[k].length - 8} more on the full page.</p>}
             </section>
           ))}

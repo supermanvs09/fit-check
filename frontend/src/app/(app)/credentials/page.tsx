@@ -3,7 +3,7 @@ import { CalendarXIcon, HourglassIcon, KeyIcon, MoonIcon } from "@phosphor-icons
 import { Download, KeyRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { ago, days, human } from "@/lib/format";
+import { ago, days, human, int } from "@/lib/format";
 import { useCan, useFilters, useNames } from "@/lib/hooks";
 import type { Credential } from "@/lib/types";
 import { FilterBar, ListTable, Look, OwnerDialog, PickBar, useList, usePicked, type Sort } from "@/components/lists";
@@ -35,7 +35,7 @@ export default function Credentials() {
   return (
     <Page wide title="Credentials" about="Keys, tokens, secrets, passwords and certificates. Only what they are called is read, never the secret itself." actions={can("export") && <LinkButton href="/reports?new=credentials"><Download />Report</LinkButton>}>
       <StatRow label="Credentials in numbers" items={[
-        { key: "a", label: "Credentials", value: c?.total ?? "–", icon: KeyIcon, note: c ? `${c.long_lived} never expire or live long` : "", ...move("credentials") }, { key: "e", label: "Expire soon", value: c?.expiring ?? "–", icon: HourglassIcon, note: "Within 30 days", ...move("expiring", "down", "var(--series-2)") },
+        { key: "a", label: "Credentials", value: c?.total ?? "–", icon: KeyIcon, note: c ? `${int(c.long_lived)} never expire or live long` : "", ...move("credentials") }, { key: "e", label: "Expire soon", value: c?.expiring ?? "–", icon: HourglassIcon, note: "Within 30 days", ...move("expiring", "down", "var(--series-2)") },
         { key: "o", label: "Old", value: c?.old ?? "–", icon: CalendarXIcon, note: "Not rotated for 90 days" }, { key: "u", label: "Not used", value: c?.unused ?? "–", icon: MoonIcon, note: "For 90 days" }]} />
       <Tabs label="Which credentials" value={tab} onChange={(v) => list.set({ ...Object.fromEntries(keys.map((k) => [k, ""])), ...TABS.find((t) => t[0] === v)![2] })} items={TABS.map(([key, label, , count]) => ({ key, label, count: c && count(c) }))} />
       <FilterBar list={list} placeholder="Name, id or holder" />
