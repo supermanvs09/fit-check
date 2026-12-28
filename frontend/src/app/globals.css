@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "@fontsource-variable/wix-madefor-display";
-@import "@fontsource-variable/newsreader";
 @import "@xyflow/react/dist/style.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -199,19 +198,9 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 .btn svg, .icon svg, .nav svg, .item svg, .cell svg:not(.still), .face, summary svg, tbody svg { transition: scale 200ms var(--ease-out), translate 200ms var(--ease-out), rotate 240ms var(--ease-out), color 150ms; }
 .btn:active:not(:disabled) { translate: 0 0; scale: 0.975; } .icon:active:not(:disabled) { scale: 0.92; }
 .panel { transition: border-color 180ms; }
-/* The way in: two cards, a serif for the two sentences, letters of one width for the buttons, labels that sit in the line of the field. */
-html:has(.door) { --frame: #f8f9fb; --strong: #9dc2f8; --bright: #6ea3f2; --pale: #dce9fc; --on: #0a1633; }
-html[data-theme="dark"]:has(.door) { --frame: #101114; --strong: #1f3f73; --bright: #2f6fe0; --pale: #16243d; --on: #eaf1fc; }
-.serif { font-family: "Newsreader Variable", Georgia, serif; font-weight: 400; letter-spacing: -0.03em; }
-.door .mono, .door .btn:not(.h-8) { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; }
-.door .btn:not(.h-8) { width: 100%; height: 2.625rem; border-radius: 99px; font-weight: 600; }
-.door .btn[type="submit"] { height: 2.875rem; background: #0a1024; border-color: #0a1024; color: #fff; }
-[data-theme="dark"] .door .btn[type="submit"] { background: #fff; border-color: #fff; color: #0a1024; }
-.door .btn[type="submit"]:hover:not(:disabled) { background: var(--brand); border-color: var(--brand); color: #fff; }
-.door .btn.side { justify-content: space-between; padding-inline: 1.5rem; border-color: var(--ink-3); }
-@media (width < 24rem) { .door .mono, .door .btn:not(.h-8) { letter-spacing: 0.03em; } }
-.door .field:not(:has([autocomplete="one-time-code"])) > label { position: relative; z-index: 1; width: fit-content; margin: 0 0 0 0.875rem; padding-inline: 0.375rem; background: var(--surface); color: var(--ink-2); font-size: 0.8125rem; font-weight: 400; transform: translateY(50%); }
-.door .field input:not([autocomplete="one-time-code"]) { height: 3.25rem; padding-left: 1.125rem; border-radius: 1rem; font-size: 1rem; }
+/* The way in: two cards on a quiet page, the left one in the pale blue of the brand. */
+html:has(.door) { --frame: #f4f6f9; --pale: #dfeafb; --on: #0b1a38; --on-2: #3d4c69; --sign: #2563d0; }
+html[data-theme="dark"]:has(.door) { --frame: #101114; --pale: #14213a; --on: #f2f6fd; --on-2: #a9b8d2; --sign: #7eaef8; }
 .lift { transition: border-color 180ms, box-shadow 220ms var(--ease-out), translate 220ms var(--ease-out); }
 .icon { transition: background-color 150ms, color 150ms, scale 120ms var(--ease-out); }
 .dim { transition: opacity 180ms; } .gauge, .dial circle, .trail circle, .line { transition: stroke-width 200ms var(--ease-out), r 200ms var(--ease-out); }

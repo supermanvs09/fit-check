@@ -1,6 +1,5 @@
 "use client";
-import { KeyIcon } from "@phosphor-icons/react";
-import { AlertCircle, ChevronRight, Copy, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowRight, ChevronRight, Copy, Loader2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { CodeInput, SetupCode, type Setup } from "@/components/account";
@@ -19,26 +18,23 @@ const REFUSED: Record<string, string> = {
   expired: "That sign-in took too long, or it was opened in another window. Please start again.",
   refused: "Your company's sign-in page did not let you in.",
   unknown: "Your company knows you, but you have no account in this workspace yet. Ask an administrator to add you.",
-  unavailable: "Single sign-on did not open for this workspace. Check the short name, or use your password.",
+  unavailable: "The sign-in of your company did not open. Please ask your administrator.",
 };
 /** Two things this browser remembers for next time: the workspace used last, and the email of somebody who asked for it. */
 const note = (key: string) => ({ get: () => { try { return localStorage.getItem(key) ?? ""; } catch { return ""; } }, set: (v: string) => { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* a browser that keeps nothing */ } } });
 const last = note("workspace"), mine = note("email");
-type Step = "in" | "workspace" | "code" | "setup" | "sso";
+type Step = "in" | "workspace" | "code" | "setup";
 type Place = { slug: string; name: string };
 
 const Problem = ({ children }: { children: string }) => (children ? <p role="alert" className="pop-in flex items-start gap-2.5 rounded-md bg-bad-soft px-3 py-2.5 text-bad-ink"><AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" /><span>{children}</span></p> : null);
-const Back = ({ onClick, children }: { onClick: () => void; children: string }) => <Button look="quiet" className="w-full" onClick={onClick}>{children}</Button>;
 
 function Login() {
   const params = useSearchParams(), refused = params.get("sso"), pass = useRef<HTMLInputElement>(null);
-  const [step, setStep] = useState<Step>(refused ? "sso" : "in"), [email, setEmail] = useState(""), [password, setPassword] = useState(""), [slug, setSlug] = useState(""), [code, setCode] = useState(""), [spare, setSpare] = useState(false), [list, setList] = useState<Place[]>([]), [setup, setSetup] = useState<Setup | null>(null), [error, setError] = useState(refused ? REFUSED[refused] ?? REFUSED.unavailable : ""), [busy, setBusy] = useState(false), [help, setHelp] = useState(false), [stay, setStay] = useState(false);
+  const [step, setStep] = useState<Step>("in"), [email, setEmail] = useState(""), [password, setPassword] = useState(""), [slug, setSlug] = useState(""), [code, setCode] = useState(""), [spare, setSpare] = useState(false), [list, setList] = useState<Place[]>([]), [setup, setSetup] = useState<Setup | null>(null), [error, setError] = useState(refused ? REFUSED[refused] ?? REFUSED.unavailable : ""), [busy, setBusy] = useState(false), [help, setHelp] = useState(false), [stay, setStay] = useState(false);
   // Somebody who is still signed in in another tab does not have to do it again.
   useEffect(() => { if (!refused) renew().then((ok) => { if (ok) location.replace(safe(new URLSearchParams(location.search).get("next"))); }, () => {}); }, [refused]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the last workspace is known only to the browser
-  useEffect(() => { if (refused) setSlug((s) => s || last.get()); }, [refused]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- as above
-  useEffect(() => { const m = mine.get(); if (m) { setEmail((e) => e || m); setStay(true); if (!refused) pass.current?.focus(); } }, [refused]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the email is known only to the browser
+  useEffect(() => { const m = mine.get(); if (m) { setEmail((e) => e || m); setStay(true); pass.current?.focus(); } }, [refused]);
   const go = async (where = slug, digits = code) => {
     setBusy(true); setError("");
     try {
@@ -83,27 +79,19 @@ function Login() {
       {step === "code" && <Button look="quiet" className="mt-2 w-full" onClick={() => { setSpare(!spare); setCode(""); setError(""); }}>{spare ? "Use the app instead" : "Phone lost? Use a recovery code"}</Button>}
     </Gate>
   );
-  if (step === "sso") return (
-    <Gate title="Single sign-on" about="You continue on your company's own sign-in page.">
-      <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); const s = slug.trim().toLowerCase(); setBusy(true); last.set(s); location.assign(`/api/v1/auth/sso/${encodeURIComponent(s)}`); }}>
-        <Field label="Workspace" help="The short name of your company here, for example acme."><Input autoFocus required autoCapitalize="none" autoComplete="organization" spellCheck={false} pattern="[A-Za-z0-9\-]+" title="Letters, digits and dashes" value={slug} onChange={(e) => { setSlug(e.target.value); setError(""); }} className="h-11" /></Field>
-        <Problem>{error}</Problem>
-        <Button type="submit" look="primary" busy={busy} className="h-11 w-full">Continue</Button>
-      </form>
-      <div className="mt-2"><Back onClick={again}>Use a password instead</Back></div>
-    </Gate>
-  );
+  const wrong = Boolean(error) && !Object.values(REFUSED).includes(error); // a refusal by the company is not a mistake in these fields
   const typed = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value); setError(""); };
   return (
-    <Gate title="Welcome back" foot="No account yet? Ask your administrator.">
-      <Button className="side" onClick={() => { setError(""); setSlug(last.get()); setStep("sso"); }}>SSO through your company<KeyIcon /></Button>
-      <div className="mono my-[clamp(1rem,2.8dvh,1.75rem)] flex items-center gap-3 text-ink-2"><span className="h-px flex-1 bg-line" />Or sign in with email<span className="h-px flex-1 bg-line" /></div>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-        <Field label="Email"><Input type="email" autoComplete="username" autoFocus required value={email} onChange={typed(setEmail)} aria-invalid={Boolean(error) || undefined} /></Field>
-        <Field label="Password"><PasswordInput ref={pass} autoComplete="current-password" required value={password} onChange={typed(setPassword)} aria-invalid={Boolean(error) || undefined} /></Field>
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5"><Checkbox checked={stay} onChange={setStay} label="Remember my email" /><button type="button" onClick={() => setHelp(true)} className="rounded-sm underline underline-offset-4 hover:text-brand-ink">Forgot password?</button></div>
+    <Gate title="Welcome back" about="Sign in to your security workspace." foot="No account yet? Ask your administrator.">
+      <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+        <Field label="Work email"><Input type="email" placeholder="name@company.com" autoComplete="username" autoFocus required value={email} onChange={typed(setEmail)} aria-invalid={wrong || undefined} className="h-12 text-md" /></Field>
+        <div className="relative">
+          <Field label="Password"><PasswordInput ref={pass} autoComplete="current-password" required value={password} onChange={typed(setPassword)} aria-invalid={wrong || undefined} className="h-12 text-md" /></Field>
+          <button type="button" onClick={() => setHelp(true)} className="absolute right-0 top-0 rounded-sm text-brand-ink hover:underline">Forgot password?</button>
+        </div>
+        <Checkbox checked={stay} onChange={setStay} label="Remember my email" />
         <Problem>{error}</Problem>
-        <Button type="submit" look="primary" busy={busy}>Sign in</Button>
+        <Button type="submit" look="primary" busy={busy} className="group h-12 w-full text-md">Sign in<ArrowRight aria-hidden className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" /></Button>
       </form>
       <Dialog open={help} onClose={() => setHelp(false)} title="Forgot your password?" about="An administrator of your workspace sets a new one for you. No email is sent from here." footer={<><Button onClick={() => setHelp(false)}>Close</Button><Button look="primary" onClick={() => copyText(`Hello, I cannot sign in to Deep Algorithms${email ? ` with ${email.trim()}` : ""}. Could you open Users and roles, press the three dots beside my name and choose "Set a new password"? Thank you.`, "Copied. Send it to your administrator.")}><Copy />Copy a message for them</Button></>}>
         <ol className="space-y-4">{["Ask the person who gave you access.", "They open Users and roles and choose “Set a new password” beside your name.", "You sign in with it once, and then choose your own."].map((t, i) => <li key={t} className="flex items-start gap-3"><span className="num grid size-6 shrink-0 place-items-center rounded-full border text-sm text-ink-2">{i + 1}</span><span className="pt-0.5">{t}</span></li>)}</ol>
