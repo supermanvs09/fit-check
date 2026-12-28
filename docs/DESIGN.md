@@ -20,11 +20,9 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 
 ## The way in
 
-`components/gate.tsx` frames every step before the workspace: sign in, choose a workspace, the code, adding a second step, company sign-in, choosing your own password. The form always starts at the same height, so nothing jumps when a message appears. After the first step the account stays in view, with a button to change it. The foot of the page asks the service every minute whether it is well.
+`components/gate.tsx` is one card in the middle of the grey page, used by every step before the workspace: sign in, choose a workspace, the code, adding a second step, single sign-on, choosing your own password. It holds the logo, a short title and the form, all on one left edge, and nothing that advertises: whoever stands here already has the product. This is how Salesforce, Microsoft, Atlassian, Okta, Databricks, Box and most others do it. On phones the card is the page.
 
-The right side (`components/showcase.tsx`) is the only place with a strong colour: the blue of the logo in three flat steps, with the D as large as the panel. On it lies the product itself, running off the edge, in light or dark like the rest of the page. The three pictures follow each other once and then stay; pointing at the panel holds them, pressing a tab stops them, and nothing moves for people who asked for less movement. The card in front shows an identity of the example company, and a test compares its score and findings with what the checks give. Below 1280 px the panel makes room for a row of logos.
-
-The pictures are in `public/door`. When the product changes, take them again with `scripts/door-pictures.mjs`.
+The card keeps its place from step to step. After the first step the account stays in view, with a button to change it. "Remember my email" keeps the address in this browser only, and only when it is ticked. The foot of the page asks the service every minute whether it is well.
 
 Messages never say whether an account or a workspace exists. When company sign-in fails, the page gets a code in its address and shows its own sentence for it, never the text of the address.
 

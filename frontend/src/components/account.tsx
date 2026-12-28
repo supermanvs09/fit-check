@@ -17,7 +17,7 @@ export function CodeInput({ value, onChange, onFull, invalid, autoFocus }: { val
       <Input value={value} autoFocus={autoFocus} required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" title="Six digits" aria-invalid={invalid || undefined} onFocus={() => setOn(true)} onBlur={() => setOn(false)} onSelect={(e) => { const t = e.currentTarget; if (t.selectionStart !== t.value.length || t.selectionEnd !== t.value.length) t.setSelectionRange(t.value.length, t.value.length); }}
         onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); if (v === value) return; onChange(v); if (v.length === 6) onFull?.(v); }} className="peer absolute inset-0 z-10 h-full cursor-text opacity-0 max-md:h-full" />
       <span aria-hidden className="grid grid-cols-6 gap-2 peer-hover:[&>span]:border-ink-3/60">
-        {Array.from({ length: 6 }, (_, i) => <span key={i} className={cn("num grid h-13 place-items-center rounded-md border bg-surface text-xl font-medium transition-[border-color,box-shadow]", invalid ? "border-bad" : "border-line-strong", on && i === Math.min(value.length, 5) && "border-brand shadow-[0_0_0_2px_var(--brand-soft)]")}>{value[i] ? <span className="pop-in">{value[i]}</span> : on && i === value.length && <span className="h-5 w-px animate-pulse bg-ink" />}</span>)}
+        {Array.from({ length: 6 }, (_, i) => <span key={i} className={cn("num grid h-12 place-items-center rounded-md border bg-surface text-xl font-medium transition-[border-color,box-shadow]", invalid ? "border-bad" : "border-line-strong", on && i === Math.min(value.length, 5) && "border-brand shadow-[0_0_0_2px_var(--brand-soft)]")}>{value[i] ? <span className="pop-in">{value[i]}</span> : on && i === value.length && <span className="h-5 w-px animate-pulse bg-ink" />}</span>)}
       </span>
     </span>
   );
@@ -39,16 +39,16 @@ export function SetupCode({ s }: { s: Setup }) {
 
 const Rule = ({ met, children }: { met: boolean; children: string }) => <li className={cn("flex items-center gap-2 transition-colors", met ? "text-good-ink" : "text-ink-2")}><span className={cn("grid size-4 shrink-0 place-items-center rounded-full border transition-colors", met ? "border-transparent bg-good text-white" : "border-line-strong")}>{met && <Check aria-hidden className="pop-in size-3" strokeWidth={3} />}</span>{children}<span className="sr-only">{met ? ": done" : ": not yet"}</span></li>;
 export function PasswordForm({ onDone, wide }: { onDone: () => void; wide?: boolean }) {
-  const [now, setNow] = useState(""), [next, setNext] = useState(""), [again, setAgain] = useState(""), big = wide ? "h-12" : "";
+  const [now, setNow] = useState(""), [next, setNext] = useState(""), [again, setAgain] = useState(""), big = wide ? "h-11" : "";
   const save = useAct(async () => api.post("/me/password", { current_password: await seal(now), new_password: await seal(next) }), { quiet: true, done: "Your password is changed. Other browsers were signed out.", then: onDone });
   const same = next.length > 0 && again === next;
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-      <Field label="Your password now" error={save.error?.code === "PASSWORD_WRONG" ? save.error.message : undefined}><PasswordInput icon={LockKeyIcon} autoComplete="current-password" required value={now} onChange={(e) => setNow(e.target.value)} className={big} /></Field>
-      <Field label="New password" help="A few unrelated words work well." error={save.error && save.error.code !== "PASSWORD_WRONG" ? save.error.message : undefined}><PasswordInput icon={KeyIcon} autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} className={big} /></Field>
-      <Field label="New password again"><PasswordInput icon={KeyIcon} autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} className={big} /></Field>
+      <Field label="Your password now" error={save.error?.code === "PASSWORD_WRONG" ? save.error.message : undefined}><PasswordInput icon={wide ? undefined : LockKeyIcon} autoComplete="current-password" required value={now} onChange={(e) => setNow(e.target.value)} className={big} /></Field>
+      <Field label="New password" help="A few unrelated words work well." error={save.error && save.error.code !== "PASSWORD_WRONG" ? save.error.message : undefined}><PasswordInput icon={wide ? undefined : KeyIcon} autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} className={big} /></Field>
+      <Field label="New password again"><PasswordInput icon={wide ? undefined : KeyIcon} autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} className={big} /></Field>
       <ul className="space-y-1.5 text-sm"><Rule met={next.length >= 12}>At least 12 characters</Rule><Rule met={same}>Both are the same</Rule></ul>
-      <Button type="submit" look="primary" busy={save.isPending} disabled={!now || next.length < 12 || !same} className={cn(wide && "h-12 w-full")}>Change password</Button>
+      <Button type="submit" look="primary" busy={save.isPending} disabled={!now || next.length < 12 || !same} className={cn(wide && "h-11 w-full")}>Change password</Button>
     </form>
   );
 }

@@ -4,12 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { Emblem } from "./brand";
 import { spoken } from "./labels";
 import { Logo } from "./mark";
-import { Showcase, WATCHED } from "./showcase";
 import { useTheme } from "./theme";
-import { Avatar, Button, IconButton } from "./ui";
+import { Avatar, IconButton } from "./ui";
 
 const watch = (f: () => void) => { const o = new MutationObserver(f); o.observe(document.documentElement, { attributeFilter: ["data-theme"] }); return () => o.disconnect(); };
 function Light() {
@@ -21,27 +19,31 @@ function Well() {
   const q = useQuery({ queryKey: ["door", "health"], queryFn: () => api.open<{ status: string }>("GET", "/health"), refetchInterval: 60_000, retry: 1 }), bad = q.isError;
   return <span role="status" className="inline-flex items-center gap-2">{(q.data || bad) && <><span aria-hidden className={cn("size-2 rounded-full", bad ? "bg-bad" : "bg-good")} />{bad ? "The service does not answer" : "Service running"}</>}</span>;
 }
-/** Frame for pages outside the workspace: the way in, and on wide screens the product beside it. `who` is the account the step is about. */
-export function Gate({ title, about, who, onOther, children }: { title: string; about?: React.ReactNode; who?: string; onOther?: () => void; children: React.ReactNode }) {
+/** One card in the middle of a calm page, for every step outside the workspace. `who` is the account the step is about, `foot` a line at the bottom of the card. */
+export function Gate({ title, about, who, onOther, foot, children }: { title: string; about?: React.ReactNode; who?: string; onOther?: () => void; foot?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] bg-surface xl:h-dvh xl:min-h-[40rem] xl:grid-cols-[minmax(31rem,41fr)_59fr] xl:p-3 xl:pl-0">
-      <div className="flex min-h-0 flex-col px-6 pb-6 pt-6 md:px-12 md:pb-7 md:pt-9 xl:overflow-y-auto">
-        <div className="flex items-center justify-between gap-4"><Logo className="h-11 w-[199px]" /><Light /></div>
-        <div key={title} className="step-in mx-auto my-auto w-full shrink-0 max-w-[25rem] py-10 max-md:mt-0 md:min-h-[37rem] xl:[@media(max-height:760px)]:mt-0 xl:[@media(max-height:760px)]:min-h-0 xl:[@media(max-height:760px)]:py-6">
-          <h1 className="text-[2.25rem] font-medium leading-[2.625rem] tracking-[-0.03em] text-balance max-md:text-[1.875rem] max-md:leading-9">{title}</h1>
-          {about && <div className="mt-3 text-md text-ink-2">{about}</div>}
-          {who && (
-            <div className="mt-7 flex items-center gap-3 rounded-lg border bg-soft py-2.5 pl-3 pr-2.5">
-              <Avatar name={spoken(who)} /><span className="min-w-0 flex-1 truncate">{who}</span>
-              {onOther && <Button size="sm" onClick={onOther}>Change</Button>}
+    <main className="relative flex min-h-dvh flex-col bg-frame max-sm:bg-surface">
+      <div className="absolute right-5 top-4"><Light /></div>
+      <div className="flex flex-1 flex-col sm:items-center sm:px-6 sm:pt-[clamp(1rem,40dvh-16.5rem,11rem)]">
+        <div className="w-full overflow-hidden bg-surface sm:max-w-[27.5rem] sm:rounded-2xl sm:border sm:shadow-door">
+          <div className="px-10 pb-8 pt-8 max-sm:px-6 max-sm:pt-6">
+            <Logo className="h-9 w-[162px]" />
+            <div key={title} className="step-in">
+              <h1 className="mt-7 text-[1.5rem] font-semibold leading-8 tracking-[-0.02em]">{title}</h1>
+              {about && <div className="mt-1.5 text-ink-2">{about}</div>}
+              {who && (
+                <div className="mt-5 flex items-center gap-2.5 rounded-lg border py-2 pl-2.5 pr-3.5">
+                  <Avatar name={spoken(who)} /><span className="min-w-0 flex-1 truncate">{who}</span>
+                  {onOther && <button type="button" onClick={onOther} className="rounded-sm font-medium text-brand-ink hover:underline">Change</button>}
+                </div>
+              )}
+              <div className={who ? "mt-5" : "mt-6"}>{children}</div>
             </div>
-          )}
-          <div className={who ? "mt-6" : "mt-9"}>{children}</div>
+          </div>
+          {foot && <div className="border-t bg-soft px-10 py-4 text-center text-ink-2 max-sm:border-0 max-sm:bg-transparent max-sm:px-6 max-sm:py-0">{foot}</div>}
         </div>
-        <div aria-hidden className="mx-auto mb-7 grid grid-cols-6 gap-3 max-[360px]:grid-cols-4 sm:grid-cols-12 xl:hidden">{WATCHED.map(([k]) => <Emblem key={k} name={k} />)}</div>
-        <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-sm text-ink-2"><span suppressHydrationWarning>© {new Date().getFullYear()} Deep Algorithms</span><Well /></footer>
       </div>
-      <Showcase />
+      <footer className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 px-6 pb-5 pt-5 text-sm text-ink-2"><span suppressHydrationWarning>© {new Date().getFullYear()} Deep Algorithms</span><Well /></footer>
     </main>
   );
 }
