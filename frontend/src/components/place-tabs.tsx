@@ -18,7 +18,7 @@ export function PlaceTabs() {
   useEffect(() => { const el = row.current, on = el?.querySelector<HTMLElement>('[aria-current="page"]'); if (el && on) el.scrollLeft = on.offsetLeft - el.offsetLeft - 24; }, [key]);
   if (!at) return null;
   return (
-    <nav aria-label={at.place.label} className="mb-5 max-md:-mx-4">
+    <nav aria-label={at.place.label} className={cn("mb-5 max-md:-mx-4", at.place.menu && "min-[1200px]:hidden")}>
       <ul ref={row} className="flex gap-6 overflow-x-auto shadow-[inset_0_-1px_0_var(--line)] [scrollbar-width:none] max-md:px-4">
         {at.place.items.filter((i) => !i.need || can(i.need)).map((i) => {
           const on = i === at.item, n = i.badge && waiting ? waiting[i.badge] : 0;
@@ -32,6 +32,24 @@ export function PlaceTabs() {
           );
         })}
       </ul>
+    </nav>
+  );
+}
+
+/** The menu of a place with many pages: in groups, at the side, always in sight. On a narrow window the tabs take over. */
+export function PlaceMenu() {
+  const at = useTab(), can = useCan();
+  if (!at?.place.menu) return null;
+  const items = at.place.items.filter((i) => !i.need || can(i.need)), groups = [...new Set(items.map((i) => i.group ?? ""))];
+  return (
+    <nav aria-label={at.place.label} className="sticky top-7 w-[12.5rem] shrink-0 self-start max-[1199px]:hidden">
+      <p className="mb-4 px-2.5 text-md font-medium">{at.place.label}</p>
+      {groups.map((g) => (
+        <div key={g} className="mb-4">
+          {g && <p className="mb-1 px-2.5 text-sm text-ink-3">{g}</p>}
+          <ul className="space-y-0.5">{items.filter((i) => (i.group ?? "") === g).map((i) => { const on = i === at.item; return <li key={i.href}><Link href={i.href} aria-current={on ? "page" : undefined} className={cn("item flex items-center gap-2.5 rounded-md px-2.5 py-1.5 transition-colors", on ? "bg-active font-medium" : "text-ink-2 hover:bg-sunken hover:text-ink")}><i.icon aria-hidden weight={on ? "fill" : "regular"} className="size-[18px] shrink-0" /><span className="min-w-0 truncate">{i.label}</span></Link></li>; })}</ul>
+        </div>
+      ))}
     </nav>
   );
 }

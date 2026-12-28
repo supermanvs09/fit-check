@@ -524,7 +524,7 @@ func (r *runner) checksAndPosture() error {
 		case sc.evaluated == 0:
 			sc.why = "Nothing could be assessed yet."
 		case len(losses) == 0:
-			sc.why = fmt.Sprintf("All %d controls are met.", sc.evaluated)
+			sc.why = fmt.Sprintf("All %d guardrails are met.", sc.evaluated)
 		default:
 			var parts []string
 			for i, l := range losses {

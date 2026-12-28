@@ -1,5 +1,5 @@
 "use client";
-import { ArrowsClockwiseIcon, ArrowSquareOutIcon, CalendarBlankIcon, ClipboardTextIcon, CopyIcon, DotsThreeVerticalIcon, FolderSimpleIcon, MagnifyingGlassIcon, PauseIcon, SealCheckIcon, ShieldCheckIcon, UserIcon, UsersIcon, WarningDiamondIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, LightningIcon, ArrowSquareOutIcon, CalendarBlankIcon, ClipboardTextIcon, CopyIcon, DotsThreeVerticalIcon, FolderSimpleIcon, MagnifyingGlassIcon, PauseIcon, SealCheckIcon, ShieldCheckIcon, UserIcon, UsersIcon, WarningDiamondIcon, type Icon } from "@phosphor-icons/react";
 import { ArrowRight, CalendarClock, Check, ShieldCheck, StickyNote, UserCheck, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import { copyText, useAct, useCan, useDebounced, useGet, useNames } from "@/lib/
 import type { Finding, FindingFull, PageOf, Person, Step } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { Command } from "./command";
+import { QuickDialog, QuickLink } from "./quick";
 import { Owner, Severity, Status, TypeTag, Who } from "./labels";
 import { Chain, Facts, Harm, Outcome, Repair, ticket } from "./told";
 import { Badge, Button, Checkbox, Dialog, Field, IconButton, Input, LinkButton, Loading, Menu, Panel, Problem, Rows, Select, Tabs, Textarea, type Row } from "./ui";
@@ -83,20 +84,22 @@ export function FindingActDialog({ ids, act, now, onClose }: { ids: string[]; ac
   );
 }
 
+/** Says that one click would do, once somebody has set it up. */
+export const QuickHint = ({ f }: { f: FindingFull }) => (f.one_click_off && !f.plan ? <p className="flex gap-3 border-t px-5 py-4 text-sm text-ink-2"><LightningIcon aria-hidden className="mt-px size-4.5 shrink-0 text-ink-3" /><span>This can also be fixed in one click, but {f.connection_name} is not set up for it. <QuickLink f={f} /></span></p> : null);
 export const Seen = ({ f }: { f: FindingFull }) => <Status value={f.status} label={f.status === "open" ? `Open, seen in ${plural(f.scan_count || 1, "read")}` : undefined} />;
 
 /** What can be done with a finding, in the drawer and on its page. */
 export function useFinding(f: FindingFull | undefined) {
-  const can = useCan(), [act, setAct] = useState<FindingAct | "plan" | "">(""), open = f?.status === "open", held = f?.status === "accepted" || f?.status === "suppressed", write = can("write");
+  const can = useCan(), [act, setAct] = useState<FindingAct | "plan" | "quick" | "">(""), open = f?.status === "open", held = f?.status === "accepted" || f?.status === "suppressed", write = can("write");
   return {
     open, held,
-    main: f && (held ? write && <Button look="primary" onClick={() => setAct("reopen")}>Open again</Button> : open && (f.plan && f.plan.status !== "not_fixed" ? <LinkButton look="primary" href={`/plans/${f.plan.id}`}><Wrench />Open fix #{f.plan.number}</LinkButton> : write && <Button look="primary" onClick={() => setAct("plan")}>Start guided fix<ArrowRight /></Button>)),
+    main: f && (held ? write && <Button look="primary" onClick={() => setAct("reopen")}>Open again</Button> : open && (f.plan && f.plan.status !== "not_fixed" ? <LinkButton look="primary" href={`/plans/${f.plan.id}`}><Wrench />Open fix #{f.plan.number}</LinkButton> : write && (f.one_click ? <><Button onClick={() => setAct("plan")}><span className="max-sm:hidden">Start guided fix</span><span className="sm:hidden">Guided fix</span></Button><Button look="primary" onClick={() => setAct("quick")}><LightningIcon weight="fill" />Fix in one click</Button></> : <Button look="primary" onClick={() => setAct("plan")}>Start guided fix<ArrowRight /></Button>))),
     copy: f && <Button onClick={() => copyText(ticket(f, `${location.origin}/findings/${f.id}`), "Copied, ready to paste into a ticket")}><CopyIcon /><span>Copy<span className="max-sm:sr-only"> for a ticket</span></span></Button>,
     menu: f && write && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[
       { label: "Assign", icon: <UserCheck />, onSelect: () => setAct("assign") }, { label: "Write a note", icon: <StickyNote />, onSelect: () => setAct("note") },
       ...(open ? [null, { label: "Pause until a date", icon: <CalendarClock />, onSelect: () => setAct("pause") }, { label: "Accept the risk", icon: <ShieldCheck />, onSelect: () => setAct("accept") }] : [])]} />,
     planning: act === "plan" && f ? <PlanDialog ids={[f.id]} name={f.subject_name} subjects={1} onClose={() => setAct("")} /> : null,
-    asking: act && act !== "plan" && f ? <FindingActDialog ids={[f.id]} act={act} now={act === "note" ? f.notes : f.assigned_to} onClose={() => setAct("")} /> : null,
+    asking: act === "quick" && f ? <QuickDialog ids={[f.id]} onClose={() => setAct("")} onGuided={() => setAct("plan")} /> : act && act !== "plan" && act !== "quick" && f ? <FindingActDialog ids={[f.id]} act={act} now={act === "note" ? f.notes : f.assigned_to} onClose={() => setAct("")} /> : null,
   };
 }
 
@@ -105,7 +108,7 @@ export function FindingFacts({ f, className }: { f: FindingFull; className?: str
     ["Severity", <Severity key="sv" value={f.severity} />, WarningDiamondIcon], ["Kind", <TypeTag key="t" type={f.type} platform={f.platform} />, FolderSimpleIcon],
     ["Owner", <Owner key="ow" team={f.owner_team} />, UsersIcon], ["Assigned to", <Who key="as" value={f.assigned_to} />, UserIcon],
     ["First seen", <span key="fs" title={dateTime(f.first_seen)}>{ago(f.first_seen)}</span>, CalendarBlankIcon], ["Seen in", plural(f.scan_count || 1, "read"), ArrowsClockwiseIcon],
-    ...(f.controls && f.controls.of > 0 ? [["Controls met", <span key="c" className="num">{f.controls.met} of {f.controls.of}</span>, SealCheckIcon] as Row] : []), ...(f.notes ? [["Note", <span key="n" className="whitespace-pre-line [overflow-wrap:anywhere]">{f.notes}</span>, ClipboardTextIcon] as Row] : []),
+    ...(f.controls && f.controls.of > 0 ? [["Guardrails met", <span key="c" className="num">{f.controls.met} of {f.controls.of}</span>, SealCheckIcon] as Row] : []), ...(f.notes ? [["Note", <span key="n" className="whitespace-pre-line [overflow-wrap:anywhere]">{f.notes}</span>, ClipboardTextIcon] as Row] : []),
   ]} />;
 }
 /** Who else acts through it. Long lists start short. */

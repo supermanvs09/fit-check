@@ -63,7 +63,7 @@ export function Chain({ f, down }: { f: FindingFull; down?: boolean }) {
     <ol aria-label="How it hangs together" className={cn("flex flex-col gap-1.5", !down && "lg:flex-row lg:items-stretch")}>
       <Stop face={<PlatformTile name={f.platform} type={f.type} />} label={f.subject_type === "person" ? "Person" : n.kind(f.subject_type)} name={f.subject_name} line={f.owner_team ? `Owned by ${f.owner_team}` : "Nobody owns it"} href={`/records/${f.subject_id}`} />
       <Arrow down={down} />
-      <Stop bad face={<span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-md bg-[#c62f1b] text-white dark:bg-[#b63a26]"><WarningIcon weight="bold" className="size-[18px]" /></span>} label="Problem" name={f.rule_name} line={f.detail} href={`/controls/${f.rule_id}`} />
+      <Stop bad face={<span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-md bg-[#c62f1b] text-white dark:bg-[#b63a26]"><WarningIcon weight="bold" className="size-[18px]" /></span>} label="Problem" name={f.rule_name} line={f.detail} href={`/guardrails/${f.rule_id}`} />
       <Arrow down={down} />
       {first ? <Stop face={<PlatformTile name={first.platform} type={first.type} />} label="Acts through it" name={first.name} line={more > 1 ? `and ${plural(more - 1, "other")}` : n.kind(first.type)} href={`/records/${first.id}`} /> : <Stop face={<PlatformTile name={f.platform} />} label="At risk" name={f.connection_name} line={n.platform(f.platform)} href={`/integrations/${f.connection_id}`} />}
     </ol>
@@ -108,20 +108,20 @@ const HARM: Record<string, [icon: Icon, hue: number]> = { escalation: [ArrowFatL
 /** What it can lead to. Each consequence has its own sign. */
 export function Harm({ f, one }: { f: FindingFull; one?: boolean }) {
   const why = readWhy(f.risk), [all, setAll] = useState(false), few = 4, shown = all || why.length <= few + 1 ? why : why.slice(0, few);
-  if (!why.length) return <p className="text-ink-2">The control says nothing about the consequences.</p>;
+  if (!why.length) return <p className="text-ink-2">The guardrail says nothing about the consequences.</p>;
   return <><ul className={cn("divide-y", one && "border-t")}>{shown.map((l, i) => { const [icon, hue] = HARM[l.head?.toLowerCase() ?? ""] ?? [WarningIcon, 62]; return <li key={i} className={cn("flex min-w-0 gap-3.5 py-3.5 last:pb-0", !one && "first:pt-0")}><Tile icon={icon} hue={hue} /><div className="min-w-0"><p className="font-medium">{l.head ?? "Risk"}</p><p className="leading-[1.65] text-ink-2 wrap-anywhere"><Rich tone="plain">{l.text}</Rich></p></div></li>; })}</ul>{why.length > few + 1 && <Button size="sm" look="quiet" className="-ml-2.5 mt-3" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${why.length}`}</Button>}</>;
 }
 /** What to do, in order, or the commands that do it. */
-export function Repair({ f, bare, top, className }: { f: Pick<FindingFull, "remediation" | "fix" | "steps">; bare?: boolean; /** What stands above the steps. */ top?: React.ReactNode; className?: string }) {
+export function Repair({ f, bare, top, end, className }: { f: Pick<FindingFull, "remediation" | "fix" | "steps">; bare?: boolean; /** What stands above the steps. */ top?: React.ReactNode; end?: React.ReactNode; className?: string }) {
   const { actions, where } = readFix(f.remediation || f.fix), cmds = f.steps.filter((s) => s.command), [view, setView] = useState("steps"), commands = view === "commands" && cmds.length > 0, [all, setAll] = useState(false), few = 6, shown = all || actions.length <= few + 1 ? actions : actions.slice(0, few);
   const body = commands ? <ol className="space-y-5 p-5">{cmds.map((s, i) => <li key={i}><p className="font-medium">{s.title}</p>{s.detail && <p className="text-sm text-ink-2">{s.detail}</p>}<Command>{s.command!}</Command></li>)}</ol>
     : actions.length ? <><ol className="p-5">{shown.map((a, i) => <li key={i} className="group/s relative flex gap-4 pb-5 last:pb-0"><span aria-hidden className="absolute bottom-0 left-[13px] top-8 w-px bg-line group-last/s:hidden" /><span aria-hidden className="num grid size-7 shrink-0 place-items-center rounded-full border bg-surface text-sm font-medium">{i + 1}</span><p className="min-w-0 flex-1 pt-0.5 leading-[1.7]"><Rich tone="plain">{a}</Rich></p></li>)}</ol>{actions.length > few + 1 && <p className="-mt-2 px-4 pb-4"><Button size="sm" look="quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer steps" : `Show all ${actions.length} steps`}</Button></p>}</>
     : <p className="p-5 text-ink-2">Nobody has written steps for this yet. A fix can still be made, with steps of your own.</p>;
   const pick = cmds.length > 0 && <Segmented label="How to fix it, as" value={view} onChange={setView} items={[{ key: "steps", label: "Steps" }, { key: "commands", label: "Commands" }]} />;
   if (bare) return <div className="-mx-5 -my-1">{pick && <div className="mb-3 px-5">{pick}</div>}<div className="mx-5 overflow-hidden rounded-lg border">{where && <Trail where={where} />}{body}</div></div>;
-  return <Panel title="How to fix it" about={actions.length > 0 && `${plural(actions.length, "step")}, carried out by a person`} actions={pick} body="p-0" className={className}><div className="border-t">{top}{where && <Trail where={where} />}{body}</div></Panel>;
+  return <Panel title="How to fix it" about={actions.length > 0 && `${plural(actions.length, "step")}, carried out by a person`} actions={pick} body="p-0" className={className}><div className="border-t">{top}{where && <Trail where={where} />}{body}{end}</div></Panel>;
 }
-const PLAN: Record<string, [at: number, say: string]> = { draft: [0, "Written, not sent for approval yet"], in_review: [1, "Waits for approval"], approved: [2, "Approved, to be carried out"], applied: [3, "Carried out, the next read proves it"], verified: [4, "Proved fixed"], not_fixed: [2, "Carried out, but it is still there"], rejected: [0, "Sent back to the writer"] };
+const PLAN: Record<string, [at: number, say: string]> = { draft: [0, "Written, not sent for approval yet"], in_review: [1, "Waits for approval"], approved: [2, "Approved, to be carried out"], applied: [3, "Carried out, the next read proves it"], verified: [4, "Proved fixed"], not_fixed: [2, "Carried out, but it is still there"], rejected: [0, "Sent back to the writer"], undone: [0, "Taken back"] };
 /** What the fix brings and how far it is, or how the finding ended. */
 export function Outcome({ f, className }: { f: FindingFull; className?: string }) {
   const plan = f.plan && PLAN[f.plan.status], person = usePerson();
@@ -148,5 +148,5 @@ export function Gain({ now, after }: { now: number; after?: number | null }) {
 /** The same as plain text, for the ticket system of the company. */
 export function ticket(f: FindingFull, link: string) {
   const { actions, where } = readFix(f.remediation || f.fix), item = (l: Line) => `- ${l.head ? `${l.head}: ` : ""}${flat(l.text)}`;
-  return [f.title, "", `Severity: ${f.severity}`, `Control: ${f.rule_id}, ${f.rule_name}`, `On: ${f.subject_name}, ${f.connection_name}`, "", "What is wrong", ...readWrong(f.description).map(item), "", "Why it matters", ...readWhy(f.risk).map(item), "", "How to fix it", ...actions.map((a, i) => `${i + 1}. ${flat(a)}`), ...(where ? ["", `Where: ${flat(where)}`] : []), "", link].join("\n");
+  return [f.title, "", `Severity: ${f.severity}`, `Guardrail: ${f.rule_id}, ${f.rule_name}`, `On: ${f.subject_name}, ${f.connection_name}`, "", "What is wrong", ...readWrong(f.description).map(item), "", "Why it matters", ...readWhy(f.risk).map(item), "", "How to fix it", ...actions.map((a, i) => `${i + 1}. ${flat(a)}`), ...(where ? ["", `Where: ${flat(where)}`] : []), "", link].join("\n");
 }

@@ -1,4 +1,5 @@
 "use client";
+import { Changes } from "./quick";
 import { Check, ChevronLeft, ChevronRight, CircleCheck, Clock3, OctagonAlert, Undo2, Wrench, X } from "lucide-react";
 import { DnaIcon, KeyIcon, SirenIcon, StampIcon, WrenchIcon, type Icon } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -37,7 +38,7 @@ const Way = ({ now, then }: { now: number | null; then: number | null }) => <spa
 /** A fix that somebody else wrote. The reader sees why, what is done and what it may break, then says yes or no. */
 function Review({ t, onDone, extra }: Card) {
   const q = useGet<PlanFull>(`/plans/${t.id}`, undefined, { keep: false }), p = q.data, person = usePerson(), n = useNames(), [back, setBack] = useState(false), [text, setText] = useState("");
-  const act = useAct((v: { action: "approve" | "reject"; comment: string }) => api.post(`/plans/${t.id}/actions`, v), { done: (_, v) => (v.action === "approve" ? "Approved" : "Sent back"), then: () => { setBack(false); onDone(); } });
+  const act = useAct((v: { action: "approve" | "reject"; comment: string }) => api.post(`/plans/${t.id}/actions`, v), { done: (_, v) => (v.action === "approve" ? (p?.way === "one_click" && p.approvals + 1 >= p.required_approvals ? "Approved. It is being carried out." : "Approved") : "Sent back"), then: () => { setBack(false); onDone(); } });
   if (q.error) return <Problem error={q.error} retry={() => q.refetch()} />;
   if (!p) return <Loading rows={6} className="p-5 md:p-6" />;
   return (
@@ -48,9 +49,9 @@ function Review({ t, onDone, extra }: Card) {
         <Fact label="Score"><Way now={p.score_now} then={p.score_after} /></Fact><Fact label="Risk of the change">{{ low: "Low, easy to undo", medium: "Some, test it first", high: "High, can stop something" }[p.risk_level]}</Fact>
         <Fact label="Fixes">{plural(p.findings.length, "finding")}</Fact><Fact label="Also affected">{p.affected.length ? <span title={p.affected.map((a) => a.name).join(", ")}>{p.affected.length === 1 ? p.affected[0].name : named(p.affected, n)}</span> : "Nothing known"}</Fact>
       </Facts>
-      <h3 className="mb-3 mt-5 text-ink-2">{plural(p.steps.length, "step")}, carried out by a person</h3>
+      {p.way === "one_click" ? <><h3 className="mb-3 mt-5 text-ink-2">Runs by itself as soon as it is approved</h3><div className="space-y-3">{p.acts.map((a, i) => <Changes key={i} items={a.changes} />)}</div><p className="mt-3 text-ink-2">{p.acts.map((a) => a.stops).filter((x, i, l) => l.indexOf(x) === i).join(" ")}</p></> : <><h3 className="mb-3 mt-5 text-ink-2">{plural(p.steps.length, "step")}, carried out by a person</h3>
       <ol className="space-y-2.5">{p.steps.slice(0, 4).map((s, i) => <li key={i} className="flex gap-3"><span aria-hidden className="num grid size-6 shrink-0 place-items-center rounded-full border text-sm text-ink-2">{i + 1}</span><span className="min-w-0 pt-px">{s.title}</span></li>)}</ol>
-      {p.steps.length > 4 && <p className="mt-2.5 pl-9 text-sm text-ink-2">And {p.steps.length - 4} more</p>}
+      {p.steps.length > 4 && <p className="mt-2.5 pl-9 text-sm text-ink-2">And {p.steps.length - 4} more</p>}</>}
       <Foot><Button look="primary" busy={act.isPending && !back} disabled={!p.can_approve} onClick={() => act.mutate({ action: "approve", comment: "" })}><Check />Approve</Button><Button disabled={!p.can_approve} onClick={() => setBack(true)}><Undo2 />Send back</Button><LinkButton href={`/plans/${p.id}`} look="quiet">Open the fix</LinkButton>{extra}</Foot>
       {back && <Dialog open onClose={() => setBack(false)} title="Send it back" about="The writer changes it and sends it again." footer={<><Button onClick={() => setBack(false)}>Cancel</Button><Button look="primary" busy={act.isPending} disabled={!text.trim()} onClick={() => act.mutate({ action: "reject", comment: text })}>Send back</Button></>}><Field label="What has to change"><Textarea autoFocus rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} /></Field></Dialog>}
     </div>
@@ -65,6 +66,13 @@ function Apply({ t, onDone, extra }: Card) {
   if (q.error) return <Problem error={q.error} retry={() => q.refetch()} />;
   if (!p) return <Loading rows={6} className="p-5 md:p-6" />;
   const left = p.steps.filter((s) => !s.done_at).length;
+  if (p.way === "one_click") return (
+    <div className="p-5 md:p-6">
+      <Head t={t} title={p.title} line={<>The one-click fix for <Link href={`/records/${p.subject_id}`} className="font-medium text-ink hover:underline">{p.subject_name}</Link> stopped</>} end={<Way now={p.score_now} then={p.score_after} />} />
+      {p.run?.error && <p className="mt-4 max-w-[75ch] rounded-lg border px-4 py-3 wrap-anywhere">{p.run.error}</p>}
+      <Foot><Button look="primary" busy={act.isPending} onClick={() => act.mutate({ action: "run" })}>Try again</Button><Button disabled={act.isPending} onClick={() => act.mutate({ action: "by_hand" })}>Do it by hand instead</Button><LinkButton href={`/plans/${p.id}`} look="quiet">Open the fix</LinkButton>{extra}</Foot>
+    </div>
+  );
   return (
     <div className="p-5 md:p-6">
       <Head t={t} title={p.title} line={<>Approved for <Link href={`/records/${p.subject_id}`} className="font-medium text-ink hover:underline">{p.subject_name}</Link>{t.detail?.startsWith("Due") && `, ${t.detail.toLowerCase().replace(/ (\w)/g, (_, c: string) => ` ${c.toUpperCase()}`)}`}</>} end={<Way now={p.score_now} then={p.score_after} />} />

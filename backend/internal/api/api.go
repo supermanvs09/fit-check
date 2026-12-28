@@ -75,6 +75,9 @@ func (a *API) Handler() http.Handler {
 	on("GET /people", authz.Read, "USERS_LOAD_FAILED", a.people)
 	on("GET /audit", authz.Read, "AUDIT_LOAD_FAILED", a.auditLog)
 
+	on("GET /workspace", authz.Read, "WORKSPACE_LOAD_FAILED", a.workspace)
+	on("PATCH /workspace", authz.Users, "WORKSPACE_SAVE_FAILED", a.changeWorkspace)
+
 	// the example company
 	on("GET /example", authz.Read, "EXAMPLE_LOAD_FAILED", a.example)
 	on("POST /example", authz.Integrations, "EXAMPLE_FAILED", a.makeExample)

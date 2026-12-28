@@ -194,6 +194,10 @@ func (a *API) checks(c *web.Ctx) (any, error) {
 	}
 	pg, q := p.Page(), p.Text("search")
 	pillar, category, severity, state, framework := p.CSV("pillar"), p.CSV("category"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.Enum("state", "", "failing", "passing", "off", "no_data"), p.CSV("framework")
+	order := "x.enabled DESC, (x.failed > 0) DESC, array_position(ARRAY['critical','high','medium','low'], x.severity::text), x.failed DESC, x.rule_id"
+	if p.Enum("sort_by", "severity", "severity", "failed") == "failed" {
+		order = "x.enabled DESC, x.failed DESC, x.rule_id"
+	}
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
@@ -221,7 +225,7 @@ func (a *API) checks(c *web.Ctx) (any, error) {
 		LEFT JOIN (SELECT k.rule_id, count(*) FILTER (WHERE status = 'fail') AS failed, count(*) FILTER (WHERE status = 'accepted') AS accepted, count(*) FILTER (WHERE status <> 'no_data') AS evaluated, count(*) FILTER (WHERE status = 'no_data') AS no_data,
 				min(failing_since) FILTER (WHERE status = 'fail') AS since FROM {ispm_subject_checks} k WHERE ` + inner + ` AND k.inherited_key = '' GROUP BY 1) k ON k.rule_id = w.rule_id
 		WHERE w.platforms[1] IN (SELECT n.platform FROM {platform_connection} n WHERE n.tenant_id = ` + t + ` AND n.deleted_at IS NULL` + s.where(args, "n.platform", "n.id") + `)) x WHERE ` + w
-	out, err := list(c, pg, "", "x.*", from, "x.enabled DESC, (x.failed > 0) DESC, array_position(ARRAY['critical','high','medium','low'], x.severity::text), x.failed DESC, x.rule_id", args)
+	out, err := list(c, pg, "", "x.*", from, order, args)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +251,7 @@ func (a *API) check(c *web.Ctx) (any, error) {
 				WHERE f.tenant_id = $1 AND f.rule_id = w.rule_id AND f.status <> 'resolved' ORDER BY f.status = 'open' DESC, f.risk_score DESC, f.first_seen LIMIT 25) x) AS findings
 		FROM {ispm_rule_weights} w JOIN {ispm_categories} cat USING (category_code) LEFT JOIN {remediation_guides} g ON g.rule_id = w.rule_id WHERE w.rule_id = $2`, c.Tenant.ID, id)
 	if err == nil && raw == nil {
-		return nil, web.Missing("CHECK_NOT_FOUND", "There is no control %s", id)
+		return nil, web.Missing("CHECK_NOT_FOUND", "There is no guardrail %s", id)
 	}
 	return raw, err
 }
@@ -262,13 +266,13 @@ func (a *API) changeCheck(c *web.Ctx) (any, error) {
 	}
 	rule := catalog.RuleByID(c.R.PathValue("id"))
 	if rule == nil {
-		return nil, web.Missing("CHECK_NOT_FOUND", "There is no such control")
+		return nil, web.Missing("CHECK_NOT_FOUND", "There is no such guardrail")
 	}
 	if in.Enabled == nil {
 		return nil, web.Bad("enabled is needed")
 	}
 	if !*in.Enabled && strings.TrimSpace(in.Reason) == "" {
-		return nil, web.Bad("Say why this control is switched off")
+		return nil, web.Bad("Say why this guardrail is switched off")
 	}
 	err := change(c, map[bool]string{true: "check.switched_on", false: "check.switched_off"}[*in.Enabled], "check", rule.ID, rule.Name, obj{"reason": in.Reason}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(c, c.SQL("UPDATE {ispm_rule_weights} SET enabled = $2, updated_by = $3, updated_at = now() WHERE rule_id = $1"), rule.ID, *in.Enabled, c.User.Email)
@@ -357,6 +361,8 @@ func (a *API) finding(c *web.Ctx) (any, error) {
 	if r := catalog.RuleByID(rule); r != nil {
 		out["risk_level"] = r.RiskLevel
 	}
+	// there is a change for it, but it is not set up for this connection
+	out["one_click_off"] = out["status"] == "open" && out["one_click"] == false && catalog.QuickFor(rule, text(out["type"])) != nil
 	out["score_after"], err = a.scoreAfter(c, subject, []string{rule})
 	return out, err
 }

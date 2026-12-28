@@ -326,7 +326,8 @@ func (s *Service) Users(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	counts, err := registryOne(c, `SELECT count(*) AS total, count(*) FILTER (WHERE is_active) AS active, count(*) FILTER (WHERE is_active AND (mfa_enabled OR auth_method <> 'local_password')) AS second_step, count(*) FILTER (WHERE is_active AND role = 'admin') AS admins,
-		count(*) FILTER (WHERE is_active AND (last_login_at IS NULL OR last_login_at < now() - interval '30 days')) AS quiet FROM {dashboard_user} WHERE tenant_id = $1`, c.Tenant.ID)
+		count(*) FILTER (WHERE is_active AND (last_login_at IS NULL OR last_login_at < now() - interval '30 days')) AS quiet,
+		(SELECT coalesce(json_object_agg(x.role, x.n), '{}') FROM (SELECT role, count(*) AS n FROM {dashboard_user} WHERE tenant_id = $1 AND is_active GROUP BY 1) x) AS roles FROM {dashboard_user} WHERE tenant_id = $1`, c.Tenant.ID)
 	return map[string]any{"data": rows, "counts": counts, "pagination": pg.Info(n, false)}, err
 }
 

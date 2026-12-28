@@ -1,10 +1,10 @@
 "use client";
-import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Eye, Hand, OctagonAlert, ShieldCheck, ShieldOff, UserRound, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Eye, Hand, OctagonAlert, ShieldCheck, ShieldOff, Undo2, UserRound, XCircle } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { human } from "@/lib/format";
 import { useGet, useNames } from "@/lib/hooks";
-import type { Band, Person, Sev } from "@/lib/types";
+import type { Band, Person, Plan, Sev } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { Avatar, Badge, hueOf, Ring, Tag, Tip, type Tone } from "./ui";
 
@@ -32,9 +32,9 @@ export function Score({ value, big, className }: { value: number | null | undefi
 export const BandBadge = ({ value }: { value: Band }) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><span aria-hidden className="size-2 rounded-full" style={{ background: `var(--band-${value})` }} />{BAND[value][0]}</span>;
 
 /** One table for the states of everything: findings, alerts, plans, connections, credentials. Yellow means a person has the next move. */
-const STATUS: Record<string, [string, Tone, typeof Clock]> = {
+export const STATUS: Record<string, [string, Tone, typeof Clock]> = {
   open: ["Open", "neutral", CircleDashed], acknowledged: ["Seen", "brand", Eye], closed: ["Closed", "neutral", CheckCircle2], resolved: ["Fixed", "good", CheckCircle2], accepted: ["Risk accepted", "neutral", ShieldCheck], paused: ["Paused", "neutral", Clock], suppressed: ["Paused", "neutral", Clock],
-  draft: ["Draft", "neutral", CircleDashed], in_review: ["To approve", "wait", Hand], approved: ["To carry out", "wait", Hand], applied: ["Waiting for proof", "brand", Clock], verified: ["Proved fixed", "good", CheckCircle2], not_fixed: ["Still there", "bad", XCircle], rejected: ["Sent back", "neutral", XCircle], cancelled: ["Cancelled", "neutral", XCircle],
+  draft: ["Draft", "neutral", CircleDashed], in_review: ["To approve", "wait", Hand], approved: ["To carry out", "wait", Hand], applied: ["Waiting for proof", "brand", Clock], verified: ["Proved fixed", "good", CheckCircle2], not_fixed: ["Still there", "bad", XCircle], rejected: ["Sent back", "neutral", XCircle], cancelled: ["Cancelled", "neutral", XCircle], undone: ["Taken back", "neutral", Undo2], fixing: ["Being carried out", "brand", Clock], undoing: ["Being taken back", "brand", Clock], stopped: ["Stopped", "bad", XCircle], done: ["Done", "good", CheckCircle2],
   connected: ["Connected", "good", CheckCircle2], active: ["Active", "good", CheckCircle2], suspended: ["Paused", "neutral", Clock], pending: ["First read to come", "neutral", Clock], degraded: ["Partly read", "wait", AlertTriangle], auth_failed: ["Sign-in refused", "bad", AlertTriangle], unreachable: ["Not reachable", "bad", AlertTriangle], error: ["Failed", "bad", AlertTriangle], disabled: ["Switched off", "neutral", ShieldOff],
   queued: ["Queued", "brand", Clock], running: ["Reading now", "brand", Clock], succeeded: ["Complete", "good", CheckCircle2], completed: ["Complete", "good", CheckCircle2], partial: ["Partly", "wait", AlertTriangle], failed: ["Failed", "bad", XCircle],
   expired: ["Expired", "bad", XCircle], revoked: ["Revoked", "neutral", ShieldOff], deleted: ["Deleted", "neutral", XCircle], inactive: ["Inactive", "neutral", ShieldOff], unknown: ["Not known", "neutral", CircleDashed],
@@ -44,6 +44,12 @@ const STATUS: Record<string, [string, Tone, typeof Clock]> = {
 export function Status({ value, label }: { value: string; label?: string }) {
   const [text, tone, Icon] = STATUS[value] ?? [human(value), "neutral" as Tone, CircleDashed];
   return <Badge tone={tone}><Icon aria-hidden />{label ?? text}</Badge>;
+}
+
+/** Where a fix is. One that this service carries out by itself has states of its own. */
+export function PlanStatus({ p }: { p: Pick<Plan, "status" | "way" | "run"> }) {
+  const on = p.run?.status === "queued" || p.run?.status === "running", broken = p.run?.status === "failed" && (p.status === "approved" || p.run.kind === "undo");
+  return <Status value={p.way !== "one_click" ? p.status : on ? (p.run!.kind === "undo" ? "undoing" : "fixing") : broken ? "stopped" : p.status} />;
 }
 
 /** The colour of a platform's group, so that a type tag says at a glance where a thing lives. */
@@ -77,7 +83,7 @@ export function Owner({ team, contact }: { team: string | null | undefined; cont
   const name = team ?? contact!, body = <span tabIndex={contact ? 0 : undefined} className="inline-flex min-w-0 max-w-full items-center gap-2 align-middle"><Team name={name} /><span className="truncate">{name}</span></span>;
   return contact ? <Tip text={contact}>{body}</Tip> : body;
 }
-export const ROLE: Record<string, [string, string]> = { admin: ["Administrator", "Can do everything, including connections, users and exposed secrets."], operator: ["Operator", "Approves fixes, changes controls and trusted accounts, reads the whole audit log."], analyst: ["Analyst", "Works on findings, writes plans, starts reads and assessments."], viewer: ["Viewer", "Sees everything and downloads reports, changes nothing."] };
+export const ROLE: Record<string, [string, string]> = { admin: ["Administrator", "Can do everything, including connections, users and exposed secrets."], operator: ["Operator", "Approves fixes, changes guardrails and trusted accounts, reads the whole audit log."], analyst: ["Analyst", "Works on findings, writes plans, starts reads and assessments."], viewer: ["Viewer", "Sees everything and downloads reports, changes nothing."] };
 export const VERDICT: Record<string, string> = { compromised: "Somebody got in", misuse: "Misused from inside", harmless: "Harmless" };
 /** ines.duarte@company.example is read as Ines Duarte; the full address stays in the tooltip. */
 export const spoken = (who: string) => who.replace(/@.*$/, "").split(who.includes("@") ? /[._-]+/ : /^$/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");

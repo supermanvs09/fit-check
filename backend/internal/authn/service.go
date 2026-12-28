@@ -33,6 +33,12 @@ const (
 	lockFor   = 15 * time.Minute
 )
 
+// MinPassword is how long a password has to be.
+const MinPassword = 12
+
+// Lock says after how many wrong passwords an account is locked, and how long.
+func Lock() (int, time.Duration) { return maxFailed, lockFor }
+
 var slugRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // Service holds what signing in needs.
@@ -577,6 +583,17 @@ func (s *Service) endAll(ctx context.Context, q store.Querier, userID, why, exce
 // EndAll is endAll for user management.
 func (s *Service) EndAll(ctx context.Context, q store.Querier, userID, why string) error {
 	return s.endAll(ctx, q, userID, why, "")
+}
+
+// Forget reads a workspace again with the next request, after it was changed.
+func (s *Service) Forget(tenantID string) {
+	s.mu.Lock()
+	for k, v := range s.cache {
+		if v.tenant.ID == tenantID {
+			delete(s.cache, k)
+		}
+	}
+	s.mu.Unlock()
 }
 
 func (s *Service) drop(sid string) {

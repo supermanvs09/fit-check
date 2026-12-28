@@ -15,7 +15,7 @@ export const Open = ({ counts, className }: { counts: Counts; className?: string
 /** What raises the score most for the least work. */
 export function Wins({ items }: { items: Win[] }) {
   if (!items.length) return <p className="text-ink-2">Nothing left that would raise the score.</p>;
-  return <ul className="-mx-2">{items.map((w) => <li key={w.rule_id}><Link href={`/controls/${w.rule_id}`} className="item flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-sunken"><PlatformTile name={w.platform} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{w.fix}</span><span className="block truncate text-sm text-ink-2">{w.name}, {plural(w.subjects, "identity", "identities")}</span></span><span className="num shrink-0 rounded-sm bg-good-soft px-1.5 py-0.5 text-sm font-medium text-good-ink" title="Points the score would gain">+{w.gain.toFixed(1)}</span></Link></li>)}</ul>;
+  return <ul className="-mx-2">{items.map((w) => <li key={w.rule_id}><Link href={`/guardrails/${w.rule_id}`} className="item flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-sunken"><PlatformTile name={w.platform} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{w.fix}</span><span className="block truncate text-sm text-ink-2">{w.name}, {plural(w.subjects, "identity", "identities")}</span></span><span className="num shrink-0 rounded-sm bg-good-soft px-1.5 py-0.5 text-sm font-medium text-good-ink" title="Points the score would gain">+{w.gain.toFixed(1)}</span></Link></li>)}</ul>;
 }
 
 export function Pillars({ items, className, plain }: { items: Pick<Pillar, "pillar" | "name" | "score">[]; className?: string; plain?: boolean }) {

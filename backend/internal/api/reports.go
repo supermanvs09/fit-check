@@ -31,7 +31,7 @@ type reportKind struct {
 var reportKinds = []reportKind{
 	{Key: "summary", Name: "Posture summary", About: "The score, what pulls it down and what to fix first. For management and audits.", Formats: []string{"pdf", "xlsx"}},
 	{Key: "findings", Name: "Open findings", About: "Every open finding with its severity, owner and fix.", Formats: []string{"pdf", "xlsx", "csv"}},
-	{Key: "compliance", Name: "Compliance", About: "How the controls map to NIST, CIS, SOC 2, ISO 27001, PCI DSS and OWASP, and which requirements are not met.", Formats: []string{"pdf", "xlsx"}},
+	{Key: "compliance", Name: "Compliance", About: "How the guardrails map to NIST, CIS, SOC 2, ISO 27001, PCI DSS and OWASP, and which requirements are not met.", Formats: []string{"pdf", "xlsx"}},
 	{Key: "identities", Name: "Non-human identities", About: "The full inventory: owner, last use, privileges and score.", Formats: []string{"pdf", "xlsx", "csv"}},
 	{Key: "credentials", Name: "Credentials", About: "Keys, tokens, secrets and certificates with age, last use and expiry.", Formats: []string{"pdf", "xlsx", "csv"}},
 	{Key: "access", Name: "Privileged access", About: "Who holds administrator rights, and through which role.", Formats: []string{"pdf", "xlsx", "csv"}},
@@ -209,7 +209,7 @@ func (a *API) tableReport(c *web.Ctx, s scope, d *report.Doc, kind string, limit
 	types := []int{} // columns that hold a platform or a native type
 	switch kind {
 	case "findings":
-		cols = []column{{Name: "Severity", Width: 9}, {Name: "Finding", Width: 26}, {Name: "Name", Width: 24}, {Name: "Platform", Width: 12}, {Name: "Owner", Width: 13}, {Name: "What was seen", Width: 34}, {Name: "Fix", Width: 26}, {Name: "Open since", Width: 13}, {Name: "Control", Width: 11}}
+		cols = []column{{Name: "Severity", Width: 9}, {Name: "Finding", Width: 26}, {Name: "Name", Width: 24}, {Name: "Platform", Width: 12}, {Name: "Owner", Width: 13}, {Name: "What was seen", Width: 34}, {Name: "Fix", Width: 26}, {Name: "Open since", Width: 13}, {Name: "Guardrail", Width: 11}}
 		sel, from = "initcap(f.severity), f.rule_name, f.subject_name, f.platform, p.owner_team, f.evidence->>'detail', (SELECT w.fix_label FROM {ispm_rule_weights} w WHERE w.rule_id = f.rule_id), f.first_seen, f.rule_id", "{ispm_nhi_findings} f LEFT JOIN {ispm_subject_posture} p ON p.tenant_id = f.tenant_id AND p.subject_type = f.subject_type AND p.subject_id = f.subject_id WHERE f.tenant_id = "+t+" AND f.status = 'open'"+s.where(args, "f.platform", "f.connection_id")
 		order, types = "f.risk_score DESC, f.finding_id", []int{3}
 	case "identities":
@@ -319,7 +319,7 @@ func (a *API) summaryReport(c *web.Ctx, s scope, d *report.Doc) error {
 	plat := func(x obj) any { return typeWord(fmt.Sprint(x["platform"])) }
 	add("Fix these first", "Sorted by how much each fix raises the overall score.", []column{{Name: "What to do", Width: 40}, {Name: "Platform", Width: 14}, {Name: "Severity", Width: 10}, {Name: "Affected", Width: 9, Right: true}, {Name: "Score gain", Width: 10, Right: true}}, cur["wins"],
 		func(x obj) []any { return []any{x["fix"], plat(x), title(x["severity"]), x["subjects"], x["gain"]} })
-	add("By area", "", []column{{Name: "Area", Width: 40}, {Name: "Score", Width: 10, Right: true}, {Name: "Controls", Width: 10, Right: true}, {Name: "Not met", Width: 10, Right: true}}, cur["pillars"],
+	add("By area", "", []column{{Name: "Area", Width: 40}, {Name: "Score", Width: 10, Right: true}, {Name: "Guardrails", Width: 10, Right: true}, {Name: "Not met", Width: 10, Right: true}}, cur["pillars"],
 		func(x obj) []any { return []any{x["name"], x["score"], x["checks"], x["failed"]} })
 	add("By connection", "", []column{{Name: "Connection", Width: 34}, {Name: "Platform", Width: 16}, {Name: "Assessed", Width: 10, Right: true}, {Name: "Not met", Width: 12, Right: true}, {Name: "Score", Width: 10, Right: true}}, cur["connections"],
 		func(x obj) []any { return []any{x["name"], plat(x), x["subjects"], x["failed_checks"], x["score"]} })
@@ -327,11 +327,11 @@ func (a *API) summaryReport(c *web.Ctx, s scope, d *report.Doc) error {
 		func(x obj) []any {
 			return []any{x["name"], plat(x), catalog.TypeName[fmt.Sprint(x["type"])][0], x["failed_checks"], x["score"]}
 		})
-	add("Controls that are not met", "", []column{{Name: "Control", Width: 11}, {Name: "Problem", Width: 38}, {Name: "Platform", Width: 14}, {Name: "Severity", Width: 10}, {Name: "Not met", Width: 8, Right: true}, {Name: "Assessed", Width: 8, Right: true}}, cur["rules"],
+	add("Guardrails that are not met", "", []column{{Name: "Guardrail", Width: 11}, {Name: "Problem", Width: 38}, {Name: "Platform", Width: 14}, {Name: "Severity", Width: 10}, {Name: "Not met", Width: 8, Right: true}, {Name: "Assessed", Width: 8, Right: true}}, cur["rules"],
 		func(x obj) []any {
 			return []any{x["rule_id"], x["name"], plat(x), title(x["severity"]), x["subjects"], x["evaluated"]}
 		})
-	add("Standards", "The share of controls that are met, out of those that support a requirement of the standard. This is not a certification.", []column{{Name: "Standard", Width: 34}, {Name: "Met", Width: 10, Right: true}, {Name: "Assessed", Width: 10, Right: true}, {Name: "Percent", Width: 10, Right: true}}, cur["frameworks"],
+	add("Standards", "The share of guardrails that are met, out of those that support a requirement of the standard. This is not a certification.", []column{{Name: "Standard", Width: 34}, {Name: "Met", Width: 10, Right: true}, {Name: "Assessed", Width: 10, Right: true}, {Name: "Percent", Width: 10, Right: true}}, cur["frameworks"],
 		func(x obj) []any { return []any{x["framework"], x["passed"], x["evaluated"], x["percent"]} })
 	return nil
 }

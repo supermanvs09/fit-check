@@ -15,7 +15,7 @@ export default function Scores() {
   const [by, setBy] = useParam("by", "one"), q = useGet<Posture>("/posture/overview", { window: "30d" }), b = q.data?.bands, all = b ? BANDS.reduce((a, k) => a + (b[k] ?? 0), 0) : 0;
   const view = <Segmented label="Scores of" value={by} onChange={setBy} items={[{ key: "one", label: "Identities" }, { key: "group", label: "Connections and types" }]} />;
   return (
-    <Page wide title="Scores" about="Each identity and credential starts at 100 and loses points for every control it does not meet." actions={<>{view}</>}>
+    <Page wide title="Scores" about="Each identity and credential starts at 100 and loses points for every guardrail it does not meet." actions={<>{view}</>}>
       <StatRow label="How many are in each band" items={BANDS.map((k) => ({ key: k, label: <span className="inline-flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[3px]" style={{ background: `var(--band-${k})` }} />{BAND[k][0]}</span>, value: b ? b[k] ?? 0 : "–", note: `${BAND[k][1]}${all ? `, ${Math.round(((b![k] ?? 0) / all) * 100)}% of all` : ""}`, href: `/posture/scores?band=${k}` }))} />
       {by === "one" ? <Every /> : <Load q={q}>{(d) => <div className="grid grid-cols-1 gap-4 xl:grid-cols-2"><Places items={d.connections} more={d.more_connections ?? 0} /><Types items={d.native_types} /></div>}</Load>}
     </Page>

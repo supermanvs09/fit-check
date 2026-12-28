@@ -51,10 +51,10 @@ function ShieldIcon({ className }: { className?: string }) { return <WarningOcta
 /** Checks of one thing: what fails first, with the way to its fix, and on request what passes too. */
 export function Checks({ items, compact }: { items: CheckRow[]; compact?: boolean }) {
   const [open, setOpen] = useState<string | null>(null), [all, setAll] = useState(false), bad = items.filter((c) => c.status === "fail"), rest = items.filter((c) => c.status !== "fail"), n = useNames();
-  if (!items.length) return <Empty icon={ShieldCheck} title="Not assessed" className="py-8">No control looks at this kind of thing.</Empty>;
+  if (!items.length) return <Empty icon={ShieldCheck} title="Not assessed" className="py-8">No guardrail looks at this kind of thing.</Empty>;
   return (
     <>
-      {bad.length === 0 && <p className="flex items-center gap-2 text-good-ink"><Check aria-hidden className="size-4" />Nothing to fix. Every control that applies is met.</p>}
+      {bad.length === 0 && <p className="flex items-center gap-2 text-good-ink"><Check aria-hidden className="size-4" />Nothing to fix. Every guardrail that applies is met.</p>}
       <ul className="divide-y">
         {bad.map((c, i) => (
           <li key={c.rule_id + i} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5 first:pt-0 last:pb-0">

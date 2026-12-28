@@ -3,10 +3,10 @@ import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { ago, dayMonth, int, percent } from "@/lib/format";
+import { ago, dayMonth, int } from "@/lib/format";
 import { useAct, useCan, useConnections, useGet, useParam } from "@/lib/hooks";
-import type { Moved, PageOf, Posture, Subject } from "@/lib/types";
-import { Bars, Lines, Split } from "@/components/charts";
+import type { Moved, PageOf, Posture, RuleRow, Subject } from "@/lib/types";
+import { Lines, Split } from "@/components/charts";
 import { PlatformTile } from "@/components/brand";
 import { Gauge } from "@/components/gauge";
 import { BAND, BANDS, Score } from "@/components/labels";
@@ -38,7 +38,7 @@ export default function PosturePage() {
                 <Panel title={`Score over ${name}`} about="Every identity and credential counts the same. Each starts at 100 and loses points for what is not in order." actions={<LinkButton size="sm" look="quiet" href="/posture/assessments">All assessments</LinkButton>}><Lines label={`Score over ${name}`} data={line} series={[{ key: "score", label: "Score", color: "var(--series-1)" }]} min={60} max={100} height={262} when={dayMonth} band={[80, 100, "Healthy"]} /></Panel>
               </div>
               <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-                <Panel title="What the score is made of" actions={<LinkButton size="sm" look="quiet" href="/controls">Controls</LinkButton>}><Pillars items={d.pillars} /></Panel>
+                <Panel title="What the score is made of" actions={<LinkButton size="sm" look="quiet" href="/guardrails">Guardrails</LinkButton>}><Pillars items={d.pillars} /></Panel>
                 <Panel title="Found and fixed" about={`Per day, ${name}`}><Lines area label="Findings found and fixed each day" height={186} data={d.flow} series={[{ key: "found", label: "Found", color: "var(--series-2)" }, { key: "fixed", label: "Fixed", color: "var(--series-1)" }]} when={dayMonth} /></Panel>
                 <Panel title="Open findings" actions={<LinkButton size="sm" look="quiet" href="/findings">All</LinkButton>}>
                   <p className="figure text-3xl">{int(d.total_findings)}</p><p className="mt-0.5 text-sm text-ink-2">{int(d.new_last_7d)} new and {int(d.resolved_last_7d)} fixed in 7 days</p><Open counts={d.open} className="mt-5" />
@@ -47,7 +47,7 @@ export default function PosturePage() {
               </div>
               <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
                 <Panel title="Biggest gains" about="Fixes that raise the score most"><Wins items={d.wins.slice(0, 6)} /></Panel><Weakest />
-                <Standing items={d.frameworks} />
+                <Missed />
                 <Moves fell={d.fell} rose={d.rose} name={name} />
               </div>
             </>
@@ -59,8 +59,11 @@ export default function PosturePage() {
 }
 const List = ({ items }: { items: { id: string; name: string; platform: string; type?: string; line: string; end: React.ReactNode }[] }) => <ul className="-mx-2">{items.map((s) => <li key={s.id}><Link href={`/records/${s.id}`} className="item flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-sunken"><PlatformTile name={s.platform} type={s.type} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{s.name}</span><span className="block truncate text-sm text-ink-2" title={s.line}>{s.line}</span></span><span className="flex shrink-0 items-center gap-3">{s.end}</span></Link></li>)}</ul>;
 const why = (s: string) => s.replace(/^\d+ points? lost: /, "").replace(/^./, (x) => x.toUpperCase());
-/** The few standards with the most left to do. The tab has all of them. */
-const Standing = ({ items }: { items: Posture["frameworks"] }) => <Panel title="Compliance" about="How much of each the controls here meet" actions={<LinkButton size="sm" look="quiet" href="/posture/standards">All</LinkButton>}><Bars label="Standards" max={100} data={[...items].sort((a, b) => a.percent - b.percent).slice(0, 7).map((f) => ({ key: f.framework, label: f.framework, value: f.percent, text: percent(Math.round(f.percent)), href: `/posture/standards?standard=${encodeURIComponent(f.framework)}` }))} /></Panel>;
+/** What is not met by the most identities. One decision here fixes many findings. */
+function Missed() {
+  const q = useGet<PageOf<RuleRow>>("/posture/checks", { state: "failing", sort_by: "failed", page_size: 6 });
+  return <Panel title="Guardrails missed most" about="One change here often fixes many findings" actions={<LinkButton size="sm" look="quiet" href="/guardrails?state=failing">All</LinkButton>}><Load q={q}>{(d) => !d.data.length ? <Empty title="All met" className="py-6">Every guardrail of your platforms is met.</Empty> : <ul className="-mx-2">{d.data.map((r) => <li key={r.rule_id}><Link href={`/guardrails/${r.rule_id}`} className="item flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-sunken"><PlatformTile name={r.platform} /><span className="min-w-0 flex-1"><span className="block truncate font-medium" title={r.check_title}>{r.check_title}</span><span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--track)]" aria-hidden><span className="block h-full rounded-full bg-[var(--progress)]" style={{ width: `${Math.max(3, (r.failed / Math.max(1, r.evaluated)) * 100)}%` }} /></span></span><span className="num w-20 shrink-0 text-right text-sm text-ink-2">{int(r.failed)} of {int(r.evaluated)}</span></Link></li>)}</ul>}</Load></Panel>;
+}
 function Weakest() {
   const q = useGet<PageOf<Subject>>("/posture/subjects", { page_size: 6 });
   return <Panel title="Lowest scores" about="Look at these first" actions={<LinkButton size="sm" look="quiet" href="/posture/scores">All</LinkButton>}><Load q={q}>{(d) => <List items={d.data.map((s) => ({ id: s.id, name: s.display_name, platform: s.platform, line: why(s.why_this_score), end: <Score value={s.score} /> }))} />}</Load></Panel>;

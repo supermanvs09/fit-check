@@ -23,7 +23,10 @@ const connectionCols = `n.id, n.platform, n.scope_type, n.scope_id, n.display_na
 	(SELECT count(*) FROM {credential} k WHERE k.connection_id = n.id AND k.deleted_at IS NULL) AS credentials,
 	(SELECT count(*) FROM {ispm_nhi_findings} f WHERE f.tenant_id = n.tenant_id AND f.connection_id = n.id AND f.status = 'open') AS open_findings,
 	(SELECT round(avg(score), 1) FROM {ispm_subject_posture} s WHERE s.tenant_id = n.tenant_id AND s.connection_id = n.id) AS score,
-	(SELECT row_to_json(x) FROM (SELECT r.id, r.status, r.run_type, r.started_at, r.finished_at, r.objects_seen, r.objects_written, r.objects_deleted, r.error_detail->>'message' AS error, r.requested_by FROM {sync_run} r WHERE r.connection_id = n.id ORDER BY r.started_at DESC LIMIT 1) x) AS last_run`
+	(SELECT row_to_json(x) FROM (SELECT r.id, r.status, r.run_type, r.started_at, r.finished_at, r.objects_seen, r.objects_written, r.objects_deleted, r.error_detail->>'message' AS error, r.requested_by FROM {sync_run} r WHERE r.connection_id = n.id ORDER BY r.started_at DESC LIMIT 1) x) AS last_run,
+	(SELECT coalesce(json_agg(json_build_object('id', x.id, 'status', x.status, 'at', x.started_at) ORDER BY x.started_at), '[]') FROM (SELECT r.id, r.status, r.started_at FROM {sync_run} r WHERE r.connection_id = n.id ORDER BY r.started_at DESC LIMIT 14) x) AS recent,
+	coalesce((SELECT s.one_click_enabled FROM {ispm_connection_settings} s WHERE s.tenant_id = n.tenant_id AND s.connection_id = n.id), false) AS one_click,
+	CASE WHEN n.status <> 'suspended' THEN (SELECT greatest(now(), max(r.started_at) + n.sync_interval_minutes * interval '1 minute') FROM {sync_run} r WHERE r.connection_id = n.id) END AS next_read`
 
 // troubleFirst puts what needs somebody at the top.
 const troubleFirst = "array_position(ARRAY['auth_failed','unreachable','error','degraded','active','suspended'], n.status::text), n.platform, lower(n.display_name), n.id"
@@ -46,7 +49,8 @@ func (a *API) connections(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	args = &store.Args{List: args.List[:1]}
-	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE status IN ('auth_failed','unreachable','error')) AS bad, count(*) FILTER (WHERE status = 'degraded') AS part, max(last_full_sync) AS last_read,
+	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE status IN ('auth_failed','unreachable','error')) AS bad, count(*) FILTER (WHERE status = 'degraded') AS part, count(*) FILTER (WHERE status = 'suspended') AS paused, max(last_full_sync) AS last_read,
+		(SELECT json_build_object('all', count(*), 'good', count(*) FILTER (WHERE r.status = 'complete')) FROM {sync_run} r WHERE r.tenant_id = $1 AND r.finished_at > now() - interval '7 days') AS reads,
 		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = $1 AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities,
 		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT platform AS type, count(*) AS count FROM {platform_connection} n WHERE `+base+` GROUP BY 1 ORDER BY 2 DESC, 1) x) AS platforms FROM {platform_connection} n WHERE `+base, args)
 }

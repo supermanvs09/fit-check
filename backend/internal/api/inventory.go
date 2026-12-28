@@ -19,7 +19,11 @@ func (a *API) meta(c *web.Ctx) (any, error) {
 	for k, v := range catalog.TypeName {
 		types[k] = v
 	}
-	return obj{"platforms": catalog.Platforms, "pillars": catalog.Pillars, "categories": catalog.Categories, "subject_types": types, "penalty": catalog.Penalty}, nil
+	quick := map[string][]obj{}
+	for _, q := range catalog.Quicks {
+		quick[q.Platform] = append(quick[q.Platform], obj{"name": q.Name, "about": q.About, "risk_level": q.Risk})
+	}
+	return obj{"one_click": quick, "platforms": catalog.Platforms, "pillars": catalog.Pillars, "categories": catalog.Categories, "subject_types": types, "penalty": catalog.Penalty}, nil
 }
 
 func (a *API) filters(c *web.Ctx) (any, error) {

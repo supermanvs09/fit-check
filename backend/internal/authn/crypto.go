@@ -71,7 +71,7 @@ var dummyHash = HashPassword("not a password anybody has")
 // CheckNewPassword says what is wrong with a new password, or nothing.
 func CheckNewPassword(pw, email string) error {
 	switch {
-	case len([]rune(pw)) < 12:
+	case len([]rune(pw)) < MinPassword:
 		return errors.New("Use at least 12 characters")
 	case len(pw) > 200:
 		return errors.New("Use at most 200 characters")

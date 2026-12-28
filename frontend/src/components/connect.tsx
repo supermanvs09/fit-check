@@ -1,5 +1,6 @@
 "use client";
-import { ArrowLeft, CheckCircle2, Info, Search, ShieldCheck, XCircle } from "lucide-react";
+import { LightningIcon } from "@phosphor-icons/react";
+import { ArrowLeft, Check, CheckCircle2, Info, Plug, Search, ShieldCheck, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
@@ -7,7 +8,7 @@ import { useAct, useMe, useNames } from "@/lib/hooks";
 import type { CheckResult, Connection, ConnectionFull, Platform } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { Steps } from "./finding";
-import { Badge, Button, Dialog, Field, Input, Note, Rows, Segmented, Select } from "./ui";
+import { Badge, Button, Dialog, Field, Input, LinkButton, Note, Rows, Select } from "./ui";
 
 export const GROUP: Record<string, string> = { cloud: "Cloud", directory: "Sign-in and directories", workload: "Workloads", delivery: "Code and delivery", data: "Data, messages and secrets" };
 export const EVERY: [string, string][] = [["15", "Every 15 minutes"], ["60", "Every hour"], ["360", "Every 6 hours"], ["720", "Every 12 hours"], ["1440", "Once a day"]];
@@ -54,10 +55,25 @@ export function Connect({ start, onClose }: { start: string; onClose: () => void
 function Choose({ all, onPick, onClose }: { all: Platform[]; onPick: (p: Platform) => void; onClose: () => void }) {
   const [q, setQ] = useState(""), shown = useMemo(() => all.filter((p) => `${p.name} ${p.short} ${p.about}`.toLowerCase().includes(q.trim().toLowerCase())), [all, q]);
   return (
-    <Dialog open side onClose={onClose} title="Connect a platform" about="A read-only account is enough. This product never changes anything there.">
+    <Dialog open side onClose={onClose} title="Connect a platform" about="An account that may only read is enough. One-click fixes are a choice of their own, with their own account.">
       <div className="relative mb-6"><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" /><Input aria-label="Find a platform" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a platform" className="pl-9" /></div>
       {Object.entries(GROUP).map(([g, label]) => { const items = shown.filter((p) => p.group === g); return items.length > 0 && <section key={g} className="mb-6"><h3 className="mb-2 text-sm text-ink-3">{label}</h3><ul className="space-y-1.5">{items.map((p) => <li key={p.key}><button type="button" onClick={() => onPick(p)} className="lift flex w-full items-center gap-3.5 rounded-md border bg-surface px-3.5 py-3 text-left"><PlatformTile name={p.key} className="size-10" /><span className="min-w-0 flex-1"><span className="block font-medium">{p.name}</span><span className="block text-sm text-ink-2">{p.about}</span></span></button></li>)}</ul></section>; })}
       {!shown.length && <p className="text-ink-2">No platform fits. Try another word.</p>}
+    </Dialog>
+  );
+}
+/** What a platform is about before somebody connects it: what is read, what that needs, what can be fixed from here. */
+export function PlatformSheet({ p, n, can, onClose, onConnect }: { p: Platform; n: number; can: boolean; onClose: () => void; onConnect: () => void }) {
+  const quick = useNames().meta?.one_click[p.key] ?? [], head = "mb-3 mt-8 text-md";
+  return (
+    <Dialog open side onClose={onClose} face={<PlatformTile name={p.key} className="size-12" />} title={p.name} about={p.about}
+      footer={<>{n > 0 && <LinkButton href={`/integrations?platform=${p.key}`} className="mr-auto" onClick={onClose}>{n === 1 ? "The connection" : `The ${n} connections`}</LinkButton>}{can ? <Button look="primary" onClick={onConnect}><Plug />{n ? "Connect another" : "Connect"}</Button> : <span className="text-ink-2">An administrator connects platforms.</span>}</>}>
+      <h3 className="mb-3 text-md">What is read</h3>
+      <ul className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">{p.reads.map((r) => <li key={r} className="flex items-start gap-2.5"><Check aria-hidden className="mt-0.5 size-4 shrink-0 text-good" />{r}</li>)}</ul>
+      <h3 className={head}>What it needs</h3>
+      <Rows className="gap-y-4 sm:grid-cols-[8rem_1fr]" items={[["Account", p.access], [p.scope_label, `One connection for each, for example ${p.scope_hint}`], ["Read by", p.collects ? "This server" : "The separate collector"], ["Never read", "The value of a secret"]]} />
+      <h3 className={head}>One-click fixes</h3>
+      {quick.length ? <ul className="divide-y rounded-lg border">{quick.map((q) => <li key={q.name} className="flex items-start gap-3 px-4 py-3"><LightningIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-3" /><div className="min-w-0"><p className="font-medium">{q.name}</p><p className="text-sm text-ink-2">{q.about}</p></div></li>)}</ul> : <p className="text-ink-2">None. Every finding has the steps for a person instead.</p>}
     </Dialog>
   );
 }
@@ -71,7 +87,7 @@ function Walk({ p, onClose, back, canBack }: { p: Platform; onClose: () => void;
       footer={<>{step > 0 ? <Button onClick={() => setStep(step - 1)} className="mr-auto"><ArrowLeft />Back</Button> : canBack && <Button onClick={back} className="mr-auto"><ArrowLeft />Other platform</Button>}{step === 0 ? <Button look="primary" onClick={() => setStep(1)}>I have done this</Button> : step === 1 ? <Button look="primary" type="submit" form={form}>{p.collects ? "Test the connection" : "Continue"}</Button> : <><Button busy={test.isPending} onClick={() => test.mutate()} className={p.collects ? undefined : "hidden"}>Test again</Button><Button look="primary" busy={save.isPending} disabled={p.collects && !test.data} onClick={() => save.mutate()}>{p.collects && !good ? "Save anyway" : "Connect"}</Button></>}</>}>
       <ol className="mb-7 grid grid-cols-3 gap-2">{STAGES.map((s, i) => <li key={s} aria-current={i === step ? "step" : undefined} className="text-sm"><span aria-hidden className={`mb-1.5 block h-1 rounded-full ${i <= step ? "bg-[var(--progress)]" : "bg-[var(--track)]"}`} /><span className={i === step ? "font-medium" : "text-ink-3"}>{i === 2 && !p.collects ? "Test" : s}</span></li>)}</ol>
       {step === 0 && <>
-        <Rows className="gap-y-4 sm:grid-cols-[8rem_1fr]" items={[["Needs", p.access], ["Reads", <span key="r" className="flex flex-wrap gap-1.5">{p.reads.map((r) => <Badge key={r}>{r}</Badge>)}</span>], ["Never", "Changes anything, or reads the value of a secret"]]} />
+        <Rows className="gap-y-4 sm:grid-cols-[8rem_1fr]" items={[["Needs", p.access], ["Reads", <span key="r" className="flex flex-wrap gap-1.5">{p.reads.map((r) => <Badge key={r}>{r}</Badge>)}</span>], ["Never", "This account changes nothing, and the value of a secret is never read"]]} />
         <h3 className="mb-4 mt-7 text-md">On {p.short}</h3><Steps steps={p.setup} />
         <Note icon={ShieldCheck} className="mt-6">Put the sign-in into a variable or a file on the server, or into your secret store. You only enter its name here.</Note>
       </>}
@@ -86,8 +102,4 @@ export function EditConnection({ c, onClose }: { c: ConnectionFull; onClose: () 
   const p = useNames().of(c.platform), { d, put, prefix } = useDraft(c), save = useAct(() => { const { scope_id: _, ...rest } = body(p, d, prefix); void _; return api.patch(`/connections/${c.id}`, rest); }, { done: "Saved", then: onClose });
   if (!p) return null;
   return <Dialog open side onClose={onClose} face={<PlatformTile name={c.platform} className="size-12" />} title={`Edit ${c.display_name}`} footer={<><Button onClick={onClose}>Cancel</Button><Button look="primary" type="submit" form="edit-connection" busy={save.isPending}>Save</Button></>}><form id="edit-connection" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}><Fields p={p} d={d} put={put} prefix={prefix} old /></form></Dialog>;
-}
-export function Approvals({ c, can }: { c: ConnectionFull; can: boolean }) {
-  const save = useAct((v: Record<string, number>) => api.patch(`/connections/${c.id}`, { required_approvals: v }), { done: "Saved" });
-  return <ul className="divide-y">{([["low", "Low risk", "Easy to undo"], ["medium", "Some risk", "Something could have to be restarted"], ["high", "High risk", "Something can stop working"]] as const).map(([k, l, about]) => <li key={k} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"><div className="min-w-0 flex-1"><p className="font-medium">{l}</p><p className="text-sm text-ink-2">{about}</p></div>{can ? <Segmented label={`Approvals for ${l.toLowerCase()}`} value={String(c.required_approvals[k])} onChange={(v) => save.mutate({ ...c.required_approvals, [k]: Number(v) })} items={["1", "2", "3"].map((x) => ({ key: x, label: x }))} /> : <span className="num">{c.required_approvals[k]}</span>}</li>)}</ul>;
 }

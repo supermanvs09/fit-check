@@ -21,9 +21,9 @@ function View({ r }: { r: RuleFull }) {
   const can = useCan(), n = useNames(), person = usePerson(), [off, setOff] = useState(false), [on, setOn] = useState(false), [reason, setReason] = useState(""), [open, setOpen] = useState<string | null>(null), [plan, setPlan] = useState(false), [picked, setPicked] = usePicked(r.rule_id);
   const flip = useAct((enabled: boolean) => api.patch(`/posture/checks/${encodeURIComponent(r.rule_id)}`, { enabled, reason }), { done: (_, v) => (v ? "Switched on. It counts from the next assessment." : "Switched off"), then: () => { setOff(false); setOn(false); } }), write = can("write");
   return (
-    <Page wide back={{ href: "/controls", label: "Controls" }} face={<PlatformTile name={r.platform} className="size-12" />} title={r.check_title} about={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span>{r.rule_id}, {n.platform(r.platform)}</span><Severity value={r.severity} />{!r.enabled && <Badge>Switched off</Badge>}</span>}
+    <Page wide back={{ href: "/guardrails", label: "Guardrails" }} face={<PlatformTile name={r.platform} className="size-12" />} title={r.check_title} about={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><span>{r.rule_id}, {n.platform(r.platform)}</span><Severity value={r.severity} />{!r.enabled && <Badge>Switched off</Badge>}</span>}
       actions={can("policies") && (r.enabled ? <Button onClick={() => setOff(true)}><Power />Switch off</Button> : <Button look="primary" onClick={() => setOn(true)}><Power />Switch on</Button>)}>
-      {!r.enabled && <Note className="mb-5">This control is off{r.updated_by && ` since ${person(r.updated_by)} switched it off`}. It costs nobody points and makes no findings.</Note>}
+      {!r.enabled && <Note className="mb-5">This guardrail is off{r.updated_by && ` since ${person(r.updated_by)} switched it off`}. It costs nobody points and makes no findings.</Note>}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid grid-cols-1 gap-5">
           <Panel title={r.findings.length ? `${plural(r.counts.failed, "finding")}` : "Everything meets it"} about={r.findings.length ? r.rule_name : undefined} body={r.findings.length ? "p-0" : undefined}>
@@ -44,10 +44,10 @@ function View({ r }: { r: RuleFull }) {
       <PickBar n={picked.length} clear={() => setPicked([])} label="With the chosen"><Button size="sm" look="primary" onClick={() => setPlan(true)}><Wrench />Make {picked.length === 1 ? "a fix" : "fixes"}</Button></PickBar>
       {plan && <PlanDialog ids={picked} subjects={new Set(r.findings.filter((f) => picked.includes(f.id)).map((f) => f.subject_id)).size} onClose={() => setPlan(false)} />}
       {open && <FindingDrawer id={open} onClose={() => setOpen(null)} />}
-      <Dialog open={off} onClose={() => setOff(false)} title="Switch this control off" about="For everybody in this workspace. Its open findings close and the scores rise, although nothing got safer.">
+      <Dialog open={off} onClose={() => setOff(false)} title="Switch this guardrail off" about="For everybody in this workspace. Its open findings close and the scores rise, although nothing got safer.">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); flip.mutate(false); }}><Field label="Reason" help="Goes into the audit log."><Textarea autoFocus required rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex justify-end gap-2"><Button onClick={() => setOff(false)}>Cancel</Button><Button type="submit" look="danger" busy={flip.isPending} disabled={!reason.trim()}>Switch off</Button></div></form>
       </Dialog>
-      <Confirm open={on} onClose={() => setOn(false)} onYes={() => flip.mutate(true)} busy={flip.isPending} title="Switch this control on" yes="Switch on">Whatever does not meet it loses points and shows up in the findings.</Confirm>
+      <Confirm open={on} onClose={() => setOn(false)} onYes={() => flip.mutate(true)} busy={flip.isPending} title="Switch this guardrail on" yes="Switch on">Whatever does not meet it loses points and shows up in the findings.</Confirm>
     </Page>
   );
 }
