@@ -247,6 +247,8 @@ html[data-theme="dark"]:has(.door) { --frame: #06111b; --surface: #0c1b29; --sof
   select:hover + svg { color: var(--ink); }
 }
 @media print { body { background: #fff; } }
+/* A large screen shows the way in larger, not lost in the middle. */
+@media (width >= 112rem) and (height >= 58rem) { html:has(.door) { font-size: 112.5%; } }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

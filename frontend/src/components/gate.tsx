@@ -6,12 +6,12 @@ import { Avatar } from "./ui";
 /** Every step outside the workspace: two cards on a quiet page, the step on the left, what the product does on the right. `who` is the account the step is about, `foot` a line under the form. */
 export function Gate({ title, about, who, onOther, foot, children }: { title: string; about?: React.ReactNode; who?: string; onOther?: () => void; foot?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main className="door mx-auto grid min-h-dvh w-full max-w-[100rem] gap-8 px-[5.6vw] py-[clamp(1rem,6dvh,6rem)] max-lg:px-6 max-sm:p-3 lg:grid-cols-2">
-      <section className="flex flex-col items-center rounded-[1.375rem] border border-black/5 bg-surface px-6 max-sm:px-4 py-[clamp(1.25rem,4.2dvh,3.5rem)] shadow-card dark:border-line">
-        <img src="/brand/logo.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="h-13 w-auto max-sm:h-11 dark:hidden" />
-        <img src="/brand/logo-dark.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="hidden h-13 w-auto max-sm:h-11 dark:block" />
-        <Banner className="mt-5 h-36 w-full shrink-0 rounded-2xl px-4 lg:hidden [@media(max-height:44rem)]:h-24"><p className="serif text-[clamp(1.125rem,6.2vw,1.875rem)] leading-none">NHI Security</p></Banner>
-        <div key={title} className="step-in my-auto w-full max-w-[24.5rem] py-[clamp(1rem,3dvh,2.5rem)]">
+    <main className="door mx-auto grid min-h-dvh w-full max-w-[100rem] gap-8 px-[4.4vw] py-[clamp(1rem,4dvh,4rem)] max-lg:px-6 max-sm:p-3 lg:grid-cols-2 lg:grid-rows-[minmax(min-content,clamp(38rem,76dvh,46rem))] lg:content-center">
+      <section className="flex flex-col items-center rounded-[1.375rem] border border-black/5 bg-surface px-6 max-sm:px-4 pb-6 pt-[clamp(1.25rem,4.2dvh,3.5rem)] lg:pt-6 shadow-card dark:border-line">
+        <img src="/brand/logo.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="mt-auto h-13 w-auto max-sm:h-11 dark:hidden" />
+        <img src="/brand/logo-dark.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="mt-auto hidden h-13 w-auto max-sm:h-11 dark:block" />
+        <Banner className="mt-6 h-46 w-full shrink-0 rounded-2xl lg:hidden [@media(max-height:44rem)]:h-26"><p className="serif text-[clamp(1.375rem,7vw,2.25rem)] leading-[1.05]">NHI Security</p></Banner>
+        <div key={title} className="step-in mb-auto w-full max-w-[27rem] pb-6 pt-[clamp(1.25rem,3.6dvh,2.25rem)]">
           <h1 className="serif text-center text-[2.125rem] leading-10">{title}</h1>
           {about && <div className="mt-1.5 text-center text-md text-ink-2">{about}</div>}
           {who && (

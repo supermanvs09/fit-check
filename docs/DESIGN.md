@@ -20,7 +20,11 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 
 ## The way in
 
-`components/gate.tsx` is two cards on a quiet page for every step before the workspace: the step on the left, what the product does on the right (`components/pitch.tsx`: "NHI Security" with one sentence on our own picture of a lock on a circuit board, then seven things the product does). The picture is made by `docs/art/lock.py`. These pages take the two blues of the logo, #0068ac and #00aeef, in light and in dark; the workspace keeps its own blue. The sentences are set in Newsreader, the buttons in capitals of one width, and the labels sit in the line of the field; these are used here and nowhere else. Under 1024 px only the left card stays, with the picture as a band under the logo.
+`components/gate.tsx` is two cards on a quiet page for every step before the workspace: the step on the left, with the logo close above its title, and what the product does on the right (`components/pitch.tsx`: "NHI Security" with one sentence, a small window with a film, then seven things the product does).
+
+The film (`components/film.tsx`) is flat drawing, no pictures: a lock closes, its case becomes an identity, the identity shows what it reaches, the worst of it becomes a posture finding, and the finding is fixed. The names in it are made up and it is hidden from screen readers. All times stand in `SCRIPT`. It can be paused, and who asked for less motion sees the closed lock until they press play.
+
+These pages take the two blues of the logo, #0068ac and #00aeef, in light and in dark; the workspace keeps its own blue. The sentences are set in Newsreader, the buttons in capitals of one width, and the labels sit in the line of the field; these are used here and nowhere else. Under 1024 px only the left card stays, with the name and the film as a band under the logo.
 
 There is no button for company sign-in at the moment. The service still knows it: a workspace that asks for it sends people on to their company's page, and a failure comes back to this page with a sentence.
 
