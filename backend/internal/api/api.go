@@ -107,6 +107,7 @@ func (a *API) Handler() http.Handler {
 	on("GET /records/{id}/links", authz.Read, "LINKS_LOAD_FAILED", a.recordLinks)
 	on("PUT /records/{id}/owner", authz.Write, "OWNER_SAVE_FAILED", a.setOwner)
 	on("GET /graph", authz.Read, "GRAPH_LOAD_FAILED", a.graph)
+	on("GET /graph/paths", authz.Read, "GRAPH_LOAD_FAILED", a.paths)
 	on("GET /changes", authz.Read, "CHANGES_LOAD_FAILED", a.changes)
 	on("GET /changes/days", authz.Read, "CHANGES_LOAD_FAILED", a.changeDays)
 	on("GET /changes/sets", authz.Read, "CHANGES_LOAD_FAILED", a.changeSets)

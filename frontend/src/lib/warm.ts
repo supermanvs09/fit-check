@@ -24,7 +24,7 @@ const ASKS: Record<string, [path: string, query?: Query][]> = {
   "/groups": [["/groups", { page, page_size, sort_by: "members" }]],
   "/resources": [["/resources", { page, page_size, sort_by: "sensitivity" }], ROOM],
   "/changes": [["/changes/sets", { days: 30, tz: zone, page, page_size }], ["/changes/days", { days: 30, tz: zone }], ["/changes/days", { days: 90, tz: zone }]],
-  "/graph": [["/graph"]],
+  "/graph": [["/graph/paths"], ["/graph"]],
   "/genome": [["/behaviour", { page_size: 1 }], ["/behaviour", { page, page_size: 24 }], ["/monitor", { days: 30 }]],
   "/genome?show=unusual": [["/anomalies/identities", { status: "new", page, page_size: 12 }]],
   "/genome?show=sign-ins": [["/activity", { service: "Directory changes", window: "30d", page, page_size }]],

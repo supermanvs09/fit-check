@@ -9,6 +9,7 @@ import { useDebounced, useGet, useNames, useParam, useSetParams } from "@/lib/ho
 import type { Band, Found, Graph } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { Score, Thing, TypeTag } from "@/components/labels";
+import { Paths } from "@/components/paths";
 import { RecordDrawer } from "@/components/peek";
 import { RELATION } from "@/components/record";
 import { Badge, Button, Empty, IconButton, Input, LinkButton, Load, Note, Page, Panel, Segmented, Select, Skeleton, Table } from "@/components/ui";
@@ -28,7 +29,7 @@ function Find({ big }: { big?: boolean }) {
 export default function GraphPage() {
   const [focus] = useParam("focus");
   if (focus) return <Around id={focus} key={focus} />;
-  return <Page wide title="Access graph" about="Start with one identity, secret or resource, and see who can use it and what it can reach."><Find big /><Begin /></Page>;
+  return <Page wide title="Access graph" about="Who can use what, and how far it reaches. Look one thing up, or start with what is most dangerous."><Find big /><Paths /><Begin /></Page>;
 }
 function Begin() {
   const q = useGet<{ suggestions: Suggestion[] }>("/graph");
