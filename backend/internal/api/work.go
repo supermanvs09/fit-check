@@ -124,10 +124,12 @@ func (a *API) alertsSeen(c *web.Ctx) (any, error) {
 }
 
 type act struct {
-	IDs        []string `json:"ids"`
-	Action     string   `json:"action"`
-	Note       string   `json:"note"`
-	AssignedTo string   `json:"assigned_to"`
+	IDs        []string   `json:"ids"`
+	Action     string     `json:"action"`
+	Note       string     `json:"note"`
+	AssignedTo string     `json:"assigned_to"`
+	Until      *time.Time `json:"until"`
+	Hide       bool       `json:"hide"` // a false alarm: hide it wherever it is found again in this file
 }
 
 func readAct(c *web.Ctx) (act, error) {
@@ -747,150 +749,3 @@ func (a *API) actOnPlan(c *web.Ctx) (any, error) {
 }
 
 func ptr[T any](v T) *T { return &v }
-
-// ── secrets found in code ───────────────────────────────────────────────
-
-const leakCols = `f.id, f.scanner_name, f.code_host, f.repository_path, f.file_path, f.line_number, f.branch, f.commit_hash, f.committer_email, f.secret_type, f.severity, f.redacted, f.verification, f.in_history, f.confidence, f.detection_status, f.detected_at, f.remediated_at, f.decision, f.decision_note, f.decided_by, f.decided_at,
-	(SELECT count(*) FROM {secret_finding} o WHERE o.tenant_id = f.tenant_id AND o.fingerprint = f.fingerprint) AS places,
-	(SELECT row_to_json(x) FROM (SELECT k.id, coalesce(k.display_name, k.native_id) AS name, k.platform, k.credential_type AS type, k.deleted_at IS NOT NULL AS gone, p.id AS holder_id, p.display_name AS holder_name, p.is_privileged AS holder_privileged FROM {credential} k LEFT JOIN {principal} p ON p.id = k.principal_id
-		WHERE k.tenant_id = f.tenant_id AND k.fingerprint = f.fingerprint ORDER BY k.deleted_at NULLS FIRST LIMIT 1) x) AS credential`
-
-var leakViews = map[string]string{
-	"review":    "f.detection_status = 'active' AND f.decision IS NULL",
-	"confirmed": "f.detection_status = 'active' AND f.decision = 'real'",
-	"fixed":     "f.detection_status <> 'active'",
-	"dismissed": "f.detection_status = 'active' AND f.decision IN ('false_alarm','accepted')",
-}
-
-func (a *API) exposure(c *web.Ctx) (any, error) {
-	p := c.Params()
-	pg, q := p.Page(), p.Text("search")
-	view := p.Enum("view", "review", "confirmed", "fixed", "dismissed")
-	hosts, repos, kinds, state, history := p.CSV("code_host"), p.CSV("repository"), p.CSV("secret_type"), p.CSVOf("verification", "live", "dead", "unknown"), p.Bool("in_history")
-	if err := p.Err(); err != nil {
-		return nil, err
-	}
-	counts := a.sumSoon(c, `SELECT count(*) FILTER (WHERE `+leakViews["review"]+`) AS review, count(*) FILTER (WHERE `+leakViews["confirmed"]+`) AS confirmed, count(*) FILTER (WHERE `+leakViews["fixed"]+`) AS fixed, count(*) FILTER (WHERE `+leakViews["dismissed"]+`) AS dismissed,
-		count(*) FILTER (WHERE f.detection_status = 'active' AND f.verification = 'live' AND f.decision IS DISTINCT FROM 'false_alarm') AS live,
-		(SELECT count(*) FROM {credential} k WHERE k.tenant_id = $1 AND k.deleted_at IS NULL AND k.is_exposed) AS credentials FROM {secret_finding} f WHERE f.tenant_id = $1`, &store.Args{List: []any{c.Tenant.ID}})
-	args := &store.Args{}
-	w := "f.tenant_id = " + args.Add(c.Tenant.ID) + " AND " + leakViews[view] + search(args, q, "f.repository_path", "f.file_path", "f.secret_type", "f.committer_email") + anyOf(args, "f.code_host", hosts) + anyOf(args, "f.repository_path", repos) +
-		anyOf(args, "f.secret_type", kinds) + anyOf(args, "f.verification", state) + isBool(args, "f.in_history", history)
-	out, err := list(c, pg, "f.id", leakCols, "{secret_finding} f WHERE "+w, "(f.verification = 'live') DESC, f.detected_at DESC, f.id", args)
-	return with(out, err, "counts", counts)
-}
-
-func (a *API) leak(c *web.Ctx) (any, error) {
-	if err := noParams(c); err != nil {
-		return nil, err
-	}
-	raw, err := c.One(`SELECT `+leakCols+`, left(f.fingerprint, 16) AS fingerprint,
-			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT o.id, o.code_host, o.repository_path, o.file_path, o.line_number, o.branch, o.detected_at, o.detection_status FROM {secret_finding} o WHERE o.tenant_id = f.tenant_id AND o.fingerprint = f.fingerprint AND o.id <> f.id ORDER BY o.detected_at DESC LIMIT 50) x) AS other_places,
-			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT l.relation, l.to_type AS type, o.id, o.name, o.platform, o.type AS native_type, l.attributes FROM {credential} k JOIN {ispm_subject_links} l ON l.tenant_id = k.tenant_id AND l.from_id = k.principal_id AND l.relation IN ('can_reach','holds_role','reads_secret')
-				JOIN {object_index} o ON o.id = l.to_id WHERE k.tenant_id = f.tenant_id AND k.fingerprint = f.fingerprint AND k.deleted_at IS NULL ORDER BY l.relation, o.name LIMIT 60) x) AS reach
-		FROM {secret_finding} f WHERE f.tenant_id = $1 AND f.id = $2`, c.Tenant.ID, c.R.PathValue("id"))
-	if err != nil {
-		return nil, err
-	}
-	if raw == nil {
-		return nil, web.Missing("LEAK_NOT_FOUND", "This entry does not exist any more")
-	}
-	out := obj{}
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, err
-	}
-	out["steps"] = []catalog.Step{}
-	if k, ok := out["credential"].(obj); ok && k["gone"] == false {
-		var rule string
-		if err := c.DB.Pool.QueryRow(c, c.SQL("SELECT rule_id FROM {ispm_nhi_findings} WHERE tenant_id = $1 AND subject_id = $2 AND rule_category = 'storage' AND status <> 'resolved' ORDER BY risk_score DESC LIMIT 1"), c.Tenant.ID, k["id"]).Scan(&rule); err == nil {
-			if out["steps"], err = a.guide(c, []string{rule}, k["id"].(string)); err != nil {
-				return nil, err
-			}
-		} else if err != pgx.ErrNoRows {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-func (a *API) actOnLeaks(c *web.Ctx) (any, error) {
-	in, err := readAct(c)
-	if err != nil {
-		return nil, err
-	}
-	set := "decision = $3, decision_note = nullif($4, ''), decided_by = $5, decided_at = now()"
-	decision := any(in.Action)
-	switch in.Action {
-	case "real":
-	case "false_alarm", "accepted":
-		if in.Note == "" {
-			return nil, web.Bad("Write down why, so that nobody has to look at it again")
-		}
-	case "undecided":
-		decision, set = nil, set+", detection_status = 'active', remediated_at = NULL"
-	case "fixed":
-		decision, set = "real", set+", detection_status = 'remediated', remediated_at = now()"
-	default:
-		return nil, web.Bad("action must be real, false_alarm, accepted, fixed or undecided")
-	}
-	n := 0
-	err = c.DB.Tx(c, func(tx pgx.Tx) error {
-		rows, err := tx.Query(c, c.SQL("UPDATE {secret_finding} SET "+set+" WHERE tenant_id = $1 AND id = ANY($2) RETURNING id, repository_path || ' ' || file_path"), c.Tenant.ID, in.IDs, decision, in.Note, c.User.Email)
-		if err != nil {
-			return err
-		}
-		type row struct{ ID, Name string }
-		done, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
-		if err != nil {
-			return err
-		}
-		n = len(done)
-		for _, r := range done {
-			if err := audit.Write(c, tx, c.DB.Registry, audit.By(c, "leak."+in.Action, "secret_finding", r.ID, r.Name, obj{"note": in.Note})); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err == nil && n > 0 {
-		a.rescore(c)
-	}
-	return obj{"changed": n}, err
-}
-
-func (a *API) repositories(c *web.Ctx) (any, error) {
-	p := c.Params()
-	pg, q, hosts := p.Page(), p.Text("search"), p.CSV("code_host")
-	if err := p.Err(); err != nil {
-		return nil, err
-	}
-	args := &store.Args{}
-	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + search(args, q, "r.path") + anyOf(args, "r.code_host", hosts)
-	return list(c, pg, "r.id", "r.id, r.code_host, r.path, r.default_branch, r.is_private, r.last_scanned_at, left(r.last_commit, 10) AS last_commit, r.history_status, r.history_at, r.history_by, coalesce(x.open, 0) AS open, coalesce(x.total, 0) AS total",
-		`{code_repository} r LEFT JOIN (SELECT repository_path, count(*) AS total, count(*) FILTER (WHERE detection_status = 'active' AND decision IS DISTINCT FROM 'false_alarm') AS open FROM {secret_finding} WHERE tenant_id = $1 GROUP BY 1) x ON x.repository_path = r.path WHERE `+w,
-		"coalesce(x.open, 0) DESC, r.path, r.id", args)
-}
-
-// scanHistory asks the scanner to read every old commit of a repository. The
-// scanner is a separate program; it takes queued repositories from the table.
-func (a *API) scanHistory(c *web.Ctx) (any, error) {
-	if err := noParams(c); err != nil {
-		return nil, err
-	}
-	id := c.R.PathValue("id")
-	var path string
-	err := c.DB.Pool.QueryRow(c, c.SQL("SELECT path FROM {code_repository} WHERE tenant_id = $1 AND id = $2"), c.Tenant.ID, id).Scan(&path)
-	if err == pgx.ErrNoRows {
-		return nil, web.Missing("REPOSITORY_NOT_FOUND", "This repository is not connected any more")
-	}
-	if err != nil {
-		return nil, err
-	}
-	return obj{"history_status": "queued"}, change(c, "repository.history_scan", "repository", id, path, nil, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(c, c.SQL("UPDATE {code_repository} SET history_status = 'queued', history_by = $2 WHERE id = $1 AND history_status NOT IN ('queued','running')"), id, c.User.Email)
-		if err == nil && tag.RowsAffected() == 0 {
-			return web.Refuse(409, "SCAN_RUNNING", "The history is waiting or being read already")
-		}
-		return err
-	})
-}

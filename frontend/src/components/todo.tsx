@@ -8,7 +8,7 @@ import { Severity } from "./labels";
 import { Badge } from "./ui";
 
 /** Where a thing to do is done. */
-export const todoLink = (t: Todo) => (t.kind === "alert" ? `/notifications/alerts?open=${t.id}` : t.kind === "anomaly" ? `/genome/${t.subject_id}` : t.kind === "leak" ? "/exposure" : `/plans/${t.id}`);
+export const todoLink = (t: Todo) => (t.kind === "alert" ? `/notifications/alerts?open=${t.id}` : t.kind === "anomaly" ? `/genome/${t.subject_id}` : t.kind === "leak" ? `/exposure?open=${t.id}` : `/plans/${t.id}`);
 export const TODO: Record<Todo["kind"], string> = { plan_review: "To approve", plan_apply: "To carry out", alert: "Alert", anomaly: "Unusual behaviour", leak: "Exposed secret" };
 
 export type Task = { key: string; to: string; what: string; title: string; line: string; severity: Sev; platform: string; type?: string | null; at: string };

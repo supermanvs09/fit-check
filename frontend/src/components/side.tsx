@@ -1,21 +1,15 @@
 "use client";
-import { BinocularsIcon, FileTextIcon, PlugsConnectedIcon, PlusCircleIcon, PlusSquareIcon, UserPlusIcon, WrenchIcon } from "@phosphor-icons/react";
+import { BinocularsIcon, FileTextIcon, PlugsConnectedIcon, PlusCircleIcon, UserPlusIcon, WrenchIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { int } from "@/lib/format";
-import { useCan, useConnections, useNames, useScope } from "@/lib/hooks";
-import type { Place as Connected } from "@/lib/types";
-import { PlatformMark } from "./brand";
+import { useCan } from "@/lib/hooks";
 import { Logo, Mark } from "./mark";
 import { placeOf, PLACES, type Badges, type Place } from "./places";
 import { Menu, Tip } from "./ui";
 
-const ROW = "nav flex h-10 [@media(max-height:960px)]:md:h-9 tight:h-[2.125rem] items-center gap-3 rounded-md border px-3 text-md tight:text-[0.9rem] tight:gap-2.5 font-medium transition-colors max-md:h-11 rail:justify-center rail:px-0";
-const IDLE = "border-transparent text-ink/85 hover:bg-sunken hover:text-ink", ON = "border-line-strong bg-active text-ink";
-const Cap = ({ children }: { children: React.ReactNode }) => <h2 className="text-xs font-medium uppercase tracking-[0.06em] text-ink-3 rail:sr-only">{children}</h2>;
-const Hr = () => <hr className="mx-3 my-4 border-line rail:mx-1" />;
+const ROW = "nav flex h-10 [@media(max-height:960px)]:md:h-9 tight:h-[2.125rem] items-center gap-3 rounded-md px-3 text-md tight:text-[0.9rem] tight:gap-2.5 font-medium transition-colors max-md:h-11 rail:justify-center rail:px-0";
+const IDLE = "text-ink/80 hover:bg-ink/[0.045] hover:text-ink", ON = "bg-surface text-ink shadow-spot dark:bg-active";
 
 /** In the narrow bar the words are gone, so a hover says them. */
 const Named = ({ rail, text, children }: { rail: boolean; text: string; children: React.ReactElement }) => (rail ? <Tip side="right" text={text}>{children}</Tip> : children);
@@ -45,52 +39,13 @@ function QuickActions({ rail }: { rail: boolean }) {
     ...(can("users") ? [{ label: "Add a user", icon: <UserPlusIcon />, href: "/users?new=1" }] : []),
   ];
   if (!items.length) return null;
-  return <Menu align="start" trigger={<button type="button" aria-label="Quick actions" title={rail ? "Quick actions" : undefined} className="btn btn-up group flex h-11 w-full items-center gap-3 rounded-md border bg-surface px-3 text-md font-medium shadow-btn hover:border-line-strong rail:justify-center rail:px-0"><PlusCircleIcon className="size-5 shrink-0 group-hover:rotate-90" /><span className="rail:hidden">Quick actions</span></button>} items={items} />;
+  return <Menu align="start" trigger={<button type="button" aria-label="Quick actions" title={rail ? "Quick actions" : undefined} className="btn btn-up group flex h-11 w-full items-center gap-3 rounded-md bg-surface px-3 text-md font-medium shadow-spot rail:justify-center rail:px-0 dark:bg-active"><PlusCircleIcon className="size-5 shrink-0 group-hover:rotate-90" /><span className="rail:hidden">Quick actions</span></button>} items={items} />;
 }
 
 export const troubled = (c: { status: string }) => ["auth_failed", "unreachable", "error"].includes(c.status);
-/** How many lines of a list still fit under it. Measured, so that nothing is ever cut in half. */
-function useRoom(on: boolean) {
-  const box = useRef<HTMLDivElement>(null), [n, set] = useState(5);
-  useEffect(() => {
-    const el = box.current;
-    if (!el || !on) return;
-    const measure = () => { const list = el.querySelector("ul"), top = list ? list.offsetTop : 0, row = list?.firstElementChild?.clientHeight ?? 38; set(Math.max(0, Math.floor((el.clientHeight - top + 2) / (row + 2)))); };
-    const o = new ResizeObserver(measure);
-    o.observe(el); measure();
-    return () => o.disconnect();
-  }, [on]);
-  return [box, on ? n : 99] as const;
-}
-/** The platforms with the most identities. One press shows only that platform on every page, a second press shows all again. */
-function Platforms({ list, rail, all: whole }: { list: Connected[]; rail: boolean; all: boolean }) {
-  const can = useCan(), n = useNames(), scope = useScope(), by = new Map<string, { n: number; bad: boolean }>(), [box, room] = useRoom(!whole);
-  for (const c of list) { const x = by.get(c.platform) ?? { n: 0, bad: false }; by.set(c.platform, { n: x.n + c.identities, bad: x.bad || troubled(c) }); }
-  const most = Math.min(6, room), all = [...by.entries()].sort((a, b) => b[1].n - a[1].n), only = scope.platforms.length === 1 ? scope.platforms[0] : "", chosen = all.find(([k]) => k === only), top = all.slice(0, most);
-  if (chosen && most > 0 && !top.includes(chosen)) top.splice(most - 1, 1, chosen);
-  if (!all.some(([, x]) => x.n > 0)) return null;
-  return (
-    <div ref={box} className="relative min-h-0 flex-1 overflow-hidden max-md:flex-none">
-      <section aria-label="Platforms" className={cn(most < 1 && "invisible")}>
-        <Hr />
-        <div className="mb-1 flex h-7 items-center justify-between pl-3 pr-1.5 rail:justify-center rail:px-0"><Cap>Platforms</Cap>{can("integrations") && <Tip text="Connect a platform"><Link href="/integrations?add=1" aria-label="Connect a platform" className="icon grid size-7 place-items-center rounded-md text-ink-3 hover:bg-sunken hover:text-ink"><PlusSquareIcon className="size-[18px]" /></Link></Tip>}</div>
-        <ul className="space-y-0.5">
-          {(top.length ? top : all.slice(0, 1)).map(([k, x]) => { const on = only === k; return (
-            <li key={k}><Named rail={rail} text={on ? "Show all platforms" : `Show only ${n.platform(k)}`}><button type="button" aria-pressed={on} disabled={scope.busy} title={rail ? undefined : on ? "Show all platforms" : `Show only ${n.platform(k)}`} onClick={() => scope.set({ platforms: on ? [] : [k] })} className={cn(ROW, "w-full text-left text-base", on ? ON : IDLE)}>
-              <span className="face relative grid size-6 shrink-0 place-items-center rounded-[6px] border plate"><PlatformMark name={k} className="size-3.5" />{x.bad && <span className="absolute -bottom-1 -right-1 size-2.5 rounded-full border-2 border-side bg-bad" title="Cannot be read right now" />}</span>
-              <span className="min-w-0 flex-1 truncate rail:sr-only">{n.short(k)}</span>
-              <span className="num text-ink-2 rail:hidden">{int(x.n)}</span>
-            </button></Named></li>); })}
-        </ul>
-      </section>
-    </div>
-  );
-}
-
-const PARTS = ["Today", "Identities", "Risks", "Response"] as const;
-/** Everything on the left: the logo, shortcuts, the places in the order of the work, the platforms, integrations and settings. */
+/** Everything on the left: the logo, shortcuts, the places in the order of the work, integrations and settings. Which platform the pages show is chosen in the header. */
 export function Side({ badges, onGo, onPick, rail = false }: { badges?: Badges; onGo?: () => void; onPick?: () => void; rail?: boolean }) {
-  const can = useCan(), list = useConnections().data, spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} rail={rail} onGo={onGo ?? onPick} />;
+  const can = useCan(), spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} rail={rail} onGo={onGo ?? onPick} />;
   return (
     <>
       <div className="space-y-3.5 px-3 pb-1 pt-4 tight:space-y-2.5 tight:pt-3">
@@ -98,12 +53,10 @@ export function Side({ badges, onGo, onPick, rail = false }: { badges?: Badges; 
         <QuickActions rail={rail} />
       </div>
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col max-md:overflow-y-auto">
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-4 tight:pt-3 [scrollbar-width:none] max-md:flex-none max-md:overflow-visible">
-          {PARTS.map((part, i) => <ul key={part} aria-label={part} className={cn("shrink-0 space-y-0.5", i > 0 && "mt-1.5 border-t pt-1.5 [@media(min-height:900px)]:mt-2.5 [@media(min-height:900px)]:pt-2.5")}>{PLACES.filter((p) => p.part === part && (!p.need || can(p.need))).map(spot)}</ul>)}
-          {list && <Platforms list={list} rail={rail} all={Boolean(onGo)} />}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-2 [scrollbar-width:none] max-md:flex-none max-md:overflow-visible">
+          <ul className="shrink-0 space-y-0.5">{PLACES.filter((p) => p.part !== "Low" && (!p.need || can(p.need))).map(spot)}</ul>
         </div>
-        <div className="px-3 pb-3">
-          <hr className="mx-3 mb-2 border-line rail:mx-1" />
+        <div className="px-3 pb-3 pt-2">
           <ul className="space-y-0.5">
             {PLACES.filter((p) => p.part === "Low").map(spot)}
           </ul>

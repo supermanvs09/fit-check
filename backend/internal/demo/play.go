@@ -134,26 +134,11 @@ func (w *world) step() {
 	case -9:
 		w.owned("kafka", "User:connect", "Data")
 		w.owned("entra", guid("appteams-alert-bot"), "Security")
-	case -6:
-		w.leaks = append(w.leaks, leak{cred: "aws_access_keyAKIAEXAMPLEJENKINS01", repo: "aster-retail/web", file: "scripts/release.sh", branch: "main", host: "github", kind: "AWS access key", commit: "8f41c2d9e07b", mail: "ines.duarte@aster.example", line: 14, day: -6, fixed: 1, verification: "live"})
 	case -4:
 		a.res["aster-open-data"] = ingest.Resource{Native: "arn:aws:s3:::aster-customer-photos", Name: "aster-customer-photos", Type: "aws_s3_bucket", Sensitivity: "confidential", OwnerTeam: "Marketing", Public: true, Region: a.place}
 	case -2:
 		a.binds["pf"] = ingest.Binding{Principal: r("partner-feed"), Type: "aws_trust", Trust: ingest.Facts{"account": "555019998877", "external_id": false}, Used: w.ago(0.2), Sessions: 4}
 		w.who["555019998877"] = "marcus.bell@aster.example"
-	}
-	if w.day == -40 { // two older leaks, one of them not real
-		w.leaks = append(w.leaks,
-			leak{cred: "", repo: "aster-retail/infra", file: "ansible/group_vars/all.yml", branch: "main", host: "github", kind: "Private key", commit: "1d9be0337ac2", mail: "nils.berg@aster.example", line: 88, day: -40, fixed: -31, verification: "dead", history: true},
-			leak{cred: "", repo: "aster-retail/web", file: "test/fixtures/stripe.json", branch: "main", host: "github", kind: "Stripe secret key", commit: "77c0aa91f35e", mail: "tomas.reyes@aster.example", line: 3, day: -40, fixed: 1, verification: "dead", decision: "false_alarm", note: "Test key from the Stripe documentation"})
-	}
-	if w.day == -18 {
-		w.leaks = append(w.leaks,
-			leak{cred: "jenkins_credentialcred/npm-publish", repo: "aster-retail/design-system", file: ".npmrc", branch: "main", host: "github", kind: "npm token", commit: "c4e8812b06fd", mail: "ines.duarte@aster.example", line: 2, day: -18, fixed: -14, verification: "dead"},
-			leak{cred: "", repo: "platform/helm-charts", file: "charts/grafana/values.yaml", branch: "main", host: "gitlab", kind: "Password in URL", commit: "0b7dd21e94aa", mail: "viktor.novak@aster.example", line: 41, day: -18, fixed: 1, verification: "unknown"})
-	}
-	if w.day == -1 {
-		w.leaks = append(w.leaks, leak{cred: "kong_key_authkey-price", repo: "aster-retail/web", file: "docs/partners.md", branch: "docs/partner-guide", host: "github", kind: "Generic API key", commit: "e19f7ac05d63", mail: "chloe.martin@aster.example", line: 57, day: -1, fixed: 1, verification: "unknown"})
 	}
 }
 
@@ -311,37 +296,6 @@ func isWrite(a string) bool {
 	return false
 }
 
-func (w *world) storeLeaks(ctx context.Context, db *store.DB, t *store.Tenant) error {
-	return db.Tx(ctx, func(tx pgx.Tx) error {
-		for _, x := range w.leaks {
-			fp := ids.Hash("example leak", x.commit)
-			for _, c := range w.conns {
-				if k := c.creds[x.cred]; k != nil && x.cred != "" {
-					fp = k.Fingerprint
-				}
-			}
-			at := w.today.AddDate(0, 0, x.day).Add(-3 * time.Hour)
-			status, fixed := "active", any(nil)
-			if x.fixed <= w.day {
-				status, fixed = "remediated", w.today.AddDate(0, 0, x.fixed)
-			}
-			var by, decided any
-			if x.decision != "" {
-				by, decided = "aisha.khan@aster.example", at.Add(26*time.Hour)
-			}
-			if _, err := tx.Exec(ctx, t.Schema.SQL(`INSERT INTO {secret_finding} (id, tenant_id, scanner_name, fingerprint, repository_path, file_path, line_number, commit_hash, committer_email, detection_status, detected_at, remediated_at,
-					code_host, branch, secret_type, severity, redacted, verification, in_history, confidence, decision, decision_note, decided_by, decided_at)
-				VALUES ($1,$2,'gitleaks',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,nullif($20,''),nullif($21,''),$22,$23)
-				ON CONFLICT (id) DO UPDATE SET detection_status = excluded.detection_status, remediated_at = excluded.remediated_at`),
-				"sec-"+ids.Hash(x.commit)[:24], t.ID, fp, x.repo, x.file, x.line, x.commit, x.mail, status, at, fixed, x.host, x.branch, x.kind, map[bool]string{true: "critical", false: "medium"}[x.verification == "live"],
-				"••••"+x.commit[:4], x.verification, x.history, 0.6+float64(num(x.commit)%40)/100, x.decision, x.note, by, decided); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
 // Play fills a tenant with the example company, one day after the other from
 // day -90 to day 0, and tells after each.
 func Play(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time, told func(day int, sum *engine.Summary)) error {
@@ -372,15 +326,17 @@ func Play(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time, tol
 			return err
 		}
 	}
-	for i, r := range [][3]string{{"github", "aster-retail/web", "done"}, {"github", "aster-retail/payments", "done"}, {"github", "aster-retail/infra", "done"}, {"github", "aster-retail/design-system", "none"}, {"gitlab", "platform/helm-charts", "none"}, {"bitbucket", "legacy/warehouse-app", "none"}} {
-		var hist any
-		if r[2] == "done" {
-			hist = w.today.AddDate(0, 0, -39)
-		}
-		if _, err := db.Pool.Exec(ctx, s.SQL(`INSERT INTO {code_repository} (id, tenant_id, code_host, path, is_private, last_scanned_at, last_commit, history_status, history_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`),
-			"rep-"+ids.Hash(t.ID, r[1])[:20], t.ID, r[0], r[1], r[1] != "aster-retail/design-system", w.today.Add(-time.Duration(40+i*7)*time.Minute), ids.Hash(r[1])[:12], r[2], hist); err != nil {
-			return err
-		}
+	if err := SecretTables(ctx, db, s); err != nil {
+		return err
+	}
+	if err := w.codeHosts(ctx, db, t); err != nil {
+		return err
+	}
+	if err := w.scanned(ctx, db, t); err != nil {
+		return err
+	}
+	if err := w.incidents(ctx, db, t); err != nil {
+		return err
 	}
 	for ; w.day <= 0; w.day++ {
 		w.now = w.today.AddDate(0, 0, w.day)

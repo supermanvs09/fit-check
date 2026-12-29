@@ -140,9 +140,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <title>{`${waiting ? `(${waiting}) ` : ""}${here ? itemOf(path)!.label : workspace.name} · Deep Algorithms`}</title>
       <a href="#main" className="sr-only z-[80] rounded-md bg-brand px-3 py-2 text-on-brand focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       <div className={cn("hidden shrink-0 md:flex print:hidden", small && "relative z-40 w-[4.75rem]")}>
-      <aside ref={menu} aria-label="Main menu" data-rail={rail || undefined} className={cn("relative flex shrink-0 flex-col rounded-2xl border bg-side transition-[width] duration-200", rail ? "w-[4.75rem]" : "w-[16.75rem] tight:w-[15.25rem]", over && "shadow-pop")}>
+      <aside ref={menu} aria-label="Main menu" data-rail={rail || undefined} className={cn("relative flex shrink-0 flex-col rounded-2xl bg-side transition-[width] duration-200", rail ? "w-[4.75rem]" : "w-[16.75rem] tight:w-[15.25rem]", over && "shadow-pop")}>
         <Side badges={b} rail={rail} onPick={over ? () => setRail(true) : undefined} />
-        <Tip side="right" text={rail ? "Wider menu" : "Narrow menu"}><button type="button" aria-label={rail ? "Wider menu" : "Narrow menu"} aria-expanded={!rail} onClick={fold} className="absolute -right-3.5 top-[24px] z-30 grid size-7 place-items-center rounded-full border bg-surface text-ink-2 shadow-btn transition-colors hover:border-line-strong hover:text-ink"><CaretDoubleLeftIcon className={cn("size-3.5 transition-transform", rail && "rotate-180")} /></button></Tip>
+        <Tip side="right" text={rail ? "Wider menu" : "Narrow menu"}><button type="button" aria-label={rail ? "Wider menu" : "Narrow menu"} aria-expanded={!rail} onClick={fold} className="absolute -right-3.5 top-[24px] z-30 grid size-7 place-items-center rounded-full bg-surface text-ink-2 shadow-spot transition-colors hover:text-ink dark:bg-active"><CaretDoubleLeftIcon className={cn("size-3.5 transition-transform", rail && "rotate-180")} /></button></Tip>
       </aside>
       </div>
       <div className="min-w-0 md:flex md:flex-1 md:flex-col">
@@ -183,7 +183,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <RDialog.Root open={drawer} onOpenChange={setDrawer}>
         <RDialog.Portal>
           <RDialog.Overlay className="fade-in fixed inset-0 z-50 bg-black/35 dark:bg-black/60" />
-          <RDialog.Content aria-describedby={undefined} className="sheet-in fixed inset-y-2 right-2 z-50 flex w-[19rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-2xl border bg-side shadow-pop"><RDialog.Title className="sr-only">Menu</RDialog.Title><RDialog.Close aria-label="Close menu" className="absolute right-3 top-4 z-10 grid size-10 place-items-center rounded-md bg-side text-ink-2"><XIcon className="size-5" /></RDialog.Close><Side badges={b} onGo={() => setDrawer(false)} /></RDialog.Content>
+          <RDialog.Content aria-describedby={undefined} className="sheet-in fixed inset-y-2 right-2 z-50 flex w-[19rem] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-2xl bg-side shadow-pop"><RDialog.Title className="sr-only">Menu</RDialog.Title><RDialog.Close aria-label="Close menu" className="absolute right-3 top-4 z-10 grid size-10 place-items-center rounded-md bg-side text-ink-2"><XIcon className="size-5" /></RDialog.Close><Side badges={b} onGo={() => setDrawer(false)} /></RDialog.Content>
         </RDialog.Portal>
       </RDialog.Root>
       <Idle out={out} />

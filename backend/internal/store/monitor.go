@@ -127,6 +127,13 @@ func watched(mode string) string {
 
 // combine writes out one of the names above.
 func (s Schema) combine(name string) (string, bool) {
+	q, ok := s.secrets(name)
+	if !ok {
+		q, ok = s.incidents(name)
+	}
+	if ok {
+		return "(" + s.SQL(q) + ")", true
+	}
 	b, ok := combined[name]
 	if !ok {
 		return "", false
@@ -149,8 +156,10 @@ var seen = struct {
 	sync.RWMutex
 	at      map[string]time.Time
 	is      map[string]bool
-	scanned map[string]bool // see posture.go
-}{at: map[string]time.Time{}, is: map[string]bool{}, scanned: map[string]bool{}}
+	scanned map[string]bool            // see posture.go
+	itdr    map[string]itdr            // see itdr.go
+	secrets map[string]map[string]bool // the tables of the secret scanner, see secrets.go
+}{at: map[string]time.Time{}, is: map[string]bool{}, scanned: map[string]bool{}, secrets: map[string]map[string]bool{}, itdr: map[string]itdr{}}
 
 // Monitored reports whether the monitor's tables are in this schema.
 func (s Schema) Monitored() bool {
@@ -174,15 +183,18 @@ func (d *DB) Look(ctx context.Context, s Schema) error {
 // LookNow is Look without waiting for the minute to be over.
 func (d *DB) LookNow(ctx context.Context, s Schema) error {
 	var n int
-	if err := d.Pool.QueryRow(ctx, "SELECT count(*) FROM unnest($1::text[]) t WHERE to_regclass($2 || '.' || t) IS NOT NULL", MonitorTables, s.name).Scan(&n); err != nil {
+	var scanned bool
+	var names []string
+	if err := d.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM unnest($2::text[]) t WHERE to_regclass($1 || '.' || t) IS NOT NULL), (`+scannedSQL+`),
+			(SELECT coalesce(array_agg(relname::text), '{}') FROM pg_class WHERE relnamespace = to_regnamespace($1) AND relkind IN ('r','p') AND relname LIKE 'secscan\_%')`, s.name, MonitorTables).Scan(&n, &scanned, &names); err != nil {
 		return err
 	}
-	var scanned bool
-	if err := d.Pool.QueryRow(ctx, scannedSQL, s.name).Scan(&scanned); err != nil {
-		return err
+	secrets := map[string]bool{}
+	for _, t := range names {
+		secrets[t] = true
 	}
 	seen.Lock()
-	seen.at[s.name], seen.is[s.name], seen.scanned[s.name] = time.Now(), n == len(MonitorTables), scanned
+	seen.at[s.name], seen.is[s.name], seen.scanned[s.name], seen.secrets[s.name] = time.Now(), n == len(MonitorTables), scanned, secrets
 	seen.Unlock()
 	return nil
 }

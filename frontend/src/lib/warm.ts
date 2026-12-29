@@ -13,7 +13,7 @@ import { placeOf, PLACES, type Item } from "@/components/places";
  */
 const page = 1, page_size = 25, MONTH = { window: "30d" }, ROOM: [string, Query?] = ["/filters"], TREND: [string, Query?] = ["/trends"];
 const ASKS: Record<string, [path: string, query?: Query][]> = {
-  "/home": [["/home"], TREND],
+  "/home": [["/home"], TREND, ["/incidents", { view: "open", page_size: 1 }]],
   "/notifications/alerts": [["/alerts", { status: "open", page, page_size }], TREND, ["/monitor", { days: 30 }]],
   "/notifications": [["/posture/findings", { page_size: 10, assigned_to: "me" }], ["/alerts", { page_size: 10, assigned_to: "me", status: "open,acknowledged" }], ["/plans", { page_size: 10, mine: true, status: "draft,approved,not_fixed" }]],
   "/inventory": [["/dashboard/overview"]],
@@ -33,7 +33,17 @@ const ASKS: Record<string, [path: string, query?: Query][]> = {
   "/posture": [["/posture/overview", MONTH], ["/posture/subjects", { page_size: 6 }], ["/posture/checks", { state: "failing", sort_by: "failed", page_size: 6 }]],
   "/posture/scores": [["/posture/subjects", { page, page_size, sort_by: "score", sort_order: "asc" }], ["/posture/overview", MONTH], ROOM],
   "/guardrails": [["/posture/checks", { page, page_size, sort_by: "severity" }]],
-  "/exposure": [["/exposure", { view: "review", page, page_size }], ["/exposure", { view: "review", verification: "live", page_size: 1 }]],
+  "/exposure": [["/exposure", { view: "review", page, page_size }], ["/exposure", { view: "review", verification: "live", page_size: 1 }], ["/repositories", { page_size: 100 }]],
+  ...Object.fromEntries(["confirmed", "fixed", "dismissed", "filtered"].map((view) => [`/exposure?view=${view}`, [["/exposure", { view, page, page_size }]]])),
+  "/exposure/history": [["/exposure", { view: "review", history: true, page, page_size }]],
+  "/exposure/repositories": [["/repositories", { page, page_size }]],
+  "/incidents": [["/incidents", { view: "open", page, page_size }]],
+  "/incidents?assigned=nobody": [["/incidents", { view: "open", assigned: "nobody", page, page_size }]],
+  "/incidents?view=resolved": [["/incidents", { view: "resolved", page, page_size }]],
+  "/incidents?view=minor": [["/incidents", { view: "minor", page, page_size }]],
+  "/incidents/accounts": [["/incidents/accounts", { page, page_size }]],
+  "/incidents/critical": [["/incidents/critical", { page, page_size }]],
+  "/incidents/rules": [["/incidents/rules", { page, page_size }]],
   "/investigations": [["/investigations", { page, page_size }], ["/anomalies/identities", { status: "new,suspicious", page_size: 50 }]],
   "/findings": [["/posture/findings", { page, page_size, sort_by: "risk" }], ROOM, TREND],
   "/approvals": [["/plans", { status: "in_review", page, page_size }]],
@@ -51,7 +61,7 @@ const ASKS: Record<string, [path: string, query?: Query][]> = {
   "/account": [["/me/sessions"]],
 };
 /** One thing on its own page. */
-const ONE: Record<string, string> = { records: "/records/", findings: "/posture/findings/", genome: "/behaviour/", plans: "/plans/", investigations: "/investigations/", guardrails: "/posture/checks/", integrations: "/connections/" };
+const ONE: Record<string, string> = { records: "/records/", findings: "/posture/findings/", genome: "/behaviour/", plans: "/plans/", investigations: "/investigations/", incidents: "/incidents/", guardrails: "/posture/checks/", integrations: "/connections/" };
 export function asks(href: string): [string, Query?][] {
   const whole = ASKS[href] ?? ASKS[href.split("?")[0]];
   if (whole && (ASKS[href] || !href.includes("?"))) return whole;

@@ -1,5 +1,5 @@
 "use client";
-import { AppWindowIcon, CertificateIcon, CpuIcon, FlowArrowIcon, FoldersIcon, KeyIcon, MaskHappyIcon, RobotIcon, ShieldCheckIcon, UsersThreeIcon, type Icon } from "@phosphor-icons/react";
+import { AppWindowIcon, CertificateIcon, CpuIcon, DesktopTowerIcon, FlowArrowIcon, FoldersIcon, GlobeSimpleIcon, KeyIcon, MaskHappyIcon, RobotIcon, ShieldCheckIcon, SirenIcon, UserIcon, UsersThreeIcon, type Icon } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
 import { useNames } from "@/lib/hooks";
 import { MARKS } from "./brand-marks";
@@ -7,16 +7,19 @@ import { ACTIONS, SERVICES } from "./service-marks";
 import { hueOf, Tip } from "./ui";
 import { VENDORS } from "./vendor-marks";
 
+const SAME: Record<string, string> = { azure_devops: "azure", codecommit: "aws", active_directory: "microsoft", windows: "microsoft", defender: "microsoft", m365: "microsoft" };
 /** The platform's own mark, in its own colours. */
 export function PlatformMark({ name, className }: { name: string; className?: string }) {
   if (name === "ping") return <img src="/brand/ping.webp" alt="" width={120} height={120} draggable={false} className={cn("size-4 shrink-0 rounded-[18%]", className)} />; // eslint-disable-line @next/next/no-img-element -- PingOne publishes its mark only as a picture
-  const m = MARKS[name === "azure_devops" ? "azure" : name];
+  const m = MARKS[SAME[name] ?? name];
   return m ? <svg viewBox={m[0]} className={cn("size-4 shrink-0", className)} aria-hidden dangerouslySetInnerHTML={{ __html: m[1] }} /> : <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center text-xs font-semibold uppercase", className)}>{name[0]}</span>;
 }
 /** Services of AWS that have an icon of their own, by the type of the object. */
 const SERVICE: [RegExp, string][] = [[/^aws_lambda/, "lambda"], [/^aws_ec2/, "ec2"], [/^aws_ecs/, "ecs"], [/^aws_eks/, "eks"], [/^aws_codebuild/, "codebuild"], [/^aws_s3/, "s3"], [/^aws_rds/, "rds"], [/^aws_dynamodb/, "dynamodb"], [/^aws_secretsmanager/, "secrets"], [/^aws_ssm/, "ssm"], [/^aws_acm/, "acm"], [/^aws_kms/, "kms"], [/^aws_sqs/, "sqs"], [/^aws_sns/, "sns"], [/^aws_(iam|access_key|managed|inline|oidc|sts|permission|root)/, "iam"]];
 /** What kind of thing it is: a small sign on its own colour, the same on every platform. */
 const KINDS: [RegExp, string, Icon][] = [
+  [/^incident$/, "#cf3a16", SirenIcon], [/^computer$/, "#5f6368", DesktopTowerIcon], [/^address$/, "#5f6368", GlobeSimpleIcon],
+  [/^(entra_|okta_|ping_|google_|ad_|guest_)?(user|person|human)$/, "#3f6f8f", UserIcon],
   [/access_key|_token|secret|_pat|_jwt|password|scram|key_auth|basic_auth|deploy_key|app_key|_jwk|credential$|hmac|oauth2$/, "#9a5b00", KeyIcon],
   [/cert/, "#2a8453", CertificateIcon],
   [/directory_role|admin_role|custom_role|clusterrole|rbac|k8s_role$|jenkins_role|kafka_role|github_role|vault_policy|managed_policy|inline_policy|rmq_tag|app_role|permission|acl/, "#5f6368", ShieldCheckIcon],

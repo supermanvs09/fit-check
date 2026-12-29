@@ -88,7 +88,7 @@ func (a *API) home(c *web.Ctx) (any, error) {
 				AND NOT EXISTS (SELECT 1 FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id AND v.approver = ` + me + `)` + see(c.Can(authz.Approve)) + on("r.platform", "r.connection_id") + ` ORDER BY r.submitted_at LIMIT 8)
 			UNION ALL (SELECT 'plan_apply', r.plan_id, r.title, CASE WHEN r.way = 'one_click' THEN 'The one-click fix stopped' WHEN r.due_at IS NULL THEN 'Approved, not carried out yet' ELSE 'Due ' || to_char(r.due_at, 'FMDD Mon') END, r.risk_level, r.platform, r.updated_at, 1, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1), r.subject_id, '', '' FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status = 'approved' AND NOT EXISTS (SELECT 1 FROM {remediation_runs} u WHERE u.plan_id = r.plan_id AND u.status IN ('queued','running'))` + see(c.Can(authz.Write)) + on("r.platform", "r.connection_id") + ` ORDER BY r.due_at NULLS LAST LIMIT 8)
 			UNION ALL (SELECT 'alert', l.id, l.title, l.detail, l.severity, l.platform, l.last_at, 2, (SELECT o.type FROM {object_index} o WHERE o.id = l.subject_id LIMIT 1), l.subject_id, l.kind, l.ref_id FROM {all_alert} l WHERE l.tenant_id = ` + t + ` AND l.status = 'open'` + on("l.platform", "l.connection_id") + ` ORDER BY array_position(ARRAY['critical','high','medium','low'], l.severity::text), l.last_at DESC LIMIT 12)
-			UNION ALL (SELECT 'leak', f.id, f.secret_type || ' in ' || f.repository_path, f.file_path, f.severity, coalesce(f.code_host, ''), f.detected_at, 2, NULL, NULL, 'exposed_secret', '' FROM {secret_finding} f WHERE f.tenant_id = ` + t + ` AND f.detection_status = 'active' AND f.decision IS NULL
+			UNION ALL (SELECT 'leak', f.id, f.secret_type || ' in ' || f.repository_path, f.file_path, f.severity, coalesce(f.code_host, ''), f.detected_at, 2, NULL, NULL, 'exposed_secret', '' FROM {all_leak} f WHERE f.tenant_id = ` + t + ` AND ` + leakViews["review"] + `
 				AND NOT EXISTS (SELECT 1 FROM {all_alert} l WHERE l.kind = 'exposed_secret' AND l.ref_id = f.id AND l.status = 'open')` + see(c.Can(authz.Exposure) && s.empty()) + ` ORDER BY f.detected_at DESC LIMIT 4)
 			UNION ALL (SELECT 'anomaly', x.id, x.title, x.observed, x.severity, x.platform, x.last_at, 2, p.principal_type, p.id, x.kind, '' FROM {all_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = ` + t + ` AND x.status = 'new' AND x.source = 'own'
 				AND NOT EXISTS (SELECT 1 FROM {all_alert} l WHERE l.kind = 'anomaly' AND l.subject_id = x.principal_id AND l.status = 'open')` + see(c.Can(authz.Write)) + on("p.platform", "p.connection_id") + ` ORDER BY x.last_at DESC LIMIT 4)
@@ -105,9 +105,20 @@ func (a *API) home(c *web.Ctx) (any, error) {
 		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status = 'approved' AND NOT EXISTS (SELECT 1 FROM {remediation_runs} u WHERE u.plan_id = r.plan_id AND u.status IN ('queued','running'))` + on("r.platform", "r.connection_id") + `) AS plans_apply,
 		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status IN ('draft','in_review','approved','applied','not_fixed')` + on("r.platform", "r.connection_id") + `) AS plans_open,
 		(SELECT count(*) FROM {all_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = ` + t + ` AND x.status = 'new'` + on("p.platform", "p.connection_id") + `) AS anomalies,
-		(SELECT count(*) FROM {secret_finding} f WHERE f.tenant_id = ` + t + ` AND f.detection_status = 'active' AND f.decision IS NULL` + see(c.Can(authz.Exposure)) + `) AS leaks,
+		(SELECT count(*) FROM {all_leak} f WHERE f.tenant_id = ` + t + ` AND ` + leakViews["review"] + see(c.Can(authz.Exposure)) + `) AS leaks,
 		(SELECT count(*) FROM {investigation} i WHERE i.tenant_id = ` + t + ` AND i.status <> 'closed') AS investigations`
-	part("waiting", func() (any, error) { return c.One(waiting, args.List...) })
+	part("waiting", func() (any, error) {
+		raw, err := c.One(waiting, args.List...)
+		if err != nil {
+			return nil, err
+		}
+		out := obj{}
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return nil, err
+		}
+		out["incidents"], err = a.openIncidents(c)
+		return out, err
+	})
 
 	parts := map[string]func(*store.Args) string{
 		"expiring": func(args *store.Args) string {

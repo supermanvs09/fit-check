@@ -1,4 +1,4 @@
-import { BinocularsIcon, PulseIcon, ChartDonutIcon, CheckCircleIcon, ListChecksIcon, ListNumbersIcon, StampIcon, UsersFourIcon, IdentificationCardIcon, ClockCounterClockwiseIcon, FileTextIcon, FingerprintIcon, GaugeIcon, GearSixIcon, GraphIcon, HouseIcon, KeyIcon, PlugsConnectedIcon, DnaIcon, TrayIcon, ScrollIcon, SirenIcon, StackIcon, UserGearIcon, UsersThreeIcon, WarningDiamondIcon, WrenchIcon, EyeSlashIcon, SquaresFourIcon, BuildingsIcon, LockKeyIcon, HandshakeIcon, IdentificationBadgeIcon, UserCircleIcon, type Icon } from "@phosphor-icons/react";
+import { BinocularsIcon, GitBranchIcon, FireIcon, LightningIcon, ShieldWarningIcon, UserFocusIcon, PulseIcon, ChartDonutIcon, CheckCircleIcon, ListChecksIcon, ListNumbersIcon, StampIcon, UsersFourIcon, IdentificationCardIcon, ClockCounterClockwiseIcon, FileTextIcon, FingerprintIcon, GaugeIcon, GearSixIcon, GraphIcon, HouseIcon, KeyIcon, PlugsConnectedIcon, DnaIcon, TrayIcon, ScrollIcon, SirenIcon, StackIcon, UserGearIcon, UsersThreeIcon, WarningDiamondIcon, WrenchIcon, EyeSlashIcon, SquaresFourIcon, BuildingsIcon, LockKeyIcon, HandshakeIcon, IdentificationBadgeIcon, UserCircleIcon, type Icon } from "@phosphor-icons/react";
 import type { Can, Home } from "@/lib/types";
 
 export type Badges = Home["waiting"];
@@ -32,7 +32,17 @@ export const PLACES: Place[] = [
     { href: "/posture/scores", empty: "The score of every connection, type, identity and credential.", label: "Scores", icon: ListNumbersIcon, words: "weakest band healthy critical" },
     { href: "/guardrails", empty: "What every identity is measured against, and what is not met.", label: "Guardrails", icon: ListChecksIcon, words: "policies measures" },
   ] },
-  { label: "Credential exposure", part: "Risks", icon: EyeSlashIcon, badge: "leaks", need: "exposure", items: [{ href: "/exposure", empty: "Working secrets that a scanner found in source code.", label: "Credential exposure", icon: EyeSlashIcon, words: "leaks exposed secrets code scanning repositories", need: "exposure" }] },
+  { label: "Credential exposure", part: "Risks", icon: EyeSlashIcon, badge: "leaks", need: "exposure", items: [
+    { href: "/exposure", empty: "Working secrets that a scanner found in source code.", label: "Found secrets", icon: EyeSlashIcon, badge: "leaks", words: "credential exposure leaks exposed secrets code scanning", need: "exposure" },
+    { href: "/exposure/history", empty: "Secrets that were taken out of the code, but that older versions of it still show.", label: "In the history", icon: ClockCounterClockwiseIcon, words: "old commits deep scan git history secrets", need: "exposure" },
+    { href: "/exposure/repositories", empty: "What the scanner reads, when it last did, and which histories it searched.", label: "Repositories", icon: GitBranchIcon, words: "github bitbucket codecommit branches scan", need: "exposure" },
+  ] },
+  { label: "Incident management", part: "Response", icon: ShieldWarningIcon, badge: "incidents", items: [
+    { href: "/incidents", empty: "Attacks that your threat detection put together from single events, the most urgent first.", label: "Incidents", icon: ShieldWarningIcon, badge: "incidents", words: "itdr attack chain mitre priority p1 threat detection response" },
+    { href: "/incidents/accounts", empty: "Every account that was part of an incident, and what still has to be done about it.", label: "Affected identities", icon: UserFocusIcon, words: "itdr compromised accounts users hosts" },
+    { href: "/incidents/critical", empty: "Every single event of the highest severity, in an incident or not.", label: "Critical activity", icon: FireIcon, words: "itdr events mitre technique severity" },
+    { href: "/incidents/rules", empty: "What your threat detection fired on, once for each account.", label: "Rules triggered", icon: LightningIcon, words: "itdr detections findings suppress accept" },
+  ] },
   { label: "Threat investigation", part: "Response", icon: BinocularsIcon, items: [{ href: "/investigations", empty: "One place for a suspicion: who is involved, what happened and what they could reach.", label: "Threat investigation", icon: BinocularsIcon, words: "incident case timeline" }] },
   { label: "Remediation", part: "Response", icon: WrenchIcon, badge: "plans_review", items: [
     { href: "/findings", empty: "Everything that should be fixed, on what, and the steps that fix it.", label: "Findings", icon: WarningDiamondIcon, words: "issues problems failed posture" },

@@ -16,6 +16,7 @@ import (
 type Config struct {
 	Addr           string
 	DatabaseURL    string
+	ThreatsURL     string // the database with the incidents, if it is another one
 	RegistrySchema string
 	JWTSecret      []byte
 	AccessTTL      time.Duration
@@ -91,6 +92,7 @@ func Load() (*Config, error) {
 	c := &Config{
 		Addr:           env("NHI_ADDR", ":8080"),
 		DatabaseURL:    env("NHI_DATABASE_URL", ""),
+		ThreatsURL:     env("NHI_ITDR_DATABASE_URL", ""),
 		RegistrySchema: env("NHI_REGISTRY_SCHEMA", "on_prem_tenant_records"),
 		BaseDomain:     strings.ToLower(env("NHI_BASE_DOMAIN", "")),
 		PublicURL:      strings.TrimRight(env("NHI_PUBLIC_URL", "http://localhost:3000"), "/"),

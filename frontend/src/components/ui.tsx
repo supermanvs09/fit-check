@@ -145,7 +145,7 @@ export function Page({ title, about, actions, children, wide, back, face }: { fa
           <div className="flex items-center gap-4">
             {face}
             <div className="min-w-0">
-              <h1 title={typeof title === "string" && title.length > 60 ? title : undefined} className="line-clamp-3 text-2xl wrap-anywhere max-md:text-[1.4rem] max-md:leading-8">{menu ? <><span className="min-[1200px]:hidden">{tab.place.label}<span className="sr-only">, {tab.item.label}</span></span><span className="max-[1199px]:hidden">{title}</span></> : tab ? <>{tab.place.label}<span className="sr-only">, {tab.item.label}</span></> : title}</h1>
+              <h1 title={typeof title === "string" && title.length > 60 ? title : undefined} className={cn("line-clamp-3 wrap-anywhere max-md:text-[1.4rem] max-md:leading-8", typeof title === "string" && title.length > 40 ? "text-[1.375rem] leading-8" : "text-2xl")}>{menu ? <><span className="min-[1200px]:hidden">{tab.place.label}<span className="sr-only">, {tab.item.label}</span></span><span className="max-[1199px]:hidden">{title}</span></> : tab ? <>{tab.place.label}<span className="sr-only">, {tab.item.label}</span></> : title}</h1>
               {about && <div className="mt-0.5 max-w-[110ch] text-ink-2">{about}</div>}
             </div>
           </div>

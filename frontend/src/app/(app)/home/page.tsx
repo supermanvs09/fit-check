@@ -6,6 +6,7 @@ import { Apps } from "@/components/apps";
 import { PlatformTile } from "@/components/brand";
 import { Deck } from "@/components/deck";
 import { Gauge } from "@/components/gauge";
+import { Ongoing } from "@/components/incident";
 import { Score } from "@/components/labels";
 import { Open, Wins } from "@/components/score";
 import { Start } from "@/components/start";
@@ -123,7 +124,7 @@ export default function HomePage() {
   if (list && !list.length) return <Start title={title} />;
   return (
     <Page wide title={title} about={scope.all || !scope.ready ? undefined : <>You see {scope.platforms.length ? scope.platforms.map(n.platform).join(", ") : `${scope.connections.length} chosen connections`} only. <button type="button" className="text-brand-ink hover:underline" onClick={() => scope.set({})}>Show everything</button></>}>
-      <Load page q={q} skeleton={<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"><Panel><Loading rows={6} className="p-0" /></Panel><Panel title="Posture score"><Loading rows={5} className="p-0" /></Panel></div>}>{(h) => <Everything h={h} />}</Load>
+      <Load page q={q} skeleton={<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"><Panel><Loading rows={6} className="p-0" /></Panel><Panel title="Posture score"><Loading rows={5} className="p-0" /></Panel></div>}>{(h) => <><Ongoing urgent={h.waiting.incidents > 0} /><Everything h={h} /></>}</Load>
     </Page>
   );
 }

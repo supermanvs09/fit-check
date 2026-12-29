@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { ago, country, dateTime, human, int } from "@/lib/format";
 import { useAct, useCan, useGet, useParam } from "@/lib/hooks";
 import type { Alert, AlertCounts, AlertFull, Anomaly, PageOf } from "@/lib/types";
-import { OddCards } from "@/components/anomaly";
+import { Evidence } from "@/components/anomaly";
 import { PlatformTile } from "@/components/brand";
 import { FindingDrawer, PersonSelect, Said } from "@/components/finding";
 import { Owner, Score, Severity, SEVS, Status, TypeTag, usePerson, Who } from "@/components/labels";
@@ -72,7 +72,7 @@ function AlertDrawer({ id, row, onClose }: { id: string; row?: Alert; onClose: (
             {/* what happened comes first, then what is known about it */}
             <div className="mb-7 space-y-4 empty:hidden">
             {a.detail && <Said className="mt-0">{a.detail}</Said>}
-            {odds.length > 0 && <OddCards items={odds.map((x) => ({ ...x, rule_about: null }))} trial={trial} />}
+            {odds.length > 0 && <div className="overflow-hidden rounded-lg border"><Evidence items={odds.map((x) => ({ ...x, rule_about: null }))} trial={trial} /></div>}
             {facts(full).length > 0 && <section className="rounded-lg border"><h3 className="border-b bg-soft px-4 py-2.5 font-medium">What was found</h3><dl className="divide-y px-4">{facts(full).map(([k, v]) => <div key={k} className="flex justify-between gap-4 py-2.5"><dt className="shrink-0 text-ink-2">{k}</dt><dd className="min-w-0 wrap-anywhere text-right">{v}</dd></div>)}</dl></section>}
             </div>
             <Rows className="gap-y-5 sm:grid-cols-[11rem_1fr]" items={[

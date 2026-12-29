@@ -233,8 +233,8 @@ func (a *API) tableReport(c *web.Ctx, s scope, d *report.Doc, kind string, limit
 		order, types = "o.detected_at DESC, o.id DESC", []int{4}
 	case "exposure":
 		cols = []column{{Name: "Found", Width: 13}, {Name: "Secret", Width: 16}, {Name: "Repository", Width: 24}, {Name: "File", Width: 30}, {Name: "Line", Width: 7, Right: true}, {Name: "Still works", Width: 10}, {Name: "State", Width: 12}, {Name: "Belongs to", Width: 24}, {Name: "Committed by", Width: 24}}
-		sel, from = `f.detected_at, replace(f.secret_type, '_', ' '), f.repository_path, f.file_path, f.line_number, CASE f.verification WHEN 'live' THEN 'Yes' WHEN 'dead' THEN 'No' ELSE 'Unknown' END, CASE WHEN f.detection_status <> 'active' THEN 'Fixed' WHEN f.decision = 'real' THEN 'Confirmed' WHEN f.decision = 'false_alarm' THEN 'False alarm' WHEN f.decision = 'accepted' THEN 'Accepted' ELSE 'To review' END,
-			(SELECT coalesce(p.display_name, k.display_name, k.native_id) FROM {credential} k LEFT JOIN {principal} p ON p.id = k.principal_id WHERE k.tenant_id = f.tenant_id AND k.fingerprint = f.fingerprint LIMIT 1), f.committer_email`, "{secret_finding} f WHERE f.tenant_id = "+t
+		sel, from = `f.detected_at, replace(f.secret_type, '_', ' '), f.repository_path, f.file_path, f.line_number, CASE f.verification WHEN 'live' THEN 'Yes' WHEN 'dead' THEN 'No' WHEN 'unchecked' THEN 'Not tried' ELSE 'Unknown' END, CASE WHEN f.detection_status <> 'active' THEN 'Fixed' WHEN f.decision = 'real' THEN 'Confirmed' WHEN f.decision = 'false_alarm' THEN 'False alarm' WHEN f.decision = 'accepted' THEN 'Accepted' ELSE 'To review' END,
+			(SELECT coalesce(p.display_name, k.display_name, k.native_id) FROM {credential} k LEFT JOIN {principal} p ON p.id = k.principal_id WHERE k.id = f.credential_id), f.committer_email`, "{all_leak} f WHERE f.lane IN ('likely','unsure') AND f.tenant_id = "+t
 		order = "f.detected_at DESC, f.id"
 		if !s.empty() {
 			d.Scope = "all code repositories"

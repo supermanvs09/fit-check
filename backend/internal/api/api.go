@@ -141,6 +141,17 @@ func (a *API) Handler() http.Handler {
 	on("GET /repositories", authz.Exposure, "REPOSITORIES_LOAD_FAILED", a.repositories)
 	on("POST /repositories/{id}/history", authz.Exposure, "REPOSITORY_SAVE_FAILED", a.scanHistory)
 
+	// incidents of the company's threat detection
+	on("GET /incidents", authz.Read, "INCIDENTS_LOAD_FAILED", a.incidents)
+	on("GET /incidents/{id}", authz.Read, "INCIDENT_LOAD_FAILED", a.incident)
+	on("POST /incidents/actions", authz.Write, "INCIDENT_SAVE_FAILED", a.actOnIncidents)
+	on("POST /incidents/{id}/steps/{step}", authz.Write, "INCIDENT_SAVE_FAILED", a.doneByHand)
+	on("GET /incidents/accounts", authz.Read, "INCIDENTS_LOAD_FAILED", a.affected)
+	on("GET /incidents/critical", authz.Read, "INCIDENTS_LOAD_FAILED", a.criticalActivity)
+	on("GET /incidents/rules", authz.Read, "RULES_LOAD_FAILED", a.triggered)
+	on("GET /incidents/rules/{id}", authz.Read, "RULE_LOAD_FAILED", a.oneTriggered)
+	on("POST /incidents/rules/actions", authz.Write, "RULE_SAVE_FAILED", a.actOnTriggered)
+
 	// what identities do
 	on("GET /activity", authz.Read, "ACTIVITY_LOAD_FAILED", a.activity)
 	on("GET /activity/summary", authz.Read, "ACTIVITY_LOAD_FAILED", a.activitySummary)

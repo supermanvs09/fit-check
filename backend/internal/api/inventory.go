@@ -23,7 +23,7 @@ func (a *API) meta(c *web.Ctx) (any, error) {
 	for _, q := range catalog.Quicks {
 		quick[q.Platform] = append(quick[q.Platform], obj{"name": q.Name, "about": q.About, "risk_level": q.Risk})
 	}
-	return obj{"one_click": quick, "platforms": catalog.Platforms, "pillars": catalog.Pillars, "categories": catalog.Categories, "subject_types": types, "penalty": catalog.Penalty}, nil
+	return obj{"one_click": quick, "platforms": catalog.Platforms, "code_hosts": catalog.CodeHosts, "pillars": catalog.Pillars, "categories": catalog.Categories, "subject_types": types, "penalty": catalog.Penalty}, nil
 }
 
 func (a *API) filters(c *web.Ctx) (any, error) {
@@ -255,8 +255,8 @@ func (a *API) credential(c *web.Ctx) (any, error) {
 	}
 	out, err := c.One(`SELECT (SELECT row_to_json(x) FROM (SELECT `+credentialCols+`, c.file_system_path, c.fingerprint, c.tenant_id) x) AS credential,
 		(SELECT row_to_json(x) FROM (SELECT p.id, p.display_name, p.resource_path, p.principal_type, p.identity_class, p.nhi_subtype, p.is_privileged, `+statusOf+` AS status FROM {principal} p WHERE p.id = c.principal_id) x) AS principal,
-		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, scanner_name, repository_path, file_path, line_number, committer_email, detection_status, detected_at, remediated_at FROM {secret_finding} f
-			WHERE f.tenant_id = c.tenant_id AND f.fingerprint = c.fingerprint ORDER BY detected_at DESC) x) AS findings
+		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, scanner_name, repository_path, file_path, line_number, committer_email, detection_status, detected_at, remediated_at FROM {all_leak} f
+			WHERE f.tenant_id = c.tenant_id AND f.credential_id = c.id ORDER BY detected_at DESC) x) AS findings
 		FROM {credential} c WHERE c.tenant_id = $1 AND c.id = $2 AND c.deleted_at IS NULL`, c.Tenant.ID, c.R.PathValue("id"))
 	if err == nil && out == nil {
 		return nil, web.Missing("CREDENTIAL_NOT_FOUND", "This credential does not exist any more")

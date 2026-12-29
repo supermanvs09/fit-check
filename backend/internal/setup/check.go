@@ -45,8 +45,8 @@ var sources = []source{
 	{"Posture", "days of history", "the posture engine", "SELECT count(DISTINCT snapshot_date), max(snapshot_date)::timestamptz, NULL FROM {ispm_subject_posture_daily} WHERE tenant_id = $1", 48 * time.Hour, false},
 	{"Remediation", "open findings", "the posture engine", "SELECT count(*), max(last_seen), NULL FROM {ispm_nhi_findings} WHERE tenant_id = $1 AND status = 'open'", 0, false},
 	{"Remediation", "platforms with one-click fix", "the console", "SELECT count(*), NULL::timestamptz, string_agg(DISTINCT platform, ', ') FROM {ispm_connection_settings} WHERE tenant_id = $1 AND one_click_enabled", 0, false},
-	{"Credential exposure", "repositories that are searched", "the secret scanner", "SELECT count(*), max(last_scanned_at), NULL FROM {code_repository} WHERE tenant_id = $1", 48 * time.Hour, false},
-	{"Credential exposure", "secrets found in code", "the secret scanner", "SELECT count(*), max(detected_at), NULL FROM {secret_finding} WHERE tenant_id = $1", 0, false},
+	{"Credential exposure", "repositories that are searched", "the secret scanner", "SELECT count(*), max(last_scanned_at), string_agg(DISTINCT code_host, ', ') FROM {all_repository} r WHERE tenant_id = $1", 48 * time.Hour, false},
+	{"Credential exposure", "secrets found in code", "the secret scanner", "SELECT count(*), max(detected_at), string_agg(DISTINCT code_host, ', ') FROM {all_leak} f WHERE tenant_id = $1", 0, false},
 }
 
 // Check writes for every page where its data comes from, how much there is and
@@ -93,6 +93,18 @@ func Check(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer) er
 
 	// what is there but cannot be shown
 	lost := []string{}
+	if err := incidents(ctx, db, t, out, &missing, &lost); err != nil {
+		return err
+	}
+	if t.Schema.Secrets() {
+		var n int
+		if err := db.Pool.QueryRow(ctx, t.Schema.SQL("SELECT count(*) FROM {secscan_findings} WHERE client_id NOT IN (SELECT x.client_id FROM "+store.Accounts+" x WHERE x.tenant_id = $1)"), t.ID).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			lost = append(lost, fmt.Sprintf("found by the secret scanner for accounts that are not connected here, and not shown: %d", n))
+		}
+	}
 	for _, q := range []struct{ sql, say string }{
 		{"SELECT count(*) FROM {platform_connection} WHERE tenant_id <> $1", "%d connections belong to another company id and are not shown"},
 		{"SELECT count(*) FROM {principal} WHERE tenant_id <> $1", "%d identities belong to another company id and are not shown"},
@@ -148,6 +160,52 @@ func Check(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer) er
 	fmt.Fprintf(out, "To do (%d):\n", len(missing))
 	for _, m := range missing {
 		fmt.Fprintln(out, "  - "+m)
+	}
+	return nil
+}
+
+// incidents says where the threat detection of the company writes, and which
+// of its columns nobody could make sense of.
+func incidents(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer, missing, lost *[]string) error {
+	fmt.Fprintln(out, "Incident management")
+	if err := db.LookForIncidents(ctx, t); err != nil {
+		return err
+	}
+	id := t.Settings.IncidentTenant
+	if id == "" {
+		id = t.ID
+	}
+	for _, x := range [][3]string{{"incident", "incidents", ""}, {"incident_alert", "what fired in them", ""}, {"incident_action", "mitigations", "no tenant"}, {"triggered", "rules that fired", ""}} {
+		if !t.Schema.Incidents(x[0]) {
+			if x[0] == "triggered" && t.Schema.Incidents("incident_alert") {
+				fmt.Fprintf(out, "  %-8s %-36s worked out from what fired. Closing, accepting and assigning need the table itdr_findings\n", "ok", x[1])
+				continue
+			}
+			fmt.Fprintf(out, "  %-8s %-36s its table was not found\n", "MISSING", x[1])
+			*missing = append(*missing, "Incident management: "+x[1]+" (from the threat detection)")
+			continue
+		}
+		var mine, other int
+		sql := "SELECT count(*) FILTER (WHERE tenant_id IN ($1, '')), count(*) FILTER (WHERE tenant_id NOT IN ($1, '')) FROM {" + x[0] + "} x"
+		if x[2] != "" {
+			sql = "SELECT count(*) FILTER (WHERE $1 <> ''), 0 FROM {" + x[0] + "} x"
+		}
+		if err := db.Reader().QueryRow(ctx, t.Schema.SQL(sql), store.Direct([]any{id})...).Scan(&mine, &other); err != nil {
+			fmt.Fprintf(out, "  %-8s %-36s %v\n", "ERROR", x[1], err)
+			*missing = append(*missing, "Incident management: "+x[1]+" could not be read")
+			continue
+		}
+		state := "ok"
+		if mine == 0 {
+			state = "EMPTY"
+		}
+		fmt.Fprintf(out, "  %-8s %-36s %d\n", state, x[1], mine)
+		if other > 0 {
+			*lost = append(*lost, fmt.Sprintf("%s of another company id, and not shown: %d. If they are yours, set itdr_tenant_id", x[1], other))
+		}
+	}
+	if gone := t.Schema.UnknownIncidentColumns(); len(gone) > 0 {
+		*lost = append(*lost, "incident tables: "+strings.Join(gone, "; "))
 	}
 	return nil
 }

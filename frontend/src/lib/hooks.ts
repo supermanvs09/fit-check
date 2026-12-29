@@ -63,14 +63,16 @@ export function useExample(on = true) {
   return { ...q.data, inside: Boolean(me?.workspace.example), can, loaded: Boolean(q.data), make: () => make.mutate(), making: make.isPending, open: () => go.mutate("open"), leave: () => go.mutate("close"), going: go.isPending, drop: () => drop.mutate(), dropping: drop.isPending };
 }
 /** Places where source code is kept that are not connected themselves. */
-export const HOST: Record<string, string> = { github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", azure_devops: "Azure DevOps" };
+export const HOST: Record<string, string> = { github: "GitHub", gitlab: "GitLab", bitbucket: "Bitbucket", azure_devops: "Azure DevOps", codecommit: "AWS CodeCommit" };
+/** Where the threat detection looks besides the platforms that are connected here. */
+const ELSEWHERE: Record<string, string> = { active_directory: "Active Directory", windows: "Windows", defender: "Microsoft Defender", m365: "Microsoft 365", incident: "Incident" };
 /** Names of platforms and of every type of object, from the server, so that both sides use the same words. */
 export function useNames() {
   const { data } = useGet<Meta>("/meta", undefined, { stale: Infinity });
   return useMemo(() => {
     const platforms = Object.fromEntries((data?.platforms ?? []).map((p) => [p.key, p])), types = Object.assign({}, ...(data?.platforms ?? []).map((p) => p.types)) as Record<string, string>;
     return {
-      meta: data, platform: (k?: string | null) => (k ? platforms[k]?.name ?? HOST[k] ?? k : ""), short: (k?: string | null) => (k ? platforms[k]?.short ?? k : ""), of: (k: string) => platforms[k],
+      meta: data, platform: (k?: string | null) => (k ? platforms[k]?.name ?? HOST[k] ?? ELSEWHERE[k] ?? k : ""), short: (k?: string | null) => (k ? platforms[k]?.short ?? (k === "codecommit" ? "CodeCommit" : HOST[k]) ?? ELSEWHERE[k] ?? k : ""), of: (k: string) => platforms[k],
       type: (t?: string | null) => (t ? types[t] ?? t.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : ""), pillar: (k: string) => data?.pillars.find((p) => p.code === k)?.name ?? k, category: (k: string) => data?.categories.find((c) => c.code === k)?.name ?? k,
       kind: (k: string, n = 1) => data?.subject_types[k]?.[n === 1 ? 0 : 1] ?? k.replace(/_/g, " "),
     };

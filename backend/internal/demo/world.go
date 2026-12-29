@@ -58,18 +58,8 @@ type world struct {
 	rng   *rand.Rand
 	conns []*conn
 	by    map[string]*conn
-	leaks []leak
 	debts map[int][]debt
 	who   map[string]string // native id -> person who changed it, today
-}
-
-type leak struct {
-	cred, repo, file, branch, host, kind, commit, mail string
-	line, day                                          int
-	fixed                                              int // day it was fixed, 1 when it was not
-	decision, note                                     string
-	history                                            bool
-	verification                                       string
 }
 
 func (w *world) ago(days float64) *time.Time {

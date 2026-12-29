@@ -704,9 +704,9 @@ func (r *runner) dropAlerts() error {
 		}
 	}
 	// what has been put right needs nobody's attention any more
-	if err := r.exec(`UPDATE {alert} a SET status = 'closed', closed_by = 'posture engine', closed_at = $2, updated_at = $2 FROM {secret_finding} f
+	if err := r.exec(`UPDATE {alert} a SET status = 'closed', closed_by = 'posture engine', closed_at = $2, updated_at = $2 FROM {all_leak} f
 		WHERE a.tenant_id = $1 AND a.kind = 'exposed_secret' AND a.status <> 'closed' AND f.tenant_id = a.tenant_id AND f.id = a.ref_id
-			AND (f.detection_status <> 'active' OR f.decision = 'false_alarm')`, r.tenant, r.now); err != nil {
+			AND (f.detection_status <> 'active' OR f.decision = 'false_alarm' OR f.lane = 'hidden')`, r.tenant, r.now); err != nil {
 		return err
 	}
 	if err := r.exec(`UPDATE {alert} a SET status = 'closed', closed_by = 'posture engine', closed_at = $2, updated_at = $2 FROM {ispm_subject_posture} p

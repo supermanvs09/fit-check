@@ -75,8 +75,7 @@ func (a *API) record(c *web.Ctx) (any, error) {
 			FROM {binding} b LEFT JOIN {principal} w ON w.connection_id = $2 AND w.native_id = b.workload_ref AND w.deleted_at IS NULL WHERE b.principal_id = $1 AND b.deleted_at IS NULL ORDER BY b.is_wildcard_subject DESC NULLS LAST, b.sessions DESC LIMIT 200`, f.id, f.conn)
 		one("behaviour", "SELECT status, days_seen, days_needed, events, daily_mean, error_rate, updated_at, (SELECT count(*) FROM {all_anomaly} a WHERE a.principal_id = b.principal_id AND a.status IN ('new','suspicious')) AS anomalies FROM {all_baseline} b WHERE tenant_id = $1 AND principal_id = $2", t, f.id)
 	case "credential":
-		many("leaks", `SELECT f.id, f.code_host, f.repository_path, f.file_path, f.line_number, f.branch, f.commit_hash, f.detection_status, f.verification, f.decision, f.detected_at, f.remediated_at FROM {secret_finding} f JOIN {credential} c ON c.fingerprint = f.fingerprint AND c.tenant_id = f.tenant_id
-			WHERE c.id = $1 ORDER BY f.detected_at DESC LIMIT 50`, f.id)
+		many("leaks", `SELECT f.id, f.code_host, f.repository_path, f.file_path, f.line_number, f.branch, f.commit_hash, f.detection_status, f.verification, f.decision, f.detected_at, f.remediated_at FROM {all_leak} f WHERE f.tenant_id = $2 AND f.credential_id = $1 ORDER BY f.detected_at DESC LIMIT 50`, f.id, t)
 	case "access_role":
 		many("entitlements", entitlement+" FROM {entitlement} e WHERE e.role_id = $1 AND e.deleted_at IS NULL ORDER BY e.effect DESC, e.source_ref LIMIT 300", f.id)
 		many("holders", `SELECT o.id, o.kind, o.name, o.type, o.identity_class, x.scope, x.is_eligible_only AS eligible, sp.score, sp.band FROM {role_assignment} x JOIN {object_index} o ON o.id = x.assignee_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = $2 AND sp.subject_id = o.id

@@ -6,11 +6,11 @@ import { cn } from "@/lib/cn";
 import { country, date, dayMonth, human, int, percent, plural } from "@/lib/format";
 import { useCan, useGet } from "@/lib/hooks";
 import type { BehaveFull, Part, Signal } from "@/lib/types";
-import { bare, OddCards, useDecide } from "@/components/anomaly";
+import { bare, Evidence, useDecide } from "@/components/anomaly";
 import { Lines, Radar, RadarKey, Shares, WeekHours, type Spoke } from "@/components/charts";
 import { byHour, freshOf, misfit, span, spokes, weekdays } from "@/components/genome";
 import { PlatformTile } from "@/components/brand";
-import { SEVS, Status, TypeTag } from "@/components/labels";
+import { Status, TypeTag } from "@/components/labels";
 import { Stats } from "@/components/stats";
 import { Button, Empty, LinkButton, Load, Page, Panel } from "@/components/ui";
 
@@ -32,7 +32,7 @@ export default function BehaviourPage() {
                 </div>
               </Panel>
               <Panel className="xl:col-span-2" title={`${What} against what is normal`} about="30 days. The band is its normal range, a dot is a day with something that does not fit."><Lines area label={`${What} per day by ${b.name}`} height={240} data={b.daily} series={[{ key: "count", label: What, color: "var(--series-1)" }]} when={dayMonth} band={[Math.max(0, b.daily_mean - b.daily_stddev), b.daily_mean + b.daily_stddev, "Normal"]} marks={b.anomalies.map((a) => ({ date: a.last_at.slice(0, 10), text: bare({ ...a, principal_name: b.name }) }))} /></Panel>
-              <Panel className="xl:col-span-2" title="What does not fit" about={b.anomalies.length > 0 && `Usually it ${watched ? "uses" : "does"} ${usual}`} body={b.anomalies.length ? "p-0" : undefined} actions={can("write") && open.length > 1 && <Button size="sm" busy={decide.isPending} onClick={() => decide.mutate({ ids: open.map((a) => a.id), action: "expected" })}><CheckCheck />All were expected</Button>}>{b.anomalies.length ? <OddCards className="rounded-b-lg border-t bg-soft/60 p-4 sm:p-5" items={[...b.anomalies].sort((x, y) => Number(y.status === "new") - Number(x.status === "new") || SEVS.indexOf(x.severity) - SEVS.indexOf(y.severity)).map((a) => ({ ...a, principal_name: b.name }))} /> : <Empty title="Nothing unusual" className="py-6">It does what it always did.</Empty>}</Panel>
+              <Panel className="xl:col-span-2" title="What does not fit" about={b.anomalies.length > 0 && `Usually it ${watched ? "uses" : "does"} ${usual}`} body={b.anomalies.length ? "p-0" : undefined} actions={can("write") && open.length > 1 && <Button size="sm" busy={decide.isPending} onClick={() => decide.mutate({ ids: open.map((a) => a.id), action: "expected" })}><CheckCheck />All were expected</Button>}>{b.anomalies.length ? <Evidence className="border-t" items={b.anomalies.map((a) => ({ ...a, principal_id: b.id, principal_name: b.name }))} /> : <Empty title="Nothing unusual" className="py-6">It does what it always did.</Empty>}</Panel>
               <Panel title="When it works" about="By day and hour in UTC, darker means more"><WeekHours hours={b.hours} label={`When ${b.name} works`} /></Panel>
               {watched ? <Panel title={person ? "Apps it opens" : "What it signs in to"}><Shares label={person ? "Apps it opens" : "What it signs in to"} items={person ? share(b.actions, "new_app") : share(b.resources, "new_resource")} /></Panel> : <><Panel title="What it does"><Shares label="What it does" items={share(b.actions, "new_action")} /></Panel>
               <Panel title="What it touches"><Shares label="What it touches" items={share(b.resources, "new_resource")} /></Panel></>}

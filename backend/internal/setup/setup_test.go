@@ -78,7 +78,11 @@ func TestOnTopOfExistingData(t *testing.T) {
 	if err := setup.Check(t.Context(), k.DB, ten, &out); err != nil {
 		t.Fatal(err)
 	}
-	if x := out.String(); strings.Contains(x, "ERROR") || strings.Contains(x, "MISSING") || !strings.Contains(x, "credentials (from discovery)") {
+	// the threat detection has no tables here, and that is said for its four
+	// parts and for nothing else
+	x := out.String()
+	_, last, _ := strings.Cut(x, "Incident management\n")
+	if strings.Contains(x, "ERROR") || strings.Count(x, "MISSING") != 4 || strings.Count(last, "MISSING") != 4 || !strings.Contains(x, "credentials (from discovery)") {
 		t.Errorf("check:\n%s", x)
 	}
 	t.Log(out.String())

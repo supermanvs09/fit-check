@@ -195,7 +195,10 @@ func aboutIs(v []string) string {
 
 // What was new stands beside what is usual: usual lists the values seen most,
 // by_hour how much an identity does in each hour of the day.
-const anomalyCols = `x.id, x.principal_id, p.display_name AS principal_name, p.principal_type AS type, ` + aboutCol + `, x.platform, x.kind, x.severity, x.title, coalesce((SELECT h.networks->>x.observed FROM {monitor_habit} h WHERE x.signal = 'asn' AND h.principal_id = x.principal_id), x.observed) AS observed, x.expected, x.score, x.first_at, x.last_at, x.event_count, x.status, x.decided_by, x.decided_at, x.note,
+// The monitor stores a network by its number; its name is known from the habits.
+const observedCol = `coalesce((SELECT h.networks->>x.observed FROM {monitor_habit} h WHERE x.signal = 'asn' AND h.principal_id = x.principal_id), x.observed)`
+
+const anomalyCols = `x.id, x.principal_id, p.display_name AS principal_name, p.principal_type AS type, ` + aboutCol + `, x.platform, x.kind, x.severity, x.title, ` + observedCol + ` AS observed, x.expected, x.score, x.first_at, x.last_at, x.event_count, x.status, x.decided_by, x.decided_at, x.note,
 	x.source, x.signal, x.rule_id, x.rule_title, x.about AS rule_about, x.evidence,
 	CASE WHEN x.source = 'monitor' THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('name', coalesce((SELECT h.networks->>(n->>'value') FROM {monitor_habit} h WHERE x.signal = 'asn' AND h.principal_id = x.principal_id), n->>'value'), 'days', n->'days') ORDER BY o), '[]') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(x.evidence->'normal') = 'array' THEN x.evidence->'normal' ELSE '[]' END) WITH ORDINALITY t(n, o) WHERE o <= 6)
 		ELSE (SELECT jsonb_path_query_array(CASE x.kind WHEN 'new_action' THEN b.actions WHEN 'new_resource' THEN b.resources WHEN 'new_network' THEN b.networks WHEN 'new_country' THEN b.countries ELSE '[]' END, '$[0 to 5]') FROM {behaviour_baseline} b WHERE b.tenant_id = x.tenant_id AND b.principal_id = x.principal_id) END AS usual,
@@ -270,8 +273,8 @@ const worst = "array_position(ARRAY['critical','high','medium','low','info'], x.
 // that a person can judge one identity after the other.
 func (a *API) anomalous(c *web.Ctx) (any, error) {
 	return a.odd(c, func(pg web.Page, from, w string, args *store.Args) (any, error) {
-		return list(c, pg, "", `g.principal_id, p.display_name AS name, p.platform, p.principal_type AS type, `+aboutCol+`, p.owner_team, p.is_privileged, p.last_active_at, n.display_name AS connection_name, g.count, g.waiting, (ARRAY['critical','high','medium','low','info'])[g.worst] AS severity, g.last_at, g.kinds, sp.score, sp.band, b.status AS baseline, b.source`,
-			`(SELECT x.principal_id, count(*) AS count, count(*) FILTER (WHERE x.status = 'new') AS waiting, min(`+worst+`) AS worst, max(x.last_at) AS last_at, array_agg(DISTINCT x.kind) AS kinds FROM `+from+" WHERE "+w+` GROUP BY 1) g JOIN {principal} p ON p.id = g.principal_id
+		return list(c, pg, "", `g.principal_id, p.display_name AS name, p.platform, p.principal_type AS type, `+aboutCol+`, p.owner_team, p.is_privileged, p.last_active_at, n.display_name AS connection_name, g.count, g.waiting, (ARRAY['critical','high','medium','low','info'])[g.worst] AS severity, g.first_at, g.last_at, g.kinds, g.items, sp.score, sp.band, b.status AS baseline, b.source`,
+			`(SELECT x.principal_id, count(*) AS count, count(*) FILTER (WHERE x.status = 'new') AS waiting, min(`+worst+`) AS worst, min(x.first_at) AS first_at, max(x.last_at) AS last_at, array_agg(DISTINCT x.kind) AS kinds, (array_agg(json_build_object('kind', x.kind, 'observed', `+observedCol+`, 'expected', x.expected) ORDER BY (x.status = 'new') DESC, `+worst+`, x.score DESC, x.id))[1:3] AS items FROM `+from+" WHERE "+w+` GROUP BY 1) g JOIN {principal} p ON p.id = g.principal_id
 				LEFT JOIN {platform_connection} n ON n.id = p.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = p.tenant_id AND sp.subject_id = p.id LEFT JOIN {all_baseline} b ON b.tenant_id = p.tenant_id AND b.principal_id = p.id WHERE true`,
 			"(g.waiting > 0) DESC, g.worst, g.last_at DESC, g.principal_id", args)
 	})

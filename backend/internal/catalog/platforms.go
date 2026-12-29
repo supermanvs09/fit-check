@@ -3,7 +3,10 @@
 // apply to them. The database gets a copy, so that every reader sees the same.
 package catalog
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Platform describes one kind of system that can be connected.
 type Platform struct {
@@ -133,12 +136,29 @@ var Platforms = []Platform{
 
 // ByKey finds a platform.
 func ByKey(key string) *Platform {
+	for i := range CodeHosts {
+		if CodeHosts[i].Key == key {
+			return &CodeHosts[i]
+		}
+	}
 	for i := range Platforms {
 		if Platforms[i].Key == key {
 			return &Platforms[i]
 		}
 	}
 	return nil
+}
+
+// CodeHosts are connected and read by the company's secret scanner alone. They
+// have no identities here, only the secrets that were found in their code.
+var CodeHosts = []Platform{
+	{Key: "codecommit", Name: "AWS CodeCommit", Short: "CodeCommit", Group: "delivery", ScopeType: "account", ScopeLabel: "Account ID", About: "Repositories your secret scanner reads.", Reads: []string{"Code"}, Setup: []Step{}, Types: map[string]string{}},
+	{Key: "bitbucket", Name: "Bitbucket", Short: "Bitbucket", Group: "delivery", ScopeType: "server", ScopeLabel: "Address", About: "Repositories your secret scanner reads.", Reads: []string{"Code"}, Setup: []Step{}, Types: map[string]string{}},
+}
+
+// OnlyCode says that a platform is one of these.
+func OnlyCode(key string) bool {
+	return slices.ContainsFunc(CodeHosts, func(p Platform) bool { return p.Key == key })
 }
 
 // SubjectType says which rows of a platform are one kind of identity.

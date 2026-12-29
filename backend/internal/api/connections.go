@@ -170,7 +170,7 @@ func (a *API) addConnection(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	p := catalog.ByKey(in.Platform)
-	if p == nil {
+	if p == nil || catalog.OnlyCode(p.Key) {
 		return nil, web.Bad("Choose a platform")
 	}
 	in.Scope = strings.TrimSpace(in.Scope)
@@ -345,7 +345,7 @@ func (a *API) checkDraft(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	p := catalog.ByKey(in.Platform)
-	if p == nil {
+	if p == nil || catalog.OnlyCode(p.Key) {
 		return nil, web.Bad("Choose a platform")
 	}
 	if in.Endpoint == nil || in.Secret == nil {

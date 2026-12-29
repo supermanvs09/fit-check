@@ -8,13 +8,14 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ago, int, plural } from "@/lib/format";
 import { useAct, useCan, useGet, useNames } from "@/lib/hooks";
-import type { Anomaly, Can, FindingFull, Home, Leak, PageOf, PlanFull, Todo } from "@/lib/types";
+import type { Anomaly, Can, FindingFull, Home, LeakFull, PageOf, PlanFull, Todo } from "@/lib/types";
 import { land, useDecide } from "./anomaly";
 import { PlatformTile } from "./brand";
 import { PlanDialog, Steps } from "./finding";
 import { Owner, Score, Severity, usePerson } from "./labels";
 import { Decide } from "./leak";
-import { Badge, Button, Dialog, Empty, Field, IconButton, LinkButton, Loading, Problem, Textarea } from "./ui";
+import { Works } from "./leaks";
+import { Button, Dialog, Empty, Field, IconButton, LinkButton, Loading, Problem, Textarea } from "./ui";
 
 const WHAT: Record<Todo["kind"], string> = { plan_review: "Fix to approve", plan_apply: "Fix to carry out", alert: "Alert", anomaly: "Unusual behaviour", leak: "Secret in source code" };
 const ALERT: Record<string, string> = { critical_finding: "Critical finding", exposed_secret: "Secret in source code", anomaly: "Unusual behaviour", score_drop: "Score fell", expiring: "Expires soon", sync_failed: "Cannot be read" };
@@ -85,7 +86,7 @@ function Apply({ t, onDone, extra }: Card) {
 function AlertCard({ t, onDone, extra }: Card) {
   const can = useCan()("write"), n = useNames(), q = useGet<FindingFull>(t.what === "critical_finding" && t.ref ? `/posture/findings/${t.ref}` : null, undefined, { keep: false }), f = q.data, [plan, setPlan] = useState(false);
   const act = useAct((action: "acknowledge" | "close") => api.post("/alerts/actions", { ids: [t.id], action }), { done: (_, a) => (a === "close" ? "Closed" : "Marked as seen"), then: onDone });
-  const go = t.what === "sync_failed" && t.ref ? { href: `/integrations/${t.ref}`, label: "Open the connection" } : t.what === "exposed_secret" ? { href: "/exposure", label: "Open the secret" } : t.what === "anomaly" && t.subject_id ? { href: `/genome/${t.subject_id}`, label: "See what is unusual" } : t.subject_id ? { href: `/records/${t.subject_id}`, label: "Open it" } : null;
+  const go = t.what === "sync_failed" && t.ref ? { href: `/integrations/${t.ref}`, label: "Open the connection" } : t.what === "exposed_secret" ? { href: t.ref ? `/exposure?open=${t.ref}` : "/exposure", label: "Open the secret" } : t.what === "anomaly" && t.subject_id ? { href: `/genome/${t.subject_id}`, label: "See what is unusual" } : t.subject_id ? { href: `/records/${t.subject_id}`, label: "Open it" } : null;
   return (
     <div className="p-5 md:p-6">
       <Head t={t} title={t.title} line={n.type(t.type) ? <>{n.type(t.type)}, {n.platform(t.platform)}</> : n.platform(t.platform)} end={<Severity value={t.severity} />} />
@@ -123,15 +124,16 @@ function AnomalyCard({ t, onDone, extra }: Card) {
 }
 
 function LeakCard({ t, onDone, extra }: Card) {
-  const q = useGet<PageOf<Leak>>("/exposure", { view: "review", page_size: 100 }, { keep: false }), r = q.data?.data.find((x) => x.id === t.id);
+  const q = useGet<LeakFull>(`/exposure/${t.id}`, undefined, { keep: false }), r = q.data;
   const [ask, setAsk] = useState<"real" | "false_alarm" | null>(null);
   if (q.error) return <Problem error={q.error} retry={() => q.refetch()} />;
   if (q.isLoading) return <Loading rows={5} className="p-5 md:p-6" />;
   return (
     <div className="p-5 md:p-6">
       <Head t={{ ...t, platform: r?.credential?.platform ?? t.platform, type: r?.credential?.type ?? t.type }} title={r?.secret_type ?? t.title} line={r ? `${r.repository_path}, ${r.file_path}${r.line_number ? `, line ${r.line_number}` : ""}` : t.detail} end={<Severity value={t.severity} />} />
-      {r && <Facts><Fact label="Piece of it"><code className="block truncate text-sm">{r.redacted}</code></Fact><Fact label="Works">{r.verification === "live" ? <Badge tone="bad">Still works</Badge> : r.verification === "dead" ? <Badge tone="good">No longer works</Badge> : "Not known"}</Fact><Fact label="Belongs to">{r.credential ? <Link className="block truncate hover:underline" href={`/records/${r.credential.holder_id ?? r.credential.id}`}>{r.credential.holder_name ?? r.credential.name}</Link> : "Not known"}</Fact><Fact label="Found">{ago(r.detected_at)}</Fact></Facts>}
-      <Foot><Button look="primary" onClick={() => setAsk("real")}><OctagonAlert />It is real</Button><Button onClick={() => setAsk("false_alarm")}><X />False alarm</Button><LinkButton look="quiet" href="/exposure">All secrets</LinkButton>{extra}</Foot>
+      {r?.line_preview && <code tabIndex={0} className="mt-4 block overflow-x-auto whitespace-pre rounded-lg border bg-soft px-4 py-3 text-[13px]">{r.line_preview}</code>}
+      {r && <Facts>{!r.line_preview && <Fact label="Piece of it"><code className="block truncate text-sm">{r.redacted}</code></Fact>}<Fact label="Works"><Works value={r.verification} /></Fact>{r.line_preview && <Fact label="Added by">{r.author ?? "Not known"}</Fact>}<Fact label="Belongs to">{r.credential ? <Link className="block truncate hover:underline" href={`/records/${r.credential.holder_id ?? r.credential.id}`}>{r.credential.holder_name ?? r.credential.name}</Link> : "Not known"}</Fact><Fact label="Found">{ago(r.detected_at)}</Fact></Facts>}
+      <Foot><Button look="primary" onClick={() => setAsk("real")}><OctagonAlert />It is real</Button><Button onClick={() => setAsk("false_alarm")}><X />Not a secret</Button><LinkButton look="quiet" href={`/exposure?open=${t.id}`}>What it opens</LinkButton>{extra}</Foot>
       {ask && <Decide ids={[t.id]} action={ask} onClose={(done) => { setAsk(null); if (done) onDone(); }} />}
     </div>
   );

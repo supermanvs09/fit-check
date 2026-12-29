@@ -24,8 +24,8 @@ function Item({ data: { n, type, focus, on, dim } }: NodeProps<Node<Data>>) {
 const types = { item: Item };
 
 /** Who stands left and who stands right: arrows into the middle come from the left, arrows out of it go to the right. */
-function place(g: Graph) {
-  const rank = new Map([[g.focus, 0]]), todo = [g.focus];
+function place(g: Graph, given?: Map<string, number>) {
+  const rank = given ? new Map(given) : new Map([[g.focus, 0]]), todo = given ? [...given.keys()] : [g.focus];
   while (todo.length) {
     const id = todo.shift()!, r = rank.get(id)!;
     for (const e of g.edges) {
@@ -63,13 +63,13 @@ function Fit({ at }: { at: Map<string, { x: number; y: number }> }) {
   }, [at, setViewport]);
   return <span ref={here} hidden />;
 }
-export function Canvas({ g, picked, onPick }: { g: Graph; picked: string; onPick: (id: string) => void }) {
-  const n = useNames(), at = useMemo(() => place(g), [g]), [size, setSize] = useState<Record<string, { width: number; height: number }>>({}), [moved, setMoved] = useState<Record<string, { x: number; y: number }>>({});
+export function Canvas({ g, picked, onPick, rank }: { /** In which column each one stands, when that is not simply how far it is from the middle. */ rank?: Map<string, number>; g: Graph; picked: string; onPick: (id: string) => void }) {
+  const n = useNames(), at = useMemo(() => place(g, rank), [g, rank]), [size, setSize] = useState<Record<string, { width: number; height: number }>>({}), [moved, setMoved] = useState<Record<string, { x: number; y: number }>>({});
   const near = useMemo(() => new Set(picked ? g.edges.flatMap((e) => (e.from === picked || e.to === picked ? [e.from, e.to] : [])) : []), [g, picked]);
   const nodes: Node<Data>[] = g.nodes.map((x) => ({ id: x.id, type: "item", position: moved[x.id] ?? at.get(x.id) ?? { x: 0, y: 0 }, measured: size[x.id], ariaLabel: `${x.name}, ${n.type(x.native_type)}`, data: { n: x, type: n.type(x.native_type), focus: x.id === g.focus, on: x.id === picked, dim: Boolean(picked) && x.id !== picked && !near.has(x.id) } }));
   const edges: Edge[] = g.edges.map((e, i) => {
-    const lit = e.from === picked || e.to === picked, writes = e.attributes?.writes === true, color = lit ? "var(--brand)" : "var(--line-strong)";
-    return { id: `${e.from}-${e.to}-${e.relation}-${i}`, source: e.from, target: e.to, type: "default", label: lit ? RELATION[e.relation]?.[0] ?? e.relation : undefined, markerEnd: { type: MarkerType.ArrowClosed, color }, style: { stroke: color, strokeWidth: writes ? 2.25 : 1.25, opacity: picked && !lit ? 0.35 : 1 }, labelStyle: { fill: "var(--ink-2)", fontSize: 12 }, labelBgStyle: { fill: "var(--canvas)" }, labelBgPadding: [5, 2] as [number, number] };
+    const lit = e.from === picked || e.to === picked, writes = e.attributes?.writes === true, hot = e.attributes?.hot === true, color = lit ? "var(--brand)" : hot ? "var(--bad)" : "var(--line-strong)";
+    return { id: `${e.from}-${e.to}-${e.relation}-${i}`, source: e.from, target: e.to, type: "default", label: lit ? RELATION[e.relation]?.[0] ?? e.relation : undefined, markerEnd: { type: MarkerType.ArrowClosed, color }, style: { stroke: color, strokeWidth: writes || hot ? 2 : 1.25, opacity: picked && !lit ? 0.35 : 1 }, labelStyle: { fill: "var(--ink-2)", fontSize: 12 }, labelBgStyle: { fill: "var(--canvas)" }, labelBgPadding: [5, 2] as [number, number] };
   });
   return (
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={types} minZoom={0.15} maxZoom={1.6} nodesConnectable={false} deleteKeyCode={null} onNodeClick={(_, x) => onPick(x.id)} onPaneClick={() => onPick("")}

@@ -72,7 +72,7 @@ export function Lines<T extends { date: string }>({ data, series, height = 220, 
           <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className={cn("touch-pan-y overflow-visible", onPick && "cursor-pointer")} onClick={() => at !== null && onPick?.(data[at])}
             onPointerMove={(e) => seek(e.clientX - e.currentTarget.getBoundingClientRect().left)} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)}
             onKeyDown={(e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); setAt((a) => Math.max(0, Math.min(data.length - 1, (a ?? (d > 0 ? -1 : data.length)) + d))); } }}>
-            {band && <g><rect x={m.l} width={iw} y={y(band[1])} height={y(band[0]) - y(band[1])} fill={area ? "var(--sunken)" : "var(--soft)"} /><text x={width - m.r - 6} y={y(band[1]) + 14} textAnchor="end" stroke={area ? "var(--sunken)" : "var(--soft)"} strokeWidth={5} paintOrder="stroke" className="fill-ink-3 text-[11px]">{band[2]}</text></g>}
+            {band && <g><rect x={m.l} width={iw} y={y(band[1])} height={y(band[0]) - y(band[1])} fill={area ? "var(--sunken)" : "var(--soft)"} /></g>}
             {ys.map((v) => (
               <g key={v}>
                 <line x1={m.l} x2={width - m.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" />
@@ -82,6 +82,7 @@ export function Lines<T extends { date: string }>({ data, series, height = 220, 
             {data.map((d, i) => i % every === 0 && <text key={d.date} x={x(i)} y={height - 6} textAnchor={i === 0 ? "start" : "middle"} className="fill-ink-3 text-[11px]">{when(at12(d.date))}</text>)}
             {at !== null && <line x1={x(at)} x2={x(at)} y1={m.t} y2={m.t + ih} stroke="var(--line-strong)" />}
             {series.map((s, n) => <g key={s.key} className="dim" opacity={only && only !== s.key ? 0.2 : 1}>{area && parts(s.key, n === 0).map((r, i) => r.length > 1 && <path key={i} d={`${curve(r)}L${r[r.length - 1][0]},${m.t + ih}L${r[0][0]},${m.t + ih}Z`} fill={s.color} fillOpacity={0.16} />)}{parts(s.key, n === 0).map((r, i) => r.length > 1 ? <path key={i} className="line" d={curve(r)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /> : <circle key={i} cx={r[0][0]} cy={r[0][1]} r={3} fill={s.color} />)}</g>)}
+            {band && <text x={m.l + 2} y={y(band[1]) - 6} textAnchor="start" stroke={area ? "var(--sunken)" : "var(--soft)"} strokeWidth={4} paintOrder="stroke" className="fill-ink-2 text-[11px]">{band[2]}</text>}
             {marks && [...new Set(marks.map((k) => k.date))].map((d) => { const i = data.findIndex((r) => r.date === d); return i < 0 ? null : <circle key={d} cx={x(i)} cy={y(val(data[i], series[0].key) ?? 0)} r={5.5} fill="var(--series-2)" stroke="var(--surface)" strokeWidth={2.5} />; })}
             {at !== null && series.map((s) => { const v = val(data[at], s.key); return v !== null && <circle key={s.key} cx={x(at)} cy={y(v)} r={4.5} fill={s.color} stroke="var(--surface)" strokeWidth={2} />; })}
           </svg>
@@ -104,12 +105,12 @@ const Bubble = ({ x, width, title, rows, said }: { x: number; width: number; tit
 
 const WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** One square per hour of the week, from Monday. The darker, the more happened. */
-export function WeekHours({ hours, label }: { hours: number[]; label: string }) {
+export function WeekHours({ hours, label, odd, seen }: { hours: number[]; label: string; /** Hours that do not fit. */ odd?: number[]; /** Hours at which something else happened that did not fit. */ seen?: number[] }) {
   const top = Math.max(1, ...hours), [at, setAt] = useState<number | null>(null), say = (i: number) => `${WEEK[Math.floor(i / 24)]}, ${String(i % 24).padStart(2, "0")}:00: ${int(hours[i])}`;
   return (
     <figure className="min-w-0">
       <div role="img" aria-label={label} className="grid grid-cols-[2.25rem_repeat(24,minmax(0,1fr))] gap-[3px]" onPointerLeave={() => setAt(null)}>
-        {WEEK.map((d, r) => [<span key={d} className="self-center text-xs text-ink-3">{d.slice(0, 3)}</span>, ...Array.from({ length: 24 }, (_, h) => { const i = r * 24 + h, n = hours[i] ?? 0; return <span key={i} onPointerEnter={() => setAt(i)} className="h-[18px] rounded-[3px] outline-offset-1 outline-ink-3 hover:outline-[1.5px]" style={{ background: n ? `color-mix(in oklab, var(--series-1) ${Math.round(18 + 82 * Math.sqrt(n / top))}%, var(--sunken))` : "var(--sunken)" }} />; })])}
+        {WEEK.map((d, r) => [<span key={d} className="self-center text-xs text-ink-3">{d.slice(0, 3)}</span>, ...Array.from({ length: 24 }, (_, h) => { const i = r * 24 + h, n = hours[i] ?? 0; return <span key={i} onPointerEnter={() => setAt(i)} className={cn("h-[18px] rounded-[3px] outline-offset-1 outline-ink-3 hover:outline-[1.5px]", seen?.includes(i) && !odd?.includes(i) && "outline-2 outline-[var(--series-2)]")} style={{ background: odd?.includes(i) ? "var(--series-2)" : n ? `color-mix(in oklab, var(--series-1) ${Math.round(18 + 82 * Math.sqrt(n / top))}%, var(--sunken))` : "var(--sunken)" }} />; })])}
         <span />{Array.from({ length: 24 }, (_, h) => <span key={h} className="num text-center text-[10px] text-ink-3">{h % 6 === 0 ? h : ""}</span>)}
       </div>
       <figcaption className="num mt-1 h-5 text-sm text-ink-2">{at !== null ? say(at) : ""}</figcaption>

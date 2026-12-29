@@ -237,22 +237,20 @@ func load(ctx context.Context, tx pgx.Tx, s store.Schema, tenant string, now tim
 	}); err != nil {
 		return nil, err
 	}
-	if err := each(ctx, tx, s.SQL(`SELECT id, fingerprint, repository_path, file_path, coalesce(code_host,''), line_number, detected_at, coalesce(decision,'') FROM {secret_finding}
-		WHERE tenant_id = $1 AND detection_status = 'active' AND coalesce(decision,'') <> 'false_alarm'`), args, func(r pgx.Rows) error {
+	if err := each(ctx, tx, s.SQL(`SELECT id, credential_id, repository_path, file_path, coalesce(code_host,''), line_number, detected_at, coalesce(decision,'') FROM {all_leak} f
+		WHERE tenant_id = $1 AND credential_id IS NOT NULL AND detection_status = 'active' AND coalesce(decision,'') <> 'false_alarm' AND lane <> 'hidden'`), args, func(r pgx.Rows) error {
 		var l leak
-		var fp string
-		if err := r.Scan(&l.ID, &fp, &l.Repo, &l.File, &l.Host, &l.Line, &l.At, &l.Decision); err != nil {
+		var of string
+		if err := r.Scan(&l.ID, &of, &l.Repo, &l.File, &l.Host, &l.Line, &l.At, &l.Decision); err != nil {
 			return err
 		}
-		w.leaks[fp] = append(w.leaks[fp], l)
+		w.leaks[of] = append(w.leaks[of], l)
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 	for _, c := range w.credentials {
-		if c.Fingerprint != nil {
-			c.leaks = w.leaks[*c.Fingerprint]
-		}
+		c.leaks = w.leaks[c.ID]
 	}
 	return w, w.loadAccess(ctx, tx, s, args)
 }
