@@ -47,7 +47,7 @@ const ASKS: Record<string, [path: string, query?: Query][]> = {
   "/investigations": [["/investigations", { page, page_size }], ["/anomalies/identities", { status: "new,suspicious", page_size: 50 }]],
   "/findings": [["/posture/findings/causes", { page, page_size: 50, sort_by: "risk" }], ["/posture/findings", { page, page_size, sort_by: "risk" }], ROOM, TREND],
   "/approvals": [["/plans", { status: "in_review", page, page_size }]],
-  "/plans": [["/plans", { page, page_size }], ...["draft,rejected", "in_review", "approved,not_fixed", "applied,verified"].map((status): [string, Query] => ["/plans", { status, page_size: 15 }])],
+  "/plans": [["/plans", { page, page_size }], ...["draft,rejected", "in_review", "approved,not_fixed", "applied"].map((status): [string, Query] => ["/plans", { status, page_size: 15 }]), ["/plans", { status: "verified,undone", page_size: 5 }]],
   "/fixed": [["/posture/findings", { status: "resolved", page, page_size, sort_by: "resolved_at" }], ROOM],
   "/reports": [["/reports", {}]],
   "/integrations": [["/connections", { page, page_size }]],

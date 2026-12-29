@@ -4,7 +4,6 @@ export const date = fmt({ day: "numeric", month: "short", year: "numeric" });
 export const dayMonth = fmt({ day: "numeric", month: "short" });
 export const time = fmt({ hour: "2-digit", minute: "2-digit" });
 export const dateTime = fmt({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-export const weekday = fmt({ weekday: "long", day: "numeric", month: "long" });
 
 export function ago(v?: string | null): string {
   if (!v) return "never";

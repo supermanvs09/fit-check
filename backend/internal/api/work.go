@@ -250,7 +250,8 @@ func decide(c *web.Ctx, tx pgx.Tx, in act, who string) ([]decided, error) {
 const planCols = `r.plan_id AS id, r.number, r.title, r.platform, r.connection_id, n.display_name AS connection_name, r.subject_type, r.subject_id, r.subject_name, r.rule_ids, r.finding_ids, r.risk_level, r.status, r.assigned_to, r.due_at, r.created_by, r.created_at, r.submitted_at, r.applied_by, r.applied_at, r.verified_at,
 	r.score_now, r.score_after, r.required_approvals, r.way,
 	(SELECT row_to_json(x) FROM (SELECT u.kind, u.status, u.error, u.requested_at, u.finished_at FROM {remediation_runs} u WHERE u.plan_id = r.plan_id ORDER BY u.requested_at DESC, u.run_id DESC LIMIT 1) x) AS run, (SELECT count(*) FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id AND v.decision = 'approved') AS approvals, jsonb_array_length(r.steps) AS steps_total,
-	(SELECT count(*) FROM jsonb_array_elements(r.steps) x WHERE x->>'done_at' IS NOT NULL) AS steps_done, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1) AS type`
+	(SELECT count(*) FROM jsonb_array_elements(r.steps) x WHERE x->>'done_at' IS NOT NULL) AS steps_done, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1) AS type,
+	CASE WHEN r.status = 'applied' AND n.status <> 'suspended' AND n.created_by IS NOT NULL THEN (SELECT greatest(now(), max(y.started_at) + n.sync_interval_minutes * interval '1 minute') FROM {sync_run} y WHERE y.connection_id = n.id) END AS next_read`
 
 func (a *API) plans(c *web.Ctx) (any, error) {
 	p := c.Params()
@@ -272,7 +273,7 @@ func (a *API) plans(c *web.Ctx) (any, error) {
 		w += " AND (r.assigned_to = " + me + " OR r.created_by = " + me + ")"
 	}
 	out, err := list(c, pg, "r.plan_id", planCols, "{remediation_plans} r LEFT JOIN {platform_connection} n ON n.id = r.connection_id WHERE "+w,
-		"array_position(ARRAY['in_review','approved','not_fixed','draft','applied','verified','rejected','undone','cancelled'], r.status::text), r.due_at NULLS LAST, r.created_at DESC, r.plan_id", args)
+		"array_position(ARRAY['in_review','approved','not_fixed','draft','applied','verified','rejected','undone','cancelled'], r.status::text), CASE WHEN r.verified_at IS NULL THEN r.due_at END NULLS LAST, coalesce(r.verified_at, r.created_at) DESC, r.plan_id", args)
 	return with(out, err, "counts", counts)
 }
 
