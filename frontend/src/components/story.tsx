@@ -69,10 +69,10 @@ export function Story({ d }: { d: IncidentFull }) {
       <div className={cn("border-t", beside && "grid grid-cols-[minmax(19rem,24rem)_minmax(0,1fr)]")}>
         <div ref={list} onKeyDown={keys} className={cn("bg-canvas px-3 py-4", beside ? "rounded-bl-[11px] border-r" : "", open && next.length && beside ? "rounded-bl-none" : "")}>
           <h3 className="px-3 pb-1.5 text-sm font-medium text-ink-2">What happened</h3>
-          <ol>{steps.map((s, i) => <Row key={i} k={`s${i}`} on={beside && pick === `s${i}`} last={i === steps.length - 1 && !next.length} onPick={choose} sign={signOf(s)} hot={hot(s)} name={s.name} line={<Line w={where(s)} />} end={s.events[0]?.first_at && <span className="num text-sm text-ink-3">{time(s.events[0].first_at)}</span>} label={`Step ${i + 1}: ${s.name}`} />)}</ol>
+          <ol>{steps.map((s, i) => <Row key={i} k={`s${i}`} on={beside && pick === `s${i}`} last={i === steps.length - 1 && !next.length} onPick={choose} sign={signOf(s)} hot={hot(s)} name={s.name} line={<Line w={where(s)} />} end={s.events[0]?.first_at && <span className="num text-sm text-ink-3">{time(s.events[0].first_at)}</span>} label={`Step ${i + 1}:`} />)}</ol>
           {next.length > 0 && <>
             <div className="relative"><span aria-hidden className="absolute inset-y-0 left-[31px] border-l-2 border-dashed border-ink-3/60" /><h3 className="py-2.5 pl-12 pr-3 text-sm font-medium text-ink-2"><Tip text="Not seen here. It is what usually follows after these steps in known attacks."><span>{!open ? "What could have come next" : next.every((x) => x.state === "cut") ? "Every known way further is closed" : next.length > 1 ? "What may come next, one of these" : "What may come next"}</span></Tip></h3></div>
-            <ol>{next.map((p, i) => { const [word, tone] = STATE[p.state]; return <Row key={p.key} k={`n${i}`} on={beside && pick.split(".")[0] === `n${i}`} last={i === next.length - 1} dashed cut={p.state === "cut"} faint={Boolean(lit && !lit.has(p.name))} onPick={choose} sign={signOf(p)} name={p.name} line={open || p.state === "cut" ? <span className="inline-flex items-center gap-2"><span aria-hidden className={cn("size-2 rounded-full", tone === "good" ? "bg-good" : tone === "bad" ? "bg-bad" : "bg-wait")} />{word}</span> : (STAGE[p.stage] ?? STAGE[""])[0]} end={null} label={`Possible next: ${p.name}`} />; })}</ol>
+            <ol>{next.map((p, i) => { const [word, tone] = STATE[p.state]; return <Row key={p.key} k={`n${i}`} on={beside && pick.split(".")[0] === `n${i}`} last={i === next.length - 1} dashed cut={p.state === "cut"} faint={Boolean(lit && !lit.has(p.name))} onPick={choose} sign={signOf(p)} name={p.name} line={open || p.state === "cut" ? <span className="inline-flex items-center gap-2"><span aria-hidden className={cn("size-2 rounded-full", tone === "good" ? "bg-good" : tone === "bad" ? "bg-bad" : "bg-wait")} />{word}</span> : (STAGE[p.stage] ?? STAGE[""])[0]} end={null} label="Possible next:" />; })}</ol>
           </>}
         </div>
         {beside && <div className="min-w-0"><div className="sticky top-0"><Stage key={pick} {...view} /></div></div>}
@@ -109,9 +109,9 @@ function Row({ k, on, last, dashed, cut, faint, hot: red, sign: Sign, name, line
   return (
     <li className={cn("relative", dashed && "pl-9")}>
       {dashed ? <><span aria-hidden className={cn("absolute left-[31px] top-0 border-l-2 border-dashed border-ink-3/60", last ? "h-8" : "bottom-0")} /><span aria-hidden className="absolute left-[33px] top-[31px] w-4 border-t-2 border-dashed border-ink-3/60" /></> : !last && <span aria-hidden className="absolute -bottom-2 left-[31px] top-9 border-l-2 border-line-strong" />}
-      <button type="button" data-k={k} aria-label={label} aria-current={on || undefined} onClick={() => onPick(k)} className={cn("item flex w-full items-center gap-3.5 rounded-lg border px-3 py-2.5 text-left transition-[background-color,border-color,opacity] duration-200", faint && "opacity-40", on ? "border-line bg-surface shadow-card" : "border-transparent hover:bg-sunken")}>
+      <button type="button" data-k={k} aria-current={on || undefined} onClick={() => onPick(k)} className={cn("item flex w-full items-center gap-3.5 rounded-lg border px-3 py-2.5 text-left transition-[background-color,border-color,opacity] duration-200", faint && "opacity-40", on ? "border-line bg-surface shadow-card" : "border-transparent hover:bg-sunken")}>
         <span aria-hidden className={cn("relative z-10 grid size-10 shrink-0 place-items-center rounded-full border-2", dashed ? cn("border-dashed bg-surface", cut ? "border-good text-good-ink" : "border-ink-3/70 text-ink-2") : red ? "border-bad bg-bad text-white dark:text-black" : "border-ink bg-ink text-surface")}>{cut ? <Scissors className="size-4" /> : <Sign className="size-5" />}</span>
-        <span className="min-w-0 flex-1"><span className="flex items-baseline gap-2"><span className={cn("min-w-0 flex-1 truncate font-medium", dashed && "text-ink")} title={name}>{name}</span><span className="shrink-0">{end}</span></span><span className="block truncate text-sm text-ink-2">{line}</span></span>
+        <span className="min-w-0 flex-1"><span className="flex items-baseline gap-2"><span className={cn("min-w-0 flex-1 truncate font-medium", dashed && "text-ink")} title={name}><span className="sr-only">{label} </span>{name}</span><span className="shrink-0">{end}</span></span><span className="block truncate text-sm text-ink-2">{line}</span></span>
       </button>
     </li>
   );
@@ -176,7 +176,7 @@ function Stage({ d, steps, next, pick, order, setPick }: View) {
       </header>
       {s ? <Drawn s={s} d={d} /> : p && <Ahead p={p} i={i} on={k === undefined ? 0 : k + 1} onPick={setPick} />}
       <div className="space-y-6 px-5 py-5 sm:px-6">
-        {base?.gain && k === undefined && <p>Possible since step {p!.from + 1}, <button type="button" onClick={() => setPick(`s${p!.from}`)} className="font-medium hover:underline">{base.name}</button>.</p>}
+        {base?.gain && k === undefined && <p>Possible since step {p!.from + 1}, <button type="button" onClick={() => setPick(`s${p!.from}`)} className="-my-2.5 inline-block py-2.5 font-medium hover:underline">{base.name}</button>.</p>}
         <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
           {m.about && <div><Head icon={LightningIcon}>What this attack is</Head><p className="text-pretty">{m.about}</p></div>}
           {m.gain && <div><Head icon={KeyIcon}>{seen ? "What it gives the attacker" : "What it would give"}</Head><p className={cn("text-pretty font-medium", seen && "text-bad-ink")}>{m.gain}</p></div>}

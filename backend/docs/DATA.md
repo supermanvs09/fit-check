@@ -12,7 +12,28 @@ Compared with the schema of December 2026 (`acme_app`, 41 tables, and the regist
 | Alerts | `alerts`, `alert_events` of the monitor, and our own `alert` | NHI monitor and this service |
 | Posture, findings, guardrails | `ispm_*` of your scanner where it has scored a connection; everything else is scored here | your scanner, this service |
 | Fixes, approvals, investigations, reports, settings, audit log | tables of our own, see below | people, in the dashboard |
-| Credential exposure | `secret_finding`, `code_repository` | your secret scanner. Waits for your new tables, nothing was built on them yet |
+| Credential exposure | `secscan_findings`, `secscan_deep_findings`, `secscan_ledger_*`, `secscan_deepscan_*`, `secscan_allowlist_*` | your secret scanner; decisions are written back into its columns. Without these tables the page reads `secret_finding` |
+| Incident management | `itdr_test_*`, `itdr_findings` | your threat detection, see below |
+
+## Threat detection (ITDR)
+
+The tables are found by their names, in the schema of the company or in a schema named after it. Two settings help when that is not enough: `NHI_ITDR_DATABASE_URL` when they are in another database, and `itdr_schema` and `itdr_tenant_id` in the settings of the company in the registry (`tenant.settings`) when their schema or company number is another one. `nhi check` says which table, column or company number does not fit.
+
+| On the page | Table | Must be there |
+|---|---|---|
+| Title, priority, status, first and last time | `itdr_test_correlated_incidents` | `incident_id`, `title`, `priority`, `status`, `first_seen`, `last_seen`, `critical_activity_count` |
+| Text under the title | the same, column `description` (or `summary`, `narrative`) | no. **Without it two sentences are made from the first and the last step that was seen** |
+| Attack story, triggered events | `itdr_test_alerts` | `incident_id`, `rule_name`, `mitre_id`, `severity`, `actor_name`, `entities`, `first_seen`, `occurrence_count` |
+| Text and command of one event | the same, `description` and `command_line` | no, the line is left out |
+| Mitigations | `itdr_test_incident_mitigations` | `incident_id`, name, target, `status` |
+| Lateral movement | `itdr_test_movement_hops` | `incident_id`, source, target, time |
+| History | `itdr_test_incident_activity` | `incident_id`, text, time |
+| May belong together | `itdr_test_incident_relations` | both incidents |
+| Rules triggered | `itdr_findings` | without the table it is worked out from the alerts |
+
+Your document lists only some of the columns, and no `CREATE TABLE` was among the files. So every value is looked for under the names it may have, and what is not there stays empty. **Please confirm the names above.** What an attack is, what it gives, what stops it and what may come next is not in your database: it is our own catalogue, see [ATTACKS.md](ATTACKS.md).
+
+Written into these tables are only: resolved (status, who, when) and the columns of `itdr_findings` that are meant for people.
 
 ## 1. Missing in your database, and only discovery can deliver it
 

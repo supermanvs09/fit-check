@@ -19,7 +19,7 @@ export const STAGE: Record<string, [name: string, icon: Icon, about: string]> = 
   lateral_movement: ["Lateral movement", ArrowsLeftRightIcon, "Going from one machine to the next"], collection: ["Collection", TrayArrowDownIcon, "Reading what they came for"], command_and_control: ["Command and control", BroadcastIcon, "Steering it from outside"], exfiltration: ["Exfiltration", ExportIcon, "Taking it away"], impact: ["Impact", FireIcon, "Destroying or locking it"], "": ["Other", QuestionIcon, "Not linked to a stage"],
 };
 export const STAGES = Object.keys(STAGE);
-const GRAVE: Record<Prio, string> = { P1: "bg-bad text-white dark:text-black", P2: "bg-bad-soft text-bad-ink", P3: "bg-wait-soft text-wait-ink", P4: "bg-sunken text-ink-2" }, SAYS: Record<Prio, string> = { P1: "Act now", P2: "Act today", P3: "This week", P4: "When there is time" };
+const GRAVE: Record<Prio, string> = { P1: "bg-bad-ink text-white dark:bg-bad dark:text-black", P2: "bg-bad-soft text-bad-ink", P3: "bg-wait-soft text-wait-ink", P4: "bg-sunken text-ink-2" }, SAYS: Record<Prio, string> = { P1: "Act now", P2: "Act today", P3: "This week", P4: "When there is time" };
 /** How soon somebody has to act. */
 export const Priority = ({ value, className }: { value: Prio; className?: string }) => <Tip text={SAYS[value] ?? "Not known"}><span className={cn("num inline-grid h-6 min-w-8 shrink-0 place-items-center rounded-[6px] px-1.5 text-sm font-semibold", GRAVE[value] ?? GRAVE.P4, className)}>{value}</span></Tip>;
 export const PRIORITIES: [string, string][] = [["P1", "P1, act now"], ["P2", "P2, act today"], ["P3", "P3, this week"], ["P4", "P4, when there is time"]];

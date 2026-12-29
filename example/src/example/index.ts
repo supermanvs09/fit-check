@@ -6,7 +6,8 @@
 import { act } from "./act";
 import { activity, summary } from "./calls";
 import { incidentCounts, leak, leakCounts, readIncidents, readLeaks, readRepositories } from "./incidents";
-import { add, count, core, file, find, inScope, lists, missing, open, page, pick, Refuse, view, views, work, type Ask, type Row } from "./store";
+import { changeDays, changeSet, changeSets, touches } from "./changes";
+import { add, count, core, file, find, inScope, lists, missing, open, page, parts, pick, Refuse, view, views, work, type Ask, type Row } from "./store";
 
 // ── who is here, and what was done so far ───────────────────────────────
 type Done = { method: string; path: string; body: any; at: number; who: string };
@@ -33,7 +34,7 @@ function settle() {
     else {
       const at = iso(Date.parse(r.requested_at) + 2600), undo = r.kind === "undo"; r.status = "done"; r.started_at ??= at; r.finished_at = at;
       r.steps.forEach((s: Row) => { s.status = undo ? "undone" : "done"; s.calls = [...(s.calls ?? []), { what: "Example: nothing outside of this browser is changed", at }]; });
-      Object.assign(p, undo ? { status: "undone", can_undo: false } : { status: "applied", applied_at: at, applied_by: r.requested_by, can_undo: true });
+      Object.assign(p, undo ? { status: "undone", can_undo: false } : { status: "applied", applied_at: at, applied_by: r.requested_by, can_undo: true, next_read: find("connections", p.connection_id)?.next_read ?? null });
       p.events.unshift({ event: undo ? "undone" : "ran", actor: "one-click fix", at, details: { run: r.id } });
     }
     p.run = { kind: r.kind, status: r.status, error: r.error, requested_at: r.requested_at, finished_at: r.finished_at }; planRow(p);
@@ -117,6 +118,21 @@ async function graph(q: Ask) {
   }
   return { focus, nodes: [...nodes.values()], edges: [...edges], limited: nodes.size >= 160 };
 }
+const FINDING = { subject_id: (r: Row, v: string) => r.subject_id === v, rule_id: (r: Row, v: string) => v.split(",").includes(r.rule_id), cause: (r: Row, v: string) => r.rule_name === v, assigned_to: mine, has_plan: (r: Row, v: string) => Boolean(r.plan) === (v === "true") };
+/** Findings with the same cause as one row. */
+function causes(rows: Row[], q: Ask): Row[] {
+  const by = new Map<string, Row[]>(); for (const f of rows) by.set(f.rule_name, [...(by.get(f.rule_name) ?? []), f]);
+  const week = now() - 7 * 864e5, first = (l: string[]) => l.reduce((x, y) => (Date.parse(x) <= Date.parse(y) ? x : y)), way = q.get("sort_order") === "asc" ? -1 : 1, sort = q.get("sort_by") || "risk";
+  const all = [...by].map(([name, l]): Row => { const free = l.filter((f) => !f.plan), rule = l.map((f) => f.rule_id as string).sort()[0];
+    return { name, category: l.map((f) => f.rule_category ?? "").sort().at(-1), n: l.length, planned: l.length - free.length, fresh: l.filter((f) => Date.parse(f.first_seen) > week).length, severity: SEVS[Math.min(...l.map((f) => SEVS.indexOf(f.severity)))], platforms: [...new Set(l.map((f) => f.platform))].sort(), since: first(l.map((f) => f.first_seen)), newest: l.map((f) => f.first_seen).sort((x, y) => Date.parse(y) - Date.parse(x))[0], quick: free.filter((f) => f.one_click).length, fix: find("posture/checks", rule)?.fix ?? "", risk: Math.max(...l.map((f) => f.risk_score)) }; });
+  const value = (r: Row) => (sort === "count" ? [r.n] : sort === "newest" ? [Date.parse(r.newest)] : [-SEVS.indexOf(r.severity), r.risk]);
+  return all.sort((x, y) => { if (sort === "name") return -way * (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1); const m = value(x), k = value(y), i = m.findIndex((v, j) => v !== k[j]); return (i < 0 ? 0 : way * (k[i] - m[i])) || y.n - x.n || (x.name < y.name ? -1 : 1); }).map(({ risk: _, ...r }) => r);
+}
+/** The ways to something important, without those whose first step was closed here. */
+function paths(): Row[] {
+  const seen = new Set<string>(), all = (parts().length > 1 ? parts() : [parts()[0] ?? ""]).flatMap((k) => views[k].paths as Row[]).filter((p) => !seen.has(p.id) && seen.add(p.id));
+  return all.filter((p) => !p.finding_id || find("posture/findings", p.finding_id)?.status === "open").map((p): Row => ({ ...p, planned: p.planned || Boolean(p.finding_id && find("posture/findings", p.finding_id)?.plan) })).sort((x, y) => (parts().length > 1 ? SEVS.indexOf(x.severity) - SEVS.indexOf(y.severity) : 0)).slice(0, 24);
+}
 const KINDS: [string, string, string][] = [["identities", "principal", "principal_type"], ["credentials", "credential", "credential_type"], ["roles", "access_role", "role_type"], ["groups", "group", "group_type"], ["resources", "resource", "resource_type"]];
 function search(q: Ask) {
   const word = q.get("q").trim().toLowerCase(); if (word.length < 2) return { objects: [], checks: [] };
@@ -147,14 +163,17 @@ async function read(path: string, q: Ask): Promise<any> {
     case "/workspace": { const c = counts("users"), n = counts("connections"), g = lists["posture/checks"].rows; return { ...core.workspace, name: core.me.workspace.name, mfa_required: core.me.workspace.mfa_required, people: { ...core.workspace.people, total: c.total, active: c.active, admins: c.admins, second_step: c.second_step, password_only: c.active - c.second_step }, connections: { ...core.workspace.connections, paused: n.paused }, trusted: { known: lists.trusted.at.size, unknown: lists.trusted.more.unknown.length }, guardrails: { total: g.length, off: g.filter((r) => !r.enabled).length } }; }
     case "/posture/overview": { const p = view("posture", q.get("window") || "30d"); p.open = home().posture.open; p.total_findings = count("posture/findings", { status: "open" }); return p; }
     case "/posture/scans": return list("posture/scans");
-    case "/posture/findings": return list("posture/findings", { subject_id: (r: Row, v: string) => r.subject_id === v, rule_id: (r: Row, v: string) => v.split(",").includes(r.rule_id), assigned_to: mine, has_plan: (r: Row, v: string) => Boolean(r.plan) === (v === "true") }, { status: "open" });
+    case "/posture/findings": return list("posture/findings", FINDING, { status: "open" });
+    case "/posture/findings/causes": return { ...page(causes(pick("posture/findings", q, FINDING, { status: "open" }), q), q), counts: counts("posture/findings") };
     case "/posture/subjects": return list("posture/subjects", { rule_id: (r: Row, v: string) => within("posture/findings").some((f) => f.subject_id === r.id && f.rule_id === v && f.status === "open") });
     case "/posture/checks": return list("posture/checks");
     case "/plans": return list("plans", { mine: (r: Row, v: string) => ([r.created_by, r.assigned_to].includes(me().email) ? "true" : "false") === v, late: (r: Row, v: string) => String(late(r)) === v });
     case "/alerts": return page(pick(trial ? "alerts_trial" : "alerts", q, { assigned_to: mine, mode: yes, ...(trial && { status: yes }) }), q, { counts: counts("alerts") });
     case "/anomalies": case "/anomalies/identities": { const rows = pick(trial ? "anomalies_trial" : "anomalies", q, { principal_id: (r: Row, v: string) => r.principal_id === v, mode: yes, ...(trial && { status: yes }) }); return page(path === "/anomalies" ? rows : odd(rows), q, { counts: counts("anomalies") }); }
     case "/monitor": return view("monitor");
-    case "/changes": return list("changes", { object_id: (r: Row, v: string) => r.object_id === v || r.principal_id === v });
+    case "/changes": return list("changes", touches(q));
+    case "/changes/days": return changeDays(q);
+    case "/changes/sets": return page(await changeSets(q), q);
     case "/audit": { const all = may("audit.all"); return { ...list("audit", { actor: (r: Row, v: string) => v.split(",").includes(r.actor_email), ...(!all && { search: () => true }) }), everyone: all, ...(!all && page(pick("audit", q).filter((r) => r.actor_email === me().email), q)) }; }
     case "/identities": { const x = list("identities"), k = q.get("identity_class"), of = (n: string): Row => view("counts", n), all = of("people"), rest = of("machines"); return { ...x, counts: k === "human" ? all : k ? rest : Object.fromEntries(Object.keys(rest).map((n) => [n, (all[n] ?? 0) + (rest[n] ?? 0)])) }; }
     case "/users": return list("users");
@@ -165,8 +184,10 @@ async function read(path: string, q: Ask): Promise<any> {
     case "/activity": return activity(q);
     case "/activity/summary": return summary(q);
     case "/graph": return graph(q);
+    case "/graph/paths": return { data: paths() };
     case "/search": return search(q);
   }
+  if (two === "changes/sets") return changeSet(c, q);
   if (a === "incidents") return readIncidents(b, c, q, b ? {} : counts("incidents"));
   if (a === "exposure") return readLeaks(b, q);
   if (!b && lists[a]) return list(a);

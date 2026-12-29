@@ -14,9 +14,9 @@ const KIND: [string, string][] = [["created", "Added"], ["modified", "Changed"],
 
 export default function Changes() {
   const set = useSetParams(), [days] = useParam("days", "30"), [open, setOpen] = useParam("open"), [run] = useParam("run"), person = usePerson(), roomy = useFits("(min-width: 68rem)");
-  const span = run ? 3650 : Number(days) || 30, of90 = useGet<ChangeDays>("/changes/days", { days: 90, tz: zone }).data, now = useGet<ChangeDays>(run ? null : "/changes/days", { days: span, tz: zone }).data?.counts, actors = of90?.actors ?? [];
+  const span = run ? 3650 : Number(days) || 30, of90 = useGet<ChangeDays>("/changes/days", { days: 90, tz: zone }).data, actors = of90?.actors ?? [];
   const list = useList<ChangeSet, never>("/changes/sets", { fixed: { days: span, tz: zone }, fields: [
-    { many: true, key: "effect", label: "Effect", options: EFFECTS.map((e) => [e, EFFECT[e].name, now?.[e]]) }, { many: true, key: "kind", param: "change_type", label: "Kind", options: KIND }, { many: true, key: "class", param: "object_class", label: "What", options: CLASS }, { many: true, key: "by", param: "actor", label: "Made by", options: actors.map((a) => [a.name, person(a.name) || spoken(a.name)]) },
+    { many: true, key: "effect", label: "Effect", options: EFFECTS.map((e) => [e, EFFECT[e].name]) }, { many: true, key: "kind", param: "change_type", label: "Kind", options: KIND }, { many: true, key: "class", param: "object_class", label: "What", options: CLASS }, { many: true, key: "by", param: "actor", label: "Made by", options: actors.map((a) => [a.name, person(a.name) || spoken(a.name)]) },
   ] });
   const first = list.rows[0]?.id, chosen = open || (roomy && first ? String(first) : "");
   return (

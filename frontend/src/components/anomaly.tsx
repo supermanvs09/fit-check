@@ -39,7 +39,7 @@ const much = (u: NonNullable<Anomaly["usual"]>[number]) => (u.days !== undefined
 function Normal({ a, odd }: { a: Anomaly; odd: Set<string> }) {
   const list = (a.usual ?? []).filter((u) => !odd.has(u.name)), rest = list.length - 2, name = (x: string) => land(a, x) ?? x;
   if (!list.length) return <span className="text-ink-2">{a.kind === "unusual_hour" ? "Never active at this hour" : land(a, a.expected) || "Nothing learned yet"}</span>;
-  return <><span className="block space-y-0.5">{list.slice(0, 2).map((u) => <span key={u.name} className="flex items-baseline gap-3"><span className="min-w-0 truncate" title={name(u.name)}>{name(u.name)}</span><span className="num shrink-0 text-sm text-ink-3">{much(u)}</span></span>)}</span>{rest > 0 && <span className="block text-sm text-ink-2" title={list.slice(2).map((u) => name(u.name)).join(", ")}>and {rest} more</span>}</>;
+  return <><span className="block space-y-0.5">{list.slice(0, 2).map((u) => <span key={u.name} className="flex items-baseline gap-3"><span className="min-w-0 truncate" title={name(u.name)}>{name(u.name)}</span><span className="num shrink-0 text-sm text-ink-3 @3xl:hidden @5xl:inline">{much(u)}</span></span>)}</span>{rest > 0 && <span className="block text-sm text-ink-2" title={list.slice(2).map((u) => name(u.name)).join(", ")}>and {rest} more</span>}</>;
 }
 const GRID = "@3xl:grid @3xl:grid-cols-[minmax(9rem,1fr)_minmax(0,1.6fr)_minmax(0,1.4fr)_6.5rem_5.5rem_auto] @3xl:items-start @3xl:gap-x-5";
 /**

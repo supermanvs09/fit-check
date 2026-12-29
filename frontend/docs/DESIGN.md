@@ -45,6 +45,7 @@ Messages never say whether an account or a workspace exists. When company sign-i
 | Genome | No tabs. The number cards at the top choose what the page shows: all genomes, unusual (one identity at a time), learned, still learning, sign-ins |
 | **Risks**: Posture | Overview, Scores, Guardrails |
 | Credential exposure | only for those who may see it |
+| Incident management | Incidents, Affected identities, Critical activity, Rules triggered. An incident has Attack story, Triggered events, Mitigations, Blast radius, Lateral movement, Activity |
 | **Response**: Threat investigation | |
 | Remediation | Findings, Approvals, Fixes, Fixed |
 | Reports | |
@@ -83,6 +84,23 @@ What is wrong stands on the left and what to do about it on the right, so neithe
 Details, other findings of the same identity, what acts through it, standards and history are tabs below. Missing text, steps, score, standards or owner each have a sentence of their own. The drawer has the same parts as tabs.
 
 The texts come from three columns, one item in each line: `description` (`Label: what was seen`), `risk_explanation` (`Tag: what it can lead to`), `remediation` (one step in each line, and one line that starts with `Where:`). Text without labels is shown as sentences.
+
+## Findings, fixes and changes
+
+- **Findings** start with causes, not with a list: one row for one cause, with how many there are and one button that prepares the fix for all of them. Each identity still gets a fix of its own that has to be approved.
+- **Fixes** is a board of open work only: drafts, to approve, to carry out, waiting for proof. What is done stands below as a list.
+- **Changes** is a list of pieces of work on the left and one of them on the right, with before and after side by side and what followed from it.
+- **Access graph** starts with the most dangerous ways, drawn from a weak place to what it reaches.
+
+Types and categories are plain text. Colour is left for danger, waiting and success.
+
+## The attack story
+
+`components/story.tsx`. Read from top to bottom it answers three questions: how far did the attack come (five marks, the same for every incident), what happened (the chain), and what is this one step (who, how, to what, drawn; then what it is, what it gives, what stops it, what the logs show). Full lines happened. Broken lines did not: they branch off the last step, because they are alternatives and not a row. One step is open at a time; arrow keys and "Play it" go through them. On a phone and a small tablet a step opens over the list.
+
+## Motion
+
+Something moves only to confirm what a person did or to show where a thing went: a button gives way under the finger, a copied sign turns into a tick, numbers roll to their new value, a drawer comes from the side it belongs to, an arrow of the story draws itself in the direction of the attack. 100 to 420 ms, only `transform`, `opacity` and lines, no library. What cannot be taken back at once has to be held (`HoldButton`), with the mouse, the finger or the keyboard. With reduced motion nothing moves.
 
 ## What the pages are tried with
 

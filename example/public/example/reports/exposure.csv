@@ -1,16 +1,16 @@
 ﻿Found,Secret,Repository,File,Line,Still works,State,Belongs to,Committed by
-2026-12-28T14:01:35Z,API key,aster-retail/web,docs/partners.md,57,Unknown,To review,price-comparison,chloe.martin@aster.example
-2026-12-27T14:27:35Z,Stripe key,aster-retail/payments,src/refunds/client.ts,22,Not tried,To review,,hana.suzuki@aster.example
-2026-12-26T16:28:35Z,Postgres connection string,orders-export,config/warehouse.properties,9,Unknown,To review,,marcus.bell@aster.example
-2026-12-25T14:48:35Z,Webhook URL,aster-retail/payments,src/webhooks/verify.ts,11,Not tried,To review,,maya.lindqvist@aster.example
-2026-12-24T16:27:35Z,Password,aster-retail/web,.env.production,3,Not tried,To review,,tomas.reyes@aster.example
-2026-12-23T13:26:35Z,AWS access key ID,aster-retail/web,scripts/release.sh,14,Yes,To review,svc-jenkins-deploy,ines.duarte@aster.example
-2026-12-21T13:38:35Z,JWT,orders-export,src/main/java/Export.java,118,No,To review,,jonas.weber@aster.example
-2026-12-20T16:42:35Z,Basic auth header,LEGACY/warehouse-app,scripts/ftp-upload.bat,6,Not tried,To review,,omar.haddad@aster.example
-2026-12-20T12:52:35Z,Slack token,LEGACY/warehouse-app,src/main/resources/application.yml,31,Yes,To review,,omar.haddad@aster.example
-2026-12-17T12:37:35Z,Private key,aster-retail/infra,ansible/roles/mail/files/dkim.pem,1,Not tried,Confirmed,,viktor.novak@aster.example
-2026-12-14T12:54:35Z,GitHub token,lambda-image-resize,deploy/env.sh,4,Not tried,Confirmed,release notes script,luca.bianchi@aster.example
-2026-12-11T12:22:35Z,Npm token,aster-retail/design-system,.npmrc,2,No,Fixed,npm-publish,ines.duarte@aster.example
-2026-12-03T15:25:35Z,Password,lambda-image-resize,test/local.env,2,Not tried,Accepted,,luca.bianchi@aster.example
-2026-11-28T14:27:35Z,Azure storage connection string,aster-retail/infra,terraform/backend.tf,7,Not tried,Fixed,,luca.bianchi@aster.example
-2026-11-19T16:44:35Z,Stripe key,aster-retail/web,test/fixtures/stripe.json,3,No,False alarm,,tomas.reyes@aster.example
+2026-12-28T14:58:35Z,API key,aster-retail/web,docs/partners.md,57,Unknown,To review,price-comparison,chloe.martin@aster.example
+2026-12-27T15:24:35Z,Stripe key,aster-retail/payments,src/refunds/client.ts,22,Not tried,To review,,hana.suzuki@aster.example
+2026-12-26T17:25:35Z,Postgres connection string,orders-export,config/warehouse.properties,9,Unknown,To review,,marcus.bell@aster.example
+2026-12-25T15:45:35Z,Webhook URL,aster-retail/payments,src/webhooks/verify.ts,11,Not tried,To review,,maya.lindqvist@aster.example
+2026-12-24T17:24:35Z,Password,aster-retail/web,.env.production,3,Not tried,To review,,tomas.reyes@aster.example
+2026-12-23T14:23:35Z,AWS access key ID,aster-retail/web,scripts/release.sh,14,Yes,To review,svc-jenkins-deploy,ines.duarte@aster.example
+2026-12-21T14:35:35Z,JWT,orders-export,src/main/java/Export.java,118,No,To review,,jonas.weber@aster.example
+2026-12-20T17:39:35Z,Basic auth header,LEGACY/warehouse-app,scripts/ftp-upload.bat,6,Not tried,To review,,omar.haddad@aster.example
+2026-12-20T13:49:35Z,Slack token,LEGACY/warehouse-app,src/main/resources/application.yml,31,Yes,To review,,omar.haddad@aster.example
+2026-12-17T13:34:35Z,Private key,aster-retail/infra,ansible/roles/mail/files/dkim.pem,1,Not tried,Confirmed,,viktor.novak@aster.example
+2026-12-14T13:51:35Z,GitHub token,lambda-image-resize,deploy/env.sh,4,Not tried,Confirmed,release notes script,luca.bianchi@aster.example
+2026-12-11T13:19:35Z,Npm token,aster-retail/design-system,.npmrc,2,No,Fixed,npm-publish,ines.duarte@aster.example
+2026-12-03T16:22:35Z,Password,lambda-image-resize,test/local.env,2,Not tried,Accepted,,luca.bianchi@aster.example
+2026-11-28T15:24:35Z,Azure storage connection string,aster-retail/infra,terraform/backend.tf,7,Not tried,Fixed,,luca.bianchi@aster.example
+2026-11-19T17:41:35Z,Stripe key,aster-retail/web,test/fixtures/stripe.json,3,No,False alarm,,tomas.reyes@aster.example

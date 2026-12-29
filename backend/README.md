@@ -14,7 +14,7 @@ One Go program, `nhi`: sign-in, API, readers, posture engine, one-click fixes an
 | `internal/fixer/` | the only part that changes anything on a platform |
 | `internal/worker/` | reads on time, finds what is unusual, carries out fixes |
 | `migrations/` | the schema; it is inside the program too |
-| `docs/` | [API](docs/API.md), [schema](docs/SCHEMA.md), [security](docs/SECURITY.md), [collectors](docs/COLLECTORS.md), [licences](docs/LICENCES.md) |
+| `docs/` | [API](docs/API.md), [schema](docs/SCHEMA.md), [security](docs/SECURITY.md), [where the data comes from](docs/DATA.md), [attack story](docs/ATTACKS.md), [collectors](docs/COLLECTORS.md), [licences](docs/LICENCES.md) |
 
 ## Start it with Docker
 

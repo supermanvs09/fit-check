@@ -68,7 +68,7 @@ function join(all: any[], name = "", around: Row[] = []): any {
 }
 export const band = (s: number) => (s >= 80 ? "healthy" : s >= 60 ? "fair" : s >= 40 ? "poor" : "critical");
 const grade = (s: number) => (s >= 90 ? "A" : s >= 80 ? "B" : s >= 70 ? "C" : s >= 60 ? "D" : s >= 40 ? "E" : "F");
-const TOP: Record<string, [by: string, way: 1 | -1, n: number]> = { weakest: ["score", 1, 10], wins: ["gain", -1, 8], fell: ["change", 1, 8], rose: ["change", -1, 8], suggestions: ["used_by", -1, 24], todo: ["rank", 1, 20], changes: ["at", -1, 7], expiring: ["expires_at", 1, 5] };
+const TOP: Record<string, [by: string, way: 1 | -1, n: number]> = { weakest: ["score", 1, 10], wins: ["gain", -1, 8], fell: ["change", 1, 8], rose: ["change", -1, 8], suggestions: ["used_by", -1, 24], todo: ["rank", 1, 20], changes: ["at", -1, 6], expiring: ["expires_at", 1, 5] };
 /** One view, for example home, for what is looked at now. */
 export function view(name: string, sub?: string): any {
   const p = parts(), of = (k: string) => (sub ? views[k][name][sub] : views[k][name]);

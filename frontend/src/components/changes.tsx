@@ -182,7 +182,7 @@ export function SetLine({ r, when }: { r: ChangeSet; when: string }) {
     <>
       {many ? <Faces r={r} /> : <Face platform={it.platform} type={it.type} person={it.person} name={it.name ?? ""} />}
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-3"><span className="min-w-0 flex-1 truncate font-medium" title={many ? undefined : it.name ?? undefined}>{many ? kindOf(r.object_class, r.n) : it.name || "Unnamed"}</span><time dateTime={r.at} title={dateTime(r.at)} className="num shrink-0 text-sm text-ink-3">{when}</time></span>
+        <span className="flex items-baseline gap-3"><span className="min-w-0 flex-1 truncate font-medium" title={many ? undefined : it.name ?? undefined}>{many ? kindOf(r.object_class, r.n) : it.name || "Unnamed"}</span><time dateTime={r.at} title={dateTime(r.at)} className="num shrink-0 text-sm text-ink-2">{when}</time></span>
         <span className="mt-0.5 flex items-center gap-2 text-sm"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: EFFECT[r.effect].color }} /><span className="min-w-0 truncate text-ink-2">{deed(r, it.fields)}{it.right && `${r.change_type === "modified" ? " in" : ":"} ${it.right}`}</span><span className="sr-only">. {EFFECT[r.effect].name}</span></span>
       </span>
     </>

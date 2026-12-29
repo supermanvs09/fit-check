@@ -97,9 +97,17 @@ Codes to handle: `409 WORKSPACE_REQUIRED` (with the list), `401 MFA_REQUIRED` an
 | GET | `/records/{id}/links` | read |
 | PUT | `/records/{id}/owner` | write |
 | GET | `/graph` | read |
+| GET | `/graph/paths` | read |
 | GET | `/changes` | read |
+| GET | `/changes/days` | read |
+| GET | `/changes/sets` | read |
+| GET | `/changes/sets/{id}` | read |
 
-Lists of identities, people, credentials, roles, resources and changes also carry `counts`, the numbers above the list.
+Lists of identities, people, credentials, roles and resources also carry `counts`, the numbers above the list.
+
+`/graph/paths` answers up to 24 ways from a weak place to something important, the most dangerous first. A way starts at an open finding or an open incident and follows rights that exist; `steps` are its places, `fix` says what closes it, `planned` that a fix is on its way.
+
+`/changes` lists single changes. `/changes/sets` puts together what is one piece of work: the same change, by the same person, on the same day. Each has an `effect`: `more` or `less` access, `object` (something came or went) or `care` (maintenance). `/changes/sets/{id}` adds before and after, what followed (score, findings) and the fix it belonged to. `/changes/days` counts single changes by day. They take `days`, `on`, `tz` (a time zone, so that a day is the day of the reader), `effect`, `change_type`, `object_class`, `actor`, `object_id` and `sync_run_id`.
 
 ## Posture
 
@@ -111,6 +119,7 @@ Lists of identities, people, credentials, roles, resources and changes also carr
 | GET | `/posture/checks/{id}` | read |
 | PATCH | `/posture/checks/{id}` | policies |
 | GET | `/posture/findings` | read |
+| GET | `/posture/findings/causes` | read |
 | POST | `/posture/findings/actions` | write |
 | GET | `/posture/findings/{id}` | read |
 | GET | `/posture/scans` | read |
@@ -118,6 +127,8 @@ Lists of identities, people, credentials, roles, resources and changes also carr
 | GET | `/trusted` | read |
 | PUT | `/trusted` | policies |
 | DELETE | `/trusted/{platform}/{id}` | policies |
+
+`/posture/findings/causes` takes the filters of `/posture/findings` and answers one row for each cause, with how many there are (`n`), how many are in a fix already (`planned`), how many are new this week (`fresh`) and how many can be fixed in one click (`quick`). `/posture/findings?cause=…` lists what is behind one.
 
 ## Alerts and behaviour
 
@@ -147,6 +158,24 @@ Lists of identities, people, credentials, roles, resources and changes also carr
 `/anomalies/identities` groups what is unusual by identity, the most urgent first. `/monitor` answers how the NHI monitor is doing: per connection when it last looked, sign-ins and changes per day, and which signals it knows. `/alerts` holds the alerts of the monitor and those of this service in one list; `mode=trial` shows what a signal on trial would have reported.
 
 A connection with `read_elsewhere` belongs to your discovery service. It cannot be read, paused, changed or removed here (409 `READ_ELSEWHERE`).
+
+## Incidents
+
+Read from the tables of your threat detection, see [DATA.md](DATA.md#threat-detection-itdr).
+
+| | Path | Needs |
+|---|---|---|
+| GET | `/incidents` | read |
+| GET | `/incidents/{id}` | read |
+| POST | `/incidents/actions` | write |
+| POST | `/incidents/{id}/steps/{step}` | write |
+| GET | `/incidents/accounts` | read |
+| GET | `/incidents/critical` | read |
+| GET | `/incidents/rules` | read |
+| GET | `/incidents/rules/{id}` | read |
+| POST | `/incidents/rules/actions` | write |
+
+`/incidents/{id}` carries the whole page: `alerts`, `actions` (mitigations), `accounts`, `hops`, `events`, `related`, `story` (the attacks that were seen, in order) and `next` (what usually follows, see [ATTACKS.md](ATTACKS.md)). An incident can be resolved only when every mitigation is `EXECUTED` or somebody said that it was done by hand.
 
 ## Leaked secrets
 

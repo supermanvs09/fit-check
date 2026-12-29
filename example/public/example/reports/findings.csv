@@ -1,186 +1,186 @@
 ﻿Severity,Finding,Name,Platform,Owner,What was seen,Fix,Open since,Guardrail
-Critical,Holds administrator rights,argocd-controller,Kubernetes,Platform,Administrator through cluster-admin,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,K8S-100
-Critical,Holds administrator rights,legacy-admin,AWS,Platform,Administrator through AdministratorAccess,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,AWS-100
-Critical,Holds administrator rights,svc-terraform,AWS,Platform,Administrator through AdministratorAccess,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,AWS-100
-Critical,Holds administrator rights,guest,RabbitMQ,,Administrator through administrator,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,RMQ-100
-Critical,Holds administrator rights,terraform-azure,Entra,Platform,Administrator through Global Administrator,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,ENTRA-100
-Critical,Holds administrator rights,svc-okta-terraform,Okta,Platform,Administrator through Super administrator,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,OKTA-100
-Critical,Holds administrator rights,kafka-admin,Kafka,Platform,Administrator through super.users,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,KAFKA-100
-Critical,Holds administrator rights,data-breakglass,AWS,Security,Administrator through AdministratorAccess,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,AWS-100
-Critical,Holds administrator rights,automation,Jenkins,Platform,Administrator through Administrator,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,JENKINS-100
-Critical,Holds administrator rights,customer-export,Ping,Marketing,Administrator through Environment Admin,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,PING-100
-Critical,Holds administrator rights,migrator,PostgreSQL,Platform,Administrator through SUPERUSER,Replace the administrator rights with the few it uses,2026-09-30T19:37:00Z,PG-100
-Critical,Found in source code,AKIAEXAMPLEJENKINS01,AWS,Platform,Found in aster-retail/web scripts/release.sh:14,"Rotate it now, then remove it from the code",2026-12-23T19:37:00Z,AWS-205
-Critical,Found in source code,price comparison key,Kong,,Found in aster-retail/web docs/partners.md:57,"Rotate it now, then remove it from the code",2026-12-28T19:37:00Z,KONG-205
-Critical,Can give itself more rights,support-tools,AWS,Storefront,"iam:AttachRolePolicy, iam:PutRolePolicy, in manage-own-role",Remove the rights that change rights,2026-09-30T19:37:00Z,AWS-102
-Critical,Can hand stronger roles to compute,github-actions-deploy,AWS,Platform,"iam:PassRole on every role, and it can create compute",Name the roles it may pass,2026-09-30T19:37:00Z,AWS-105
-Critical,Root token is active,root token,Vault,Platform,Its policy is root,Revoke it,2026-09-30T19:37:00Z,VAULT-608
-Critical,Sensitive and open to the internet,aster-customer-photos,AWS,,"Confidential data, open to the internet",Close public access,2026-12-25T19:37:00Z,AWS-400
-Critical,Can give itself more rights,code-review-assistant,GitHub,,"administration:write, in code-review-assistant",Remove the rights that change rights,2026-09-30T19:37:00Z,GH-102
-Critical,Can give itself more rights,helpdesk-automation,Okta,,"okta.apps.manage, in okta.apps.manage",Remove the rights that change rights,2026-09-30T19:37:00Z,OKTA-102
-Critical,Can give itself more rights,ops-automation,Vault,Platform,"update:sys/policies/acl/*, in ops",Remove the rights that change rights,2026-09-30T19:37:00Z,VAULT-102
-Critical,Sensitive and open to the internet,stasterreports,Entra,,"Confidential data, open to the internet",Close public access,2026-09-30T19:37:00Z,ENTRA-400
-Critical,Found in source code,release notes script,GitHub,Platform,Found in lambda-image-resize deploy/env.sh:4,"Rotate it now, then remove it from the code",2026-12-14T19:37:00Z,GH-205
-High,Not rotated for more than 90 days,argocd-token-x7k2p,Kubernetes,Platform,610 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,K8S-200
-High,Can do everything in a service,platform-shared,AWS,,"dynamodb:*, s3:* on everything, in AmazonDynamoDBFullAccess, AmazonS3FullAccess",Name the actions and resources it needs,2026-09-30T19:37:00Z,AWS-101
-High,Not rotated for more than 90 days,migrator password,PostgreSQL,Platform,730 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,PG-200
-High,Not rotated for more than 90 days,guest password,RabbitMQ,,990 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,RMQ-200
-High,Can read every secret,release-bot,Jenkins,Platform,"Credentials/View on every secret, in Deployer",Limit reading to the secrets it uses,2026-09-30T19:37:00Z,JENKINS-103
-High,Not used for 90 days,legacy-admin,AWS,Platform,Last active 258 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,AWS-501
-High,Not used for 90 days,data-breakglass,AWS,Security,Last active 390 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,AWS-501
-High,Default guest user is active,guest,RabbitMQ,,The user guest can sign in,Delete it,2026-09-30T19:37:00Z,RMQ-607
-High,Default account with extra rights,default,Kubernetes,Logistics,It holds edit,Move the rights to an account of their own,2026-11-26T19:37:00Z,K8S-600
-High,Can read every secret,mi-app-secrets,Entra,Platform,"Microsoft.KeyVault/vaults/secrets/getSecret/action on every secret, in Key Vault Secrets User",Limit reading to the secrets it uses,2026-09-30T19:37:00Z,ENTRA-103
-High,Can read every secret,default,Kubernetes,Logistics,"get:secrets on every secret, in edit",Limit reading to the secrets it uses,2026-11-26T19:37:00Z,K8S-103
-Medium,Never expires,argocd-token-x7k2p,Kubernetes,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,K8S-201
-Medium,Has no owner,platform-shared,AWS,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T19:37:00Z,AWS-500
-Medium,Not rotated for more than 90 days,release token,Jenkins,Platform,164 days old,"Rotate it, and set up automatic rotation",2026-10-17T19:37:00Z,JENKINS-200
-Medium,Shared by several applications,platform-shared,AWS,,"Used by 7 applications: bastion-old, catalog-import, asset-sync and 4 more",Give each application its own identity,2026-09-30T19:37:00Z,AWS-401
-Medium,Never expires,release token,Jenkins,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,JENKINS-201
-Medium,Not rotated for more than 90 days,kafka-admin password,Kafka,Platform,305 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,KAFKA-200
-Medium,Never expires,automation token,Jenkins,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,JENKINS-201
-Medium,Never expires,migrator password,PostgreSQL,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,PG-201
-Medium,Never expires,customer-export secret,Ping,Marketing,No end date is set,Set an end date,2026-09-30T19:37:00Z,PING-201
-Medium,Never expires,AKIAEXAMPLETERRAFORM,AWS,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,AWS-201
-Medium,Never expires,terraform-token,Okta,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,OKTA-201
-Medium,Never expires,kafka-admin password,Kafka,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,KAFKA-201
-Medium,Never expires,guest password,RabbitMQ,,No end date is set,Set an end date,2026-09-30T19:37:00Z,RMQ-201
-High,Can do everything in a service,order-worker,AWS,Logistics,"s3:* on everything, in AmazonS3FullAccess",Name the actions and resources it needs,2026-12-17T19:37:00Z,AWS-101
-High,Not rotated for more than 90 days,workday-sync secret,Okta,Finance,460 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,OKTA-200
-High,Not rotated for more than 90 days,portal-2024,Entra,Storefront,730 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,ENTRA-200
-High,Not rotated for more than 90 days,bot-secret,Entra,Security,371 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,ENTRA-200
-High,Not rotated for more than 90 days,payments_app password,PostgreSQL,Payments,510 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,PG-200
-High,Federation accepts any subject,github-actions-deploy,AWS,Platform,Accepts repo:aster-retail/*,Name the exact subject,2026-09-30T19:37:00Z,AWS-302
-High,Not rotated for more than 90 days,marketplace key,Kong,Logistics,469 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,KONG-200
-High,Not rotated for more than 90 days,AKIAEXAMPLEJENKINS01,AWS,Platform,902 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,AWS-200
-High,Can do everything in a service,checkout-web,AWS,Storefront,"s3:* on everything, in AmazonS3FullAccess",Name the actions and resources it needs,2026-09-30T19:37:00Z,AWS-101
-High,Not rotated for more than 90 days,AKIAEXAMPLETABLEAU01,AWS,Finance,710 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,AWS-200
-High,Can read every secret,external-secrets,Kubernetes,Platform,"get:secrets on every secret, in secret-reader",Limit reading to the secrets it uses,2026-09-30T19:37:00Z,K8S-103
-High,Not rotated for more than 90 days,etl_loader password,PostgreSQL,Data,600 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,PG-200
-High,Not rotated for more than 90 days,AKIAEXAMPLESFTP00001,AWS,Logistics,1590 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,AWS-200
-High,Not rotated for more than 90 days,price comparison key,Kong,,599 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,KONG-200
-High,Not rotated for more than 90 days,orders_app password,PostgreSQL,Logistics,510 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,PG-200
-High,Not rotated for more than 90 days,reporting password,PostgreSQL,Finance,790 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,PG-200
-High,Can do everything in a service,ml-training,AWS,Data,"sagemaker:* on everything, in AmazonSageMakerFullAccess",Name the actions and resources it needs,2026-09-30T19:37:00Z,AWS-101
-Medium,Administrator all the time,Viktor Novak,Entra,,Administrator all the time through Global Administrator through the group Cloud administrators,Give the rights only when they are needed,2026-09-30T19:37:00Z,ENTRA-702
-Medium,Administrator all the time,Luca Bianchi,Entra,,Administrator all the time through Global Administrator through the group Cloud administrators,Give the rights only when they are needed,2026-09-30T19:37:00Z,ENTRA-702
-Medium,Administrator all the time,Elena Rossi,Okta,,Administrator all the time through Super administrator through the group Okta administrators,Give the rights only when they are needed,2026-09-30T19:37:00Z,OKTA-702
-Medium,Has no owner,guest,RabbitMQ,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T19:37:00Z,RMQ-500
-High,Kept in plain text,TEST_DB_PASSWORD,Jenkins,,Readable in job/nightly-tests/config.xml,Move it to a secret store,2026-09-30T19:37:00Z,JENKINS-206
-High,Not rotated for more than 90 days,old-ftp,Jenkins,,790 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,JENKINS-200
-High,Not rotated for more than 90 days,stripe-webhook,Kubernetes,Storefront,414 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,K8S-200
-High,Can read every secret,svc-jenkins-deploy,AWS,Platform,"secretsmanager:GetSecretValue on every secret, in SecretsManagerReadWrite",Limit reading to the secrets it uses,2026-09-30T19:37:00Z,AWS-103
-High,Not rotated for more than 90 days,grafana-admin,Kubernetes,Platform,388 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,K8S-200
-High,Signs in with a password only,Pieter de Vries,Entra,,No second step is set up,Set up a second step,2026-09-30T19:37:00Z,ENTRA-700
-High,Not rotated for more than 90 days,ftp-login,Kubernetes,,510 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,K8S-200
-High,Not rotated for more than 90 days,session-key,Kubernetes,Storefront,414 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,K8S-200
-High,Signs in with a password only,Sofia Andersson,Entra,,No second step is set up,Set up a second step,2026-09-30T19:37:00Z,ENTRA-700
-High,Can do everything in a service,svc-legacy-sftp,AWS,Logistics,"s3:* on everything, in AmazonS3FullAccess",Name the actions and resources it needs,2026-09-30T19:37:00Z,AWS-101
-High,Not rotated for more than 90 days,/legacy/smtp-password,AWS,,1390 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,AWS-200
-High,Trusts an unknown outside account,partner-feed,AWS,Logistics,"Trusts 555019998877, which is not on your list","Remove the account, or add it to your trusted list",2026-12-27T19:37:00Z,AWS-300
-High,Can do everything in a service,etl_loader,PostgreSQL,Data,"ALL on everything, in Grants of etl_loader",Name the actions and resources it needs,2026-09-30T19:37:00Z,PG-101
-High,Can read every secret,ops-automation,Vault,Platform,"read:secret/data/any on every secret, in ops",Limit reading to the secrets it uses,2026-09-30T19:37:00Z,VAULT-103
-High,Not rotated for more than 90 days,aws-deploy,Jenkins,Platform,790 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,JENKINS-200
-High,Kept in plain text,/legacy/smtp-password,AWS,,Readable in SSM parameter of type String,Move it to a secret store,2026-09-30T19:37:00Z,AWS-206
-High,Not rotated for more than 90 days,sonar-token,Jenkins,Platform,790 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,JENKINS-200
-High,Not rotated for more than 90 days,old-reports deploy key,GitHub,,990 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,GH-200
-High,Service without sign-in,reviews-api,Kong,Storefront,No authentication plugin on the service or its routes,Add an authentication plugin,2026-09-30T19:37:00Z,KONG-604
-High,Not rotated for more than 90 days,checkout/session-signing,AWS,Storefront,492 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,AWS-200
-High,Signs in with a password only,Chloe Martin,Entra,,No second step is set up,Set up a second step,2026-09-30T19:37:00Z,ENTRA-700
-High,Not rotated for more than 90 days,root token,Vault,Platform,730 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,VAULT-200
-High,Can do everything in a service,connect,Kafka,Data,"topic:*, group:* on everything, in ACL for connect",Name the actions and resources it needs,2026-09-30T19:37:00Z,KAFKA-101
-Low,Mounts a token it does not need,argocd-controller,Kubernetes,Platform,Its pods get a token although the account has no rights in the cluster,Switch the mount off,2026-09-30T19:37:00Z,K8S-601
-Low,Works from any network,guest,RabbitMQ,,No network limit is set,Limit it to your networks,2026-09-30T19:37:00Z,RMQ-402
-Medium,Never expires,price comparison key,Kong,,No end date is set,Set an end date,2026-09-30T19:37:00Z,KONG-201
-Medium,Never expires,AKIAEXAMPLEMAILER001,AWS,Finance,No end date is set,Set an end date,2026-09-30T19:37:00Z,AWS-201
-Medium,Not used for 90 days,AKIAEXAMPLEJENKINS02,AWS,Platform,Last used 221 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,AWS-204
-Medium,Not rotated for more than 90 days,AKIAEXAMPLEMAILER001,AWS,Finance,241 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,AWS-200
-Medium,Never expires,workday-sync secret,Okta,Finance,No end date is set,Set an end date,2026-09-30T19:37:00Z,OKTA-201
-Medium,Never expires,payments-api secret ID,Vault,Payments,No end date is set,Set an end date,2026-09-30T19:37:00Z,VAULT-201
-Medium,Not rotated for more than 90 days,siem-key-2026,Okta,Security,152 days old,"Rotate it, and set up automatic rotation",2026-10-29T19:37:00Z,OKTA-200
-Medium,Not rotated for more than 90 days,approval-flow,Entra,Finance,131 days old,"Rotate it, and set up automatic rotation",2026-11-19T19:37:00Z,ENTRA-200
-Medium,Never expires,invoice-worker password,RabbitMQ,Finance,No end date is set,Set an end date,2026-09-30T19:37:00Z,RMQ-201
-Medium,Holds rights it has not used for 90 days,checkout-web,AWS,Storefront,Not used: AmazonS3FullAccess,Remove the unused rights,2026-09-30T19:37:00Z,AWS-104
-Medium,Not rotated for more than 90 days,aster-bot infra token,GitHub,Platform,170 days old,"Rotate it, and set up automatic rotation",2026-10-11T19:37:00Z,GH-200
-Medium,Not rotated for more than 90 days,marketplace key (new),Kong,Logistics,184 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,KONG-200
-Medium,Never expires,orders-producer password,Kafka,Logistics,No end date is set,Set an end date,2026-09-30T19:37:00Z,KAFKA-201
-Medium,Never expires,shop-login secret,Ping,Storefront,No end date is set,Set an end date,2026-09-30T19:37:00Z,PING-201
-Medium,Never expires,marketplace key,Kong,Logistics,No end date is set,Set an end date,2026-09-30T19:37:00Z,KONG-201
-Medium,Not used for 90 days,AKIAEXAMPLESFTP00001,AWS,Logistics,Last used 294 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,AWS-204
-Medium,Never expires,payments_app password,PostgreSQL,Payments,No end date is set,Set an end date,2026-09-30T19:37:00Z,PG-201
-Medium,Never expires,payments-consumer password,Kafka,Payments,No end date is set,Set an end date,2026-09-30T19:37:00Z,KAFKA-201
-Medium,Not rotated for more than 90 days,order-worker secret ID,Vault,Logistics,198 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,VAULT-200
-Medium,Not rotated for more than 90 days,payments-api secret ID,Vault,Payments,195 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,VAULT-200
-Medium,Never expires,AKIAEXAMPLESFTP00001,AWS,Logistics,No end date is set,Set an end date,2026-09-30T19:37:00Z,AWS-201
-Medium,Never expires,AKIAEXAMPLEJENKINS02,AWS,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,AWS-201
-Medium,Never expires,marketplace key (new),Kong,Logistics,No end date is set,Set an end date,2026-09-30T19:37:00Z,KONG-201
-Medium,Not rotated for more than 90 days,scanner login,Kong,Logistics,289 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,KONG-200
-Medium,Not rotated for more than 90 days,AKIAEXAMPLEJENKINS02,AWS,Platform,330 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,AWS-200
-Medium,Never expires,reporting password,PostgreSQL,Finance,No end date is set,Set an end date,2026-09-30T19:37:00Z,PG-201
-Medium,Never expires,thumbnailer password,RabbitMQ,Storefront,No end date is set,Set an end date,2026-09-30T19:37:00Z,RMQ-201
-Medium,Never expires,order-worker secret ID,Vault,Logistics,No end date is set,Set an end date,2026-09-30T19:37:00Z,VAULT-201
-Medium,Never expires,AKIAEXAMPLETABLEAU01,AWS,Finance,No end date is set,Set an end date,2026-09-30T19:37:00Z,AWS-201
-Medium,Classic token with account-wide rights,aster-bot classic token,GitHub,Platform,It is a classic token,Replace it with a fine-grained token or a GitHub App,2026-09-30T19:37:00Z,GH-605
-Medium,Not rotated for more than 90 days,analytics password,Kafka,Data,217 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,KAFKA-200
-Medium,Never expires,mail-worker password,RabbitMQ,Marketing,No end date is set,Set an end date,2026-09-30T19:37:00Z,RMQ-201
-Medium,Never expires,aster-bot classic token,GitHub,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,GH-201
-Medium,Never expires,analytics password,Kafka,Data,No end date is set,Set an end date,2026-09-30T19:37:00Z,KAFKA-201
-Medium,Never expires,ops-automation secret ID,Vault,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,VAULT-201
-Medium,Never expires,scanner login,Kong,Logistics,No end date is set,Set an end date,2026-09-30T19:37:00Z,KONG-201
-Medium,Password stored with MD5,reporting password,PostgreSQL,Finance,The hash is MD5,Move to SCRAM,2026-09-30T19:37:00Z,PG-606
-Medium,Never expires,connect password,Kafka,Data,No end date is set,Set an end date,2026-09-30T19:37:00Z,KAFKA-201
-Medium,Holds rights it has not used for 90 days,support-tools,AWS,Storefront,Not used: manage-own-role,Remove the unused rights,2026-09-30T19:37:00Z,AWS-104
-Medium,Never expires,mobile app JWT,Kong,Storefront,No end date is set,Set an end date,2026-09-30T19:37:00Z,KONG-201
-Medium,Never expires,AKIAEXAMPLEJENKINS01,AWS,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,AWS-201
-Medium,Classic token with account-wide rights,release notes script,GitHub,Platform,It is a classic token,Replace it with a fine-grained token or a GitHub App,2026-09-30T19:37:00Z,GH-605
-Medium,Has no owner,price-feed,AWS,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T19:37:00Z,AWS-500
-Medium,Accepts sign-ins from every company,customer-portal,Entra,Storefront,Sign-in audience is AzureADMultipleOrgs,Limit it to your tenant,2026-09-30T19:37:00Z,ENTRA-603
-Medium,Has not signed in for 90 days,Sofia Andersson,Entra,,Last signed in 95 days ago,Switch the account off,2026-12-24T19:37:00Z,ENTRA-701
-Medium,Never expires,old-reports deploy key,GitHub,,No end date is set,Set an end date,2026-09-30T19:37:00Z,GH-201
-Medium,Not used for 90 days,old-ftp,Jenkins,,Last used 400 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,JENKINS-204
-Medium,Shared by several applications,ops-automation,Vault,Platform,"Used by 4 applications: backup-runner, db-rotation, ansible and 1 more",Give each application its own identity,2026-09-30T19:37:00Z,VAULT-401
-Medium,Has no owner,price-comparison,Kong,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T19:37:00Z,KONG-500
-Medium,Has not signed in for 90 days,Nils Berg,Entra,,Last signed in 186 days ago,Switch the account off,2026-09-30T19:37:00Z,ENTRA-701
-Medium,"Belongs to a person, not to a service",release notes script,GitHub,Platform,It is a token of luca.bianchi@aster.example,Create a service identity for it,2026-09-30T19:37:00Z,GH-208
-Medium,Not used for 90 days,svc-legacy-sftp,AWS,Logistics,Last active 294 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,AWS-501
-Medium,Not used for 90 days,helpdesk-automation,Okta,,Last active 202 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,OKTA-501
-Medium,Allows the old metadata service,bastion-old,AWS,,HttpTokens is optional,Require IMDSv2,2026-09-30T19:37:00Z,AWS-602
-Medium,Never expires,monitoring-script,Okta,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,OKTA-201
-Medium,"Belongs to a person, not to a service",monitoring-script,Okta,Platform,It is a token of viktor.novak@aster.example,Create a service identity for it,2026-09-30T19:37:00Z,OKTA-208
-Medium,Has no owner,helpdesk-automation,Okta,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T19:37:00Z,OKTA-500
-Medium,Not used for 90 days,/legacy/smtp-password,AWS,,Last used 350 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,AWS-204
-Medium,Never expires,infra deploy key,GitHub,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,GH-201
-Medium,Never expires,orders/db,Vault,Logistics,No end date is set,Set an end date,2026-09-30T19:37:00Z,VAULT-201
-Medium,Not used for 90 days,marketing/mailing-list,AWS,Marketing,Last used 281 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,AWS-204
-Medium,Partner signs in without an external ID,loyalty-export,AWS,Marketing,555010000002 can sign in without an external ID,Ask for an external ID,2026-09-30T19:37:00Z,AWS-303
-Medium,Holds rights it has not used for 90 days,svc-jenkins-deploy,AWS,Platform,Not used: SecretsManagerReadWrite,Remove the unused rights,2026-09-30T19:37:00Z,AWS-104
-Medium,Not used for 90 days,old-reports deploy key,GitHub,,Last used 330 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,GH-204
-Medium,Never expires,root token,Vault,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,VAULT-201
-Medium,Never expires,release notes script,GitHub,Platform,No end date is set,Set an end date,2026-09-30T19:37:00Z,GH-201
-Medium,Has no owner,nightly-tests,Jenkins,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T19:37:00Z,JENKINS-500
-Medium,Never expires,crm-api-key,Entra,Marketing,No end date is set,Set an end date,2026-09-30T19:37:00Z,ENTRA-201
-Medium,Not rotated for more than 90 days,release notes script,GitHub,Platform,350 days old,"Rotate it, and set up automatic rotation",2026-09-30T19:37:00Z,GH-200
-Medium,Has not signed in for 90 days,Nils Berg,Okta,,Last signed in 186 days ago,Switch the account off,2026-09-30T19:37:00Z,OKTA-701
-Medium,Shared by several applications,connect,Kafka,Data,"Used by 4 applications: kafka-connect-2, mirror-maker, kafka-connect-1 and 1 more",Give each application its own identity,2026-09-30T19:37:00Z,KAFKA-401
-Medium,Has not signed in for 90 days,Omar Haddad,Entra,,Last signed in 131 days ago,Switch the account off,2026-11-18T19:37:00Z,ENTRA-701
-Medium,Not used for 90 days,old-reports/build.yml,GitHub,Data,Last active 330 days ago,"Switch it off, then delete it",2026-09-30T19:37:00Z,GH-501
-Medium,Has not signed in for 90 days,Pieter de Vries,Entra,,Last signed in 214 days ago,Switch the account off,2026-09-30T19:37:00Z,ENTRA-701
-Medium,Has no owner,bastion-old,AWS,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T19:37:00Z,AWS-500
-Medium,Never expires,payments/psp,Vault,Payments,No end date is set,Set an end date,2026-09-30T19:37:00Z,VAULT-201
-Medium,Has no owner,code-review-assistant,GitHub,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T19:37:00Z,GH-500
-Low,Expires within 30 days,etl_loader password,PostgreSQL,Data,Ends in 28 days,Renew it before it ends,2026-12-27T19:37:00Z,PG-202
-Low,Expired and still there,portal-2024,Entra,Storefront,Ended on 29 December 2026,Delete it,2026-12-29T19:37:00Z,ENTRA-203
-Low,Expires within 30 days,bot-secret,Entra,Security,Ends in 17 days,Renew it before it ends,2026-12-16T19:37:00Z,ENTRA-202
-Low,Works from any network,marketplace-partner,Kong,Logistics,No network limit is set,Limit it to your networks,2026-09-30T19:37:00Z,KONG-402
-Low,Has more than one active key,customer-portal,Entra,Storefront,"2 keys work at the same time: portal-2025, portal-2024",Delete the older key,2026-09-30T19:37:00Z,ENTRA-207
-Low,Works from any network,analytics,Kafka,Data,No network limit is set,Limit it to your networks,2026-09-30T19:37:00Z,KAFKA-402
-Low,Has more than one active key,aster-bot,GitHub,Platform,"2 keys work at the same time: aster-bot classic token, aster-bot infra token",Delete the older key,2026-09-30T19:37:00Z,GH-207
-Low,Has more than one active key,marketplace-partner,Kong,Logistics,"2 keys work at the same time: marketplace key, marketplace key (new)",Delete the older key,2026-09-30T19:37:00Z,KONG-207
-Low,Expires within 30 days,partner-gateway.aster.example,AWS,Logistics,Ends in 18 days,Renew it before it ends,2026-12-17T19:37:00Z,AWS-202
-Low,Works from any network,connect,Kafka,Data,No network limit is set,Limit it to your networks,2026-09-30T19:37:00Z,KAFKA-402
-Low,Works from any network,ops-automation,Vault,Platform,No network limit is set,Limit it to your networks,2026-09-30T19:37:00Z,VAULT-402
-Low,Works from any network,etl_loader,PostgreSQL,Data,No network limit is set,Limit it to your networks,2026-09-30T19:37:00Z,PG-402
-Low,Works from any network,mobile-app,Kong,Storefront,No network limit is set,Limit it to your networks,2026-09-30T19:37:00Z,KONG-402
-Low,Works from any network,reporting,PostgreSQL,Finance,No network limit is set,Limit it to your networks,2026-09-30T19:37:00Z,PG-402
-Low,Works from any network,price-comparison,Kong,,No network limit is set,Limit it to your networks,2026-09-30T19:37:00Z,KONG-402
-Low,Has more than one active key,svc-jenkins-deploy,AWS,Platform,"2 keys work at the same time: AKIAEXAMPLEJENKINS01, AKIAEXAMPLEJENKINS02",Delete the older key,2026-09-30T19:37:00Z,AWS-207
+Critical,Holds administrator rights,argocd-controller,Kubernetes,Platform,Administrator through cluster-admin,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,K8S-100
+Critical,Holds administrator rights,kafka-admin,Kafka,Platform,Administrator through super.users,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,KAFKA-100
+Critical,Holds administrator rights,svc-terraform,AWS,Platform,Administrator through AdministratorAccess,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,AWS-100
+Critical,Holds administrator rights,automation,Jenkins,Platform,Administrator through Administrator,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,JENKINS-100
+Critical,Holds administrator rights,migrator,PostgreSQL,Platform,Administrator through SUPERUSER,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,PG-100
+Critical,Holds administrator rights,legacy-admin,AWS,Platform,Administrator through AdministratorAccess,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,AWS-100
+Critical,Holds administrator rights,terraform-azure,Entra,Platform,Administrator through Global Administrator,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,ENTRA-100
+Critical,Holds administrator rights,svc-okta-terraform,Okta,Platform,Administrator through Super administrator,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,OKTA-100
+Critical,Holds administrator rights,customer-export,Ping,Marketing,Administrator through Environment Admin,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,PING-100
+Critical,Holds administrator rights,guest,RabbitMQ,,Administrator through administrator,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,RMQ-100
+Critical,Holds administrator rights,data-breakglass,AWS,Security,Administrator through AdministratorAccess,Replace the administrator rights with the few it uses,2026-09-30T20:34:00Z,AWS-100
+Critical,Can hand stronger roles to compute,github-actions-deploy,AWS,Platform,"iam:PassRole on every role, and it can create compute",Name the roles it may pass,2026-09-30T20:34:00Z,AWS-105
+Critical,Found in source code,price comparison key,Kong,,Found in aster-retail/web docs/partners.md:57,"Rotate it now, then remove it from the code",2026-12-28T20:34:00Z,KONG-205
+Critical,Found in source code,AKIAEXAMPLEJENKINS01,AWS,Platform,Found in aster-retail/web scripts/release.sh:14,"Rotate it now, then remove it from the code",2026-12-23T20:34:00Z,AWS-205
+Critical,Can give itself more rights,support-tools,AWS,Storefront,"iam:AttachRolePolicy, iam:PutRolePolicy, in manage-own-role",Remove the rights that change rights,2026-09-30T20:34:00Z,AWS-102
+Critical,Sensitive and open to the internet,aster-customer-photos,AWS,,"Confidential data, open to the internet",Close public access,2026-12-25T20:34:00Z,AWS-400
+Critical,Can give itself more rights,helpdesk-automation,Okta,,"okta.apps.manage, in okta.apps.manage",Remove the rights that change rights,2026-09-30T20:34:00Z,OKTA-102
+Critical,Can give itself more rights,code-review-assistant,GitHub,,"administration:write, in code-review-assistant",Remove the rights that change rights,2026-12-23T20:34:00Z,GH-102
+Critical,Can give itself more rights,ops-automation,Vault,Platform,"update:sys/policies/acl/*, in ops",Remove the rights that change rights,2026-09-30T20:34:00Z,VAULT-102
+Critical,Root token is active,root token,Vault,Platform,Its policy is root,Revoke it,2026-09-30T20:34:00Z,VAULT-608
+Critical,Found in source code,release notes script,GitHub,Platform,Found in lambda-image-resize deploy/env.sh:4,"Rotate it now, then remove it from the code",2026-12-14T20:34:00Z,GH-205
+Critical,Sensitive and open to the internet,stasterreports,Entra,,"Confidential data, open to the internet",Close public access,2026-09-30T20:34:00Z,ENTRA-400
+High,Not rotated for more than 90 days,argocd-token-x7k2p,Kubernetes,Platform,610 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,K8S-200
+High,Can do everything in a service,platform-shared,AWS,,"dynamodb:*, s3:* on everything, in AmazonDynamoDBFullAccess, AmazonS3FullAccess",Name the actions and resources it needs,2026-09-30T20:34:00Z,AWS-101
+High,Not rotated for more than 90 days,guest password,RabbitMQ,,990 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,RMQ-200
+High,Not rotated for more than 90 days,migrator password,PostgreSQL,Platform,730 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,PG-200
+High,Can read every secret,release-bot,Jenkins,Platform,"Credentials/View on every secret, in Deployer",Limit reading to the secrets it uses,2026-09-30T20:34:00Z,JENKINS-103
+High,Not used for 90 days,legacy-admin,AWS,Platform,Last active 258 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,AWS-501
+High,Not used for 90 days,data-breakglass,AWS,Security,Last active 390 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,AWS-501
+High,Default guest user is active,guest,RabbitMQ,,The user guest can sign in,Delete it,2026-09-30T20:34:00Z,RMQ-607
+High,Can read every secret,mi-app-secrets,Entra,Platform,"Microsoft.KeyVault/vaults/secrets/getSecret/action on every secret, in Key Vault Secrets User",Limit reading to the secrets it uses,2026-09-30T20:34:00Z,ENTRA-103
+High,Default account with extra rights,default,Kubernetes,Logistics,It holds edit,Move the rights to an account of their own,2026-11-26T20:34:00Z,K8S-600
+High,Can read every secret,default,Kubernetes,Logistics,"get:secrets on every secret, in edit",Limit reading to the secrets it uses,2026-11-26T20:34:00Z,K8S-103
+Medium,Never expires,argocd-token-x7k2p,Kubernetes,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,K8S-201
+Medium,Never expires,release token,Jenkins,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,JENKINS-201
+Medium,Has no owner,platform-shared,AWS,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T20:34:00Z,AWS-500
+Medium,Not rotated for more than 90 days,release token,Jenkins,Platform,164 days old,"Rotate it, and set up automatic rotation",2026-10-17T20:34:00Z,JENKINS-200
+Medium,Shared by several applications,platform-shared,AWS,,"Used by 7 applications: returns-portal, catalog-import, price-feed and 4 more",Give each application its own identity,2026-09-30T20:34:00Z,AWS-401
+Medium,Never expires,AKIAEXAMPLETERRAFORM,AWS,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,AWS-201
+Medium,Not rotated for more than 90 days,kafka-admin password,Kafka,Platform,305 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,KAFKA-200
+Medium,Never expires,automation token,Jenkins,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,JENKINS-201
+Medium,Never expires,terraform-token,Okta,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,OKTA-201
+Medium,Never expires,guest password,RabbitMQ,,No end date is set,Set an end date,2026-09-30T20:34:00Z,RMQ-201
+Medium,Never expires,migrator password,PostgreSQL,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,PG-201
+Medium,Never expires,kafka-admin password,Kafka,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,KAFKA-201
+Medium,Never expires,customer-export secret,Ping,Marketing,No end date is set,Set an end date,2026-09-30T20:34:00Z,PING-201
+High,Not rotated for more than 90 days,orders_app password,PostgreSQL,Logistics,510 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,PG-200
+High,Federation accepts any subject,github-actions-deploy,AWS,Platform,Accepts repo:aster-retail/*,Name the exact subject,2026-09-30T20:34:00Z,AWS-302
+High,Can do everything in a service,checkout-web,AWS,Storefront,"s3:* on everything, in AmazonS3FullAccess",Name the actions and resources it needs,2026-09-30T20:34:00Z,AWS-101
+High,Not rotated for more than 90 days,bot-secret,Entra,Security,371 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,ENTRA-200
+High,Not rotated for more than 90 days,workday-sync secret,Okta,Finance,460 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,OKTA-200
+High,Can read every secret,external-secrets,Kubernetes,Platform,"get:secrets on every secret, in secret-reader",Limit reading to the secrets it uses,2026-09-30T20:34:00Z,K8S-103
+High,Not rotated for more than 90 days,AKIAEXAMPLETABLEAU01,AWS,Finance,710 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,AWS-200
+High,Not rotated for more than 90 days,AKIAEXAMPLEJENKINS01,AWS,Platform,902 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,AWS-200
+High,Not rotated for more than 90 days,AKIAEXAMPLESFTP00001,AWS,Logistics,1590 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,AWS-200
+High,Not rotated for more than 90 days,reporting password,PostgreSQL,Finance,790 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,PG-200
+High,Not rotated for more than 90 days,etl_loader password,PostgreSQL,Data,600 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,PG-200
+High,Not rotated for more than 90 days,portal-2024,Entra,Storefront,730 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,ENTRA-200
+High,Can do everything in a service,ml-training,AWS,Data,"sagemaker:* on everything, in AmazonSageMakerFullAccess",Name the actions and resources it needs,2026-09-30T20:34:00Z,AWS-101
+High,Not rotated for more than 90 days,price comparison key,Kong,,599 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,KONG-200
+High,Not rotated for more than 90 days,payments_app password,PostgreSQL,Payments,510 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,PG-200
+High,Can do everything in a service,order-worker,AWS,Logistics,"s3:* on everything, in AmazonS3FullAccess",Name the actions and resources it needs,2026-12-17T20:34:00Z,AWS-101
+High,Not rotated for more than 90 days,marketplace key,Kong,Logistics,469 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,KONG-200
+Medium,Has no owner,guest,RabbitMQ,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T20:34:00Z,RMQ-500
+Medium,Administrator all the time,Viktor Novak,Entra,,Administrator all the time through Global Administrator through the group Cloud administrators,Give the rights only when they are needed,2026-09-30T20:34:00Z,ENTRA-702
+Medium,Administrator all the time,Elena Rossi,Okta,,Administrator all the time through Super administrator through the group Okta administrators,Give the rights only when they are needed,2026-09-30T20:34:00Z,OKTA-702
+Medium,Administrator all the time,Luca Bianchi,Entra,,Administrator all the time through Global Administrator through the group Cloud administrators,Give the rights only when they are needed,2026-09-30T20:34:00Z,ENTRA-702
+High,Can do everything in a service,etl_loader,PostgreSQL,Data,"ALL on everything, in Grants of etl_loader",Name the actions and resources it needs,2026-09-30T20:34:00Z,PG-101
+High,Not rotated for more than 90 days,old-reports deploy key,GitHub,,990 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,GH-200
+High,Not rotated for more than 90 days,old-ftp,Jenkins,,790 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,JENKINS-200
+High,Signs in with a password only,Pieter de Vries,Entra,,No second step is set up,Set up a second step,2026-09-30T20:34:00Z,ENTRA-700
+High,Can do everything in a service,connect,Kafka,Data,"topic:*, group:* on everything, in ACL for connect",Name the actions and resources it needs,2026-09-30T20:34:00Z,KAFKA-101
+High,Kept in plain text,TEST_DB_PASSWORD,Jenkins,,Readable in job/nightly-tests/config.xml,Move it to a secret store,2026-09-30T20:34:00Z,JENKINS-206
+High,Signs in with a password only,Chloe Martin,Entra,,No second step is set up,Set up a second step,2026-09-30T20:34:00Z,ENTRA-700
+High,Kept in plain text,/legacy/smtp-password,AWS,,Readable in SSM parameter of type String,Move it to a secret store,2026-09-30T20:34:00Z,AWS-206
+High,Can read every secret,ops-automation,Vault,Platform,"read:secret/data/any on every secret, in ops",Limit reading to the secrets it uses,2026-09-30T20:34:00Z,VAULT-103
+High,Can read every secret,svc-jenkins-deploy,AWS,Platform,"secretsmanager:GetSecretValue on every secret, in SecretsManagerReadWrite",Limit reading to the secrets it uses,2026-09-30T20:34:00Z,AWS-103
+High,Not rotated for more than 90 days,checkout/session-signing,AWS,Storefront,492 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,AWS-200
+High,Trusts an unknown outside account,partner-feed,AWS,Logistics,"Trusts 555019998877, which is not on your list","Remove the account, or add it to your trusted list",2026-12-27T20:34:00Z,AWS-300
+High,Not rotated for more than 90 days,grafana-admin,Kubernetes,Platform,388 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,K8S-200
+High,Not rotated for more than 90 days,/legacy/smtp-password,AWS,,1390 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,AWS-200
+High,Not rotated for more than 90 days,sonar-token,Jenkins,Platform,790 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,JENKINS-200
+High,Can do everything in a service,svc-legacy-sftp,AWS,Logistics,"s3:* on everything, in AmazonS3FullAccess",Name the actions and resources it needs,2026-09-30T20:34:00Z,AWS-101
+High,Not rotated for more than 90 days,session-key,Kubernetes,Storefront,414 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,K8S-200
+High,Not rotated for more than 90 days,stripe-webhook,Kubernetes,Storefront,414 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,K8S-200
+High,Signs in with a password only,Sofia Andersson,Entra,,No second step is set up,Set up a second step,2026-09-30T20:34:00Z,ENTRA-700
+High,Not rotated for more than 90 days,ftp-login,Kubernetes,,510 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,K8S-200
+High,Not rotated for more than 90 days,root token,Vault,Platform,730 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,VAULT-200
+High,Not rotated for more than 90 days,aws-deploy,Jenkins,Platform,790 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,JENKINS-200
+High,Service without sign-in,reviews-api,Kong,Storefront,No authentication plugin on the service or its routes,Add an authentication plugin,2026-09-30T20:34:00Z,KONG-604
+Low,Mounts a token it does not need,argocd-controller,Kubernetes,Platform,Its pods get a token although the account has no rights in the cluster,Switch the mount off,2026-09-30T20:34:00Z,K8S-601
+Low,Works from any network,guest,RabbitMQ,,No network limit is set,Limit it to your networks,2026-09-30T20:34:00Z,RMQ-402
+Medium,Never expires,mail-worker password,RabbitMQ,Marketing,No end date is set,Set an end date,2026-09-30T20:34:00Z,RMQ-201
+Medium,Never expires,analytics password,Kafka,Data,No end date is set,Set an end date,2026-09-30T20:34:00Z,KAFKA-201
+Medium,Never expires,connect password,Kafka,Data,No end date is set,Set an end date,2026-09-30T20:34:00Z,KAFKA-201
+Medium,Never expires,AKIAEXAMPLEMAILER001,AWS,Finance,No end date is set,Set an end date,2026-09-30T20:34:00Z,AWS-201
+Medium,Never expires,payments-api secret ID,Vault,Payments,No end date is set,Set an end date,2026-09-30T20:34:00Z,VAULT-201
+Medium,Never expires,price comparison key,Kong,,No end date is set,Set an end date,2026-09-30T20:34:00Z,KONG-201
+Medium,Not rotated for more than 90 days,marketplace key (new),Kong,Logistics,184 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,KONG-200
+Medium,Never expires,aster-bot classic token,GitHub,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,GH-201
+Medium,Never expires,mobile app JWT,Kong,Storefront,No end date is set,Set an end date,2026-09-30T20:34:00Z,KONG-201
+Medium,Not rotated for more than 90 days,analytics password,Kafka,Data,217 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,KAFKA-200
+Medium,Holds rights it has not used for 90 days,checkout-web,AWS,Storefront,Not used: AmazonS3FullAccess,Remove the unused rights,2026-09-30T20:34:00Z,AWS-104
+Medium,Not used for 90 days,AKIAEXAMPLESFTP00001,AWS,Logistics,Last used 294 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,AWS-204
+Medium,Never expires,order-worker secret ID,Vault,Logistics,No end date is set,Set an end date,2026-09-30T20:34:00Z,VAULT-201
+Medium,Never expires,AKIAEXAMPLEJENKINS01,AWS,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,AWS-201
+Medium,Never expires,payments-consumer password,Kafka,Payments,No end date is set,Set an end date,2026-09-30T20:34:00Z,KAFKA-201
+Medium,Not used for 90 days,AKIAEXAMPLEJENKINS02,AWS,Platform,Last used 221 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,AWS-204
+Medium,Never expires,orders-producer password,Kafka,Logistics,No end date is set,Set an end date,2026-09-30T20:34:00Z,KAFKA-201
+Medium,Holds rights it has not used for 90 days,support-tools,AWS,Storefront,Not used: manage-own-role,Remove the unused rights,2026-09-30T20:34:00Z,AWS-104
+Medium,Never expires,AKIAEXAMPLEJENKINS02,AWS,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,AWS-201
+Medium,Classic token with account-wide rights,aster-bot classic token,GitHub,Platform,It is a classic token,Replace it with a fine-grained token or a GitHub App,2026-09-30T20:34:00Z,GH-605
+Medium,Not rotated for more than 90 days,approval-flow,Entra,Finance,131 days old,"Rotate it, and set up automatic rotation",2026-11-19T20:34:00Z,ENTRA-200
+Medium,Never expires,scanner login,Kong,Logistics,No end date is set,Set an end date,2026-09-30T20:34:00Z,KONG-201
+Medium,Not rotated for more than 90 days,AKIAEXAMPLEJENKINS02,AWS,Platform,330 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,AWS-200
+Medium,Never expires,workday-sync secret,Okta,Finance,No end date is set,Set an end date,2026-09-30T20:34:00Z,OKTA-201
+Medium,Password stored with MD5,reporting password,PostgreSQL,Finance,The hash is MD5,Move to SCRAM,2026-09-30T20:34:00Z,PG-606
+Medium,Never expires,ops-automation secret ID,Vault,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,VAULT-201
+Medium,Not rotated for more than 90 days,siem-key-2026,Okta,Security,152 days old,"Rotate it, and set up automatic rotation",2026-10-29T20:34:00Z,OKTA-200
+Medium,Not rotated for more than 90 days,payments-api secret ID,Vault,Payments,195 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,VAULT-200
+Medium,Not rotated for more than 90 days,scanner login,Kong,Logistics,289 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,KONG-200
+Medium,Never expires,AKIAEXAMPLETABLEAU01,AWS,Finance,No end date is set,Set an end date,2026-09-30T20:34:00Z,AWS-201
+Medium,Never expires,AKIAEXAMPLESFTP00001,AWS,Logistics,No end date is set,Set an end date,2026-09-30T20:34:00Z,AWS-201
+Medium,Not rotated for more than 90 days,AKIAEXAMPLEMAILER001,AWS,Finance,241 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,AWS-200
+Medium,Never expires,invoice-worker password,RabbitMQ,Finance,No end date is set,Set an end date,2026-09-30T20:34:00Z,RMQ-201
+Medium,Never expires,marketplace key,Kong,Logistics,No end date is set,Set an end date,2026-09-30T20:34:00Z,KONG-201
+Medium,Never expires,reporting password,PostgreSQL,Finance,No end date is set,Set an end date,2026-09-30T20:34:00Z,PG-201
+Medium,Never expires,marketplace key (new),Kong,Logistics,No end date is set,Set an end date,2026-09-30T20:34:00Z,KONG-201
+Medium,Never expires,thumbnailer password,RabbitMQ,Storefront,No end date is set,Set an end date,2026-09-30T20:34:00Z,RMQ-201
+Medium,Never expires,shop-login secret,Ping,Storefront,No end date is set,Set an end date,2026-09-30T20:34:00Z,PING-201
+Medium,Not rotated for more than 90 days,aster-bot infra token,GitHub,Platform,170 days old,"Rotate it, and set up automatic rotation",2026-10-11T20:34:00Z,GH-200
+Medium,Not rotated for more than 90 days,order-worker secret ID,Vault,Logistics,198 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,VAULT-200
+Medium,Never expires,payments_app password,PostgreSQL,Payments,No end date is set,Set an end date,2026-09-30T20:34:00Z,PG-201
+Medium,Never expires,crm-api-key,Entra,Marketing,No end date is set,Set an end date,2026-09-30T20:34:00Z,ENTRA-201
+Medium,Not used for 90 days,old-reports/build.yml,GitHub,Data,Last active 330 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,GH-501
+Medium,Never expires,release notes script,GitHub,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,GH-201
+Medium,Has no owner,price-feed,AWS,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T20:34:00Z,AWS-500
+Medium,Not used for 90 days,old-ftp,Jenkins,,Last used 400 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,JENKINS-204
+Medium,Never expires,payments/psp,Vault,Payments,No end date is set,Set an end date,2026-09-30T20:34:00Z,VAULT-201
+Medium,Never expires,old-reports deploy key,GitHub,,No end date is set,Set an end date,2026-09-30T20:34:00Z,GH-201
+Medium,Not used for 90 days,/legacy/smtp-password,AWS,,Last used 350 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,AWS-204
+Medium,Has no owner,bastion-old,AWS,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T20:34:00Z,AWS-500
+Medium,Accepts sign-ins from every company,customer-portal,Entra,Storefront,Sign-in audience is AzureADMultipleOrgs,Limit it to your tenant,2026-09-30T20:34:00Z,ENTRA-603
+Medium,Partner signs in without an external ID,loyalty-export,AWS,Marketing,555010000002 can sign in without an external ID,Ask for an external ID,2026-09-30T20:34:00Z,AWS-303
+Medium,Shared by several applications,connect,Kafka,Data,"Used by 4 applications: kafka-connect-3, kafka-connect-1, mirror-maker and 1 more",Give each application its own identity,2026-09-30T20:34:00Z,KAFKA-401
+Medium,Classic token with account-wide rights,release notes script,GitHub,Platform,It is a classic token,Replace it with a fine-grained token or a GitHub App,2026-09-30T20:34:00Z,GH-605
+Medium,Has not signed in for 90 days,Nils Berg,Okta,,Last signed in 186 days ago,Switch the account off,2026-09-30T20:34:00Z,OKTA-701
+Medium,Not used for 90 days,helpdesk-automation,Okta,,Last active 202 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,OKTA-501
+Medium,Not used for 90 days,svc-legacy-sftp,AWS,Logistics,Last active 294 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,AWS-501
+Medium,Not used for 90 days,marketing/mailing-list,AWS,Marketing,Last used 281 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,AWS-204
+Medium,Holds rights it has not used for 90 days,svc-jenkins-deploy,AWS,Platform,Not used: SecretsManagerReadWrite,Remove the unused rights,2026-09-30T20:34:00Z,AWS-104
+Medium,Shared by several applications,ops-automation,Vault,Platform,"Used by 4 applications: cert-renewal, backup-runner, db-rotation and 1 more",Give each application its own identity,2026-09-30T20:34:00Z,VAULT-401
+Medium,Has not signed in for 90 days,Sofia Andersson,Entra,,Last signed in 95 days ago,Switch the account off,2026-12-24T20:34:00Z,ENTRA-701
+Medium,"Belongs to a person, not to a service",monitoring-script,Okta,Platform,It is a token of viktor.novak@aster.example,Create a service identity for it,2026-09-30T20:34:00Z,OKTA-208
+Medium,Not used for 90 days,old-reports deploy key,GitHub,,Last used 330 days ago,"Switch it off, then delete it",2026-09-30T20:34:00Z,GH-204
+Medium,Never expires,orders/db,Vault,Logistics,No end date is set,Set an end date,2026-09-30T20:34:00Z,VAULT-201
+Medium,Never expires,infra deploy key,GitHub,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,GH-201
+Medium,Has not signed in for 90 days,Pieter de Vries,Entra,,Last signed in 214 days ago,Switch the account off,2026-09-30T20:34:00Z,ENTRA-701
+Medium,Not rotated for more than 90 days,release notes script,GitHub,Platform,350 days old,"Rotate it, and set up automatic rotation",2026-09-30T20:34:00Z,GH-200
+Medium,Has not signed in for 90 days,Nils Berg,Entra,,Last signed in 186 days ago,Switch the account off,2026-09-30T20:34:00Z,ENTRA-701
+Medium,Never expires,monitoring-script,Okta,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,OKTA-201
+Medium,Never expires,root token,Vault,Platform,No end date is set,Set an end date,2026-09-30T20:34:00Z,VAULT-201
+Medium,Has no owner,nightly-tests,Jenkins,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T20:34:00Z,JENKINS-500
+Medium,Has no owner,price-comparison,Kong,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T20:34:00Z,KONG-500
+Medium,Has no owner,helpdesk-automation,Okta,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T20:34:00Z,OKTA-500
+Medium,Has not signed in for 90 days,Omar Haddad,Entra,,Last signed in 131 days ago,Switch the account off,2026-11-18T20:34:00Z,ENTRA-701
+Medium,"Belongs to a person, not to a service",release notes script,GitHub,Platform,It is a token of luca.bianchi@aster.example,Create a service identity for it,2026-09-30T20:34:00Z,GH-208
+Medium,Has no owner,code-review-assistant,GitHub,,"No team or contact is set, here or as a tag",Set an owner,2026-09-30T20:34:00Z,GH-500
+Medium,Allows the old metadata service,bastion-old,AWS,,HttpTokens is optional,Require IMDSv2,2026-09-30T20:34:00Z,AWS-602
+Low,Expired and still there,portal-2024,Entra,Storefront,Ended on 29 December 2026,Delete it,2026-12-29T20:34:00Z,ENTRA-203
+Low,Expires within 30 days,bot-secret,Entra,Security,Ends in 17 days,Renew it before it ends,2026-12-16T20:34:00Z,ENTRA-202
+Low,Expires within 30 days,etl_loader password,PostgreSQL,Data,Ends in 28 days,Renew it before it ends,2026-12-27T20:34:00Z,PG-202
+Low,Has more than one active key,marketplace-partner,Kong,Logistics,"2 keys work at the same time: marketplace key (new), marketplace key",Delete the older key,2026-09-30T20:34:00Z,KONG-207
+Low,Works from any network,mobile-app,Kong,Storefront,No network limit is set,Limit it to your networks,2026-09-30T20:34:00Z,KONG-402
+Low,Has more than one active key,aster-bot,GitHub,Platform,"2 keys work at the same time: aster-bot classic token, aster-bot infra token",Delete the older key,2026-09-30T20:34:00Z,GH-207
+Low,Works from any network,analytics,Kafka,Data,No network limit is set,Limit it to your networks,2026-09-30T20:34:00Z,KAFKA-402
+Low,Works from any network,reporting,PostgreSQL,Finance,No network limit is set,Limit it to your networks,2026-09-30T20:34:00Z,PG-402
+Low,Has more than one active key,customer-portal,Entra,Storefront,"2 keys work at the same time: portal-2024, portal-2025",Delete the older key,2026-09-30T20:34:00Z,ENTRA-207
+Low,Works from any network,price-comparison,Kong,,No network limit is set,Limit it to your networks,2026-09-30T20:34:00Z,KONG-402
+Low,Works from any network,ops-automation,Vault,Platform,No network limit is set,Limit it to your networks,2026-09-30T20:34:00Z,VAULT-402
+Low,Works from any network,connect,Kafka,Data,No network limit is set,Limit it to your networks,2026-09-30T20:34:00Z,KAFKA-402
+Low,Works from any network,marketplace-partner,Kong,Logistics,No network limit is set,Limit it to your networks,2026-09-30T20:34:00Z,KONG-402
+Low,Expires within 30 days,partner-gateway.aster.example,AWS,Logistics,Ends in 18 days,Renew it before it ends,2026-12-17T20:34:00Z,AWS-202
+Low,Works from any network,etl_loader,PostgreSQL,Data,No network limit is set,Limit it to your networks,2026-09-30T20:34:00Z,PG-402
+Low,Has more than one active key,svc-jenkins-deploy,AWS,Platform,"2 keys work at the same time: AKIAEXAMPLEJENKINS02, AKIAEXAMPLEJENKINS01",Delete the older key,2026-09-30T20:34:00Z,AWS-207

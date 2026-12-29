@@ -68,7 +68,7 @@ function CauseRow({ c, query, tab, pick, onOpen, onFix }: { c: Cause; query: Que
         <span className="max-md:hidden"><Severity value={c.severity} /></span>
         <span className="max-md:hidden"><PlatformStack names={c.platforms} /><span className="sr-only">{c.platforms.join(", ")}</span></span>
         <span className="max-md:hidden"><span className="num text-md font-medium">{int(c.n)}</span>{(c.planned > 0 || c.fresh > 0) && <span className="num block text-sm text-ink-2">{c.planned > 0 ? `${int(c.planned)} in work` : `${int(c.fresh)} new`}</span>}</span>
-        <span className="relative z-10 justify-self-end">{tab || !pick ? null : go > 0 ? <Button size="sm" busy={fix.isPending} onClick={() => fix.mutate(onFix)} aria-label={`Fix ${go === left ? "" : "the first "}${go}: ${c.name}`}>{c.quick === go && <LightningIcon weight="fill" className="text-brand-ink" />}{go === left ? (go === 1 ? "Fix it" : `Fix ${go}`) : `Fix first ${go}`}</Button> : <span className="whitespace-nowrap text-sm text-ink-2">All in work</span>}</span>
+        <span className="relative z-10 justify-self-end">{tab || !pick ? null : go > 0 ? <Button size="sm" busy={fix.isPending} onClick={() => fix.mutate(onFix)} aria-label={`${go === left ? (go === 1 ? "Fix it" : `Fix ${go}`) : `Fix first ${go}`}: ${c.name}`}>{c.quick === go && <LightningIcon weight="fill" className="text-brand-ink" />}{go === left ? (go === 1 ? "Fix it" : `Fix ${go}`) : `Fix first ${go}`}</Button> : <span className="whitespace-nowrap text-sm text-ink-2">All in work</span>}</span>
       </div>
       {open && <Members of={of} c={c} tab={tab} pick={pick} onOpen={onOpen} />}
     </li>

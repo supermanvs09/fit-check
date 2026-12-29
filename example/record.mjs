@@ -48,7 +48,7 @@ const LISTS = {
   roles: { id: "id", sets: { role_type: t(f.role_types), is_admin: yes, has_holders: yes, has_findings: yes, connection_id: conn }, sorts: ["holders", "display_name asc", "holders asc"] },
   groups: { id: "id", sets: { has_roles: yes, has_members: yes, connection_id: conn }, sorts: ["members", "roles", "display_name asc"] },
   resources: { id: "id", sets: { resource_type: t(f.resource_types), sensitivity: ["public", "internal", "confidential", "restricted"], is_public: yes, owner_team: t(f.resource_teams), has_owner: yes, is_reached: yes, connection_id: conn }, sorts: ["sensitivity", "reached_by", "display_name asc"] },
-  changes: { id: "id", sets: { change_type: ["created", "modified", "deleted"], object_class: ["principal", "credential", "access_role", "directory_group", "role_assignment", "entitlement", "binding", "resource"], days: ["1", "7", "30", "90"], connection_id: conn } },
+  changes: { id: "id", sets: { effect: ["more", "less", "object", "care"], change_type: ["created", "modified", "deleted"], object_class: ["principal", "credential", "access_role", "directory_group", "role_assignment", "entitlement", "binding", "resource"], days: ["1", "7", "30", "90"], connection_id: conn } },
   "posture/checks": { id: "rule_id", sets: { state: ["failing", "passing", "no_data", "off"], severity: sevs, pillar: pillars, category: topics, framework: ["CIS AWS", "CIS Controls", "CIS Kubernetes", "ISO 27001", "NIST 800-53", "OWASP", "PCI DSS 4", "SOC 2"] }, sorts: ["severity", "failed"] },
   "posture/findings": { id: "id", all: [{ status: "open" }, { status: "suppressed" }, { status: "accepted" }, { status: "resolved" }], sets: { severity: sevs, pillar: pillars, category: topics, owner_team: t(f.owner_teams), has_plan: yes, one_click: yes, subject_type: Object.keys(meta.subject_types), connection_id: conn }, sorts: ["risk", "first_seen", "first_seen asc", "subject asc", "resolved_at"] },
   "posture/subjects": { id: "id", sets: { band: bands, subject_type: Object.keys(meta.subject_types), owner_team: t(f.owner_teams), pillar: pillars, connection_id: conn }, sorts: ["score asc", "score desc", "change asc", "checks_failed desc", "display_name asc"] },
@@ -90,14 +90,14 @@ for (const [name, l] of Object.entries(LISTS)) {
 const views = {}, twice = platforms.filter((p) => names.filter((c) => c.platform === p).length > 1);
 for (const [key, sel] of [["", {}], ...twice.map((p) => [`p:${p}`, { selected_platforms: [p] }]), ...conn.map((c) => [`c:${c}`, { selected_connection_ids: [c] }])]) {
   await ask("PUT", "/settings", { selected_platforms: [], selected_connection_ids: [], ...sel });
-  const monitor = await get("/monitor", { days: 30 }), [home, inventory, trends, filters, graph, p7, p30, p90] = await Promise.all([get("/home"), get("/dashboard/overview"), get("/trends"), get("/filters"), get("/graph"), ...["7d", "30d", "90d"].map((window) => get("/posture/overview", { window }))]);
+  const monitor = await get("/monitor", { days: 30 }), [home, inventory, trends, filters, graph, paths, p7, p30, p90] = await Promise.all([get("/home"), get("/dashboard/overview"), get("/trends"), get("/filters"), get("/graph"), get("/graph/paths"), ...["7d", "30d", "90d"].map((window) => get("/posture/overview", { window }))]);
   const counts = {}, scope = {};
   await many(Object.entries(LISTS), async ([name, l]) => {
     const every = l.all ?? [l.only ?? {}], got = await many(every, (q) => pages(l.path ?? `/${name}`, q)), at = new Map(lists[name].rows.map((r, i) => [String(r[l.id]), i]));
     counts[name] = got[0].counts; if (key) scope[name] = got.flatMap((x) => x.rows).map((r) => at.get(String(r[l.id]))).filter((i) => i !== undefined);
   });
   counts.people = (await get("/identities", { identity_class: "human", page_size: 1 })).counts; counts.machines = (await get("/identities", { identity_class: "non_human", page_size: 1 })).counts;
-  views[key] = { monitor, home, inventory, trends, filters, graph, posture: { "7d": p7, "30d": p30, "90d": p90 }, counts, ...(key && { scope }) };
+  views[key] = { monitor, home, inventory, trends, filters, graph, paths: paths.data, posture: { "7d": p7, "30d": p30, "90d": p90 }, counts, ...(key && { scope }) };
 }
 await ask("PUT", "/settings", { selected_platforms: [], selected_connection_ids: [] });
 save("views", { made, views });
@@ -126,6 +126,7 @@ await many(L("posture/findings").filter((r) => r.status === "open").map((r) => r
 const full = await by(conn, (id) => get(`/connections/${id}`)), runs = Object.values(full).flatMap((c) => c.runs.filter((r) => r.changes).map((r) => r.id)), place = new Map(L("changes").map((r, i) => [r.id, i]));
 lists.changes.sets.sync_run_id = await by(runs, async (id) => (await pages("/changes", { sync_run_id: id })).rows.map((r) => place.get(r.id)).filter((i) => i !== undefined));
 save("lists", { made, lists });
+save("changes", { made, sets: await many((await pages("/changes/sets", { days: 3650 })).rows, (r) => get(`/changes/sets/${r.id}`)) });
 save("work", { made, preview, plans: await by(L("plans").map((r) => r.id), (id) => get(`/plans/${id}`)), investigations: await by(L("investigations").map((r) => r.id), (id) => get(`/investigations/${id}`)), connections: full, fixes: await by(conn, (id) => get(`/connections/${id}/fixes`)) });
 
 // one file of each kind and format, so that a report made here can be opened

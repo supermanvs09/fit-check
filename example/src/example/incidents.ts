@@ -37,7 +37,7 @@ export async function readIncidents(b: string | undefined, c: string | undefined
     return page(pick("incident_accounts", q, { view: () => true }).map((r) => { const ids = r.ids.filter(isOpen); return { ...r, ids, incidents: ids.length, open: ids.length }; }).filter((r) => r.open).map(({ open: _, ...r }) => r), q);
   }
   if (b === "critical") return page(pick("incident_critical", q, {}, { days: "30" }).map((r) => { const i = r.incident_id && find("incidents", r.incident_id); return i ? { ...r, incident_state: i.state } : r; }), q);
-  if (b === "rules" && !c) return { ...page(pick("incident_rules", q, {}, { status: "open" }), q), counts: ruleCounts(), own_list: true };
+  if (b === "rules" && !c) return { ...page(pick("incident_rules", q, q.get("status") === "all" ? { status: () => true } : {}, { status: "open" }), q), counts: ruleCounts(), own_list: true };
   if (b === "rules") { const x = await doc("rules", c!, "This entry"); return { ...x, ...find("incident_rules", c!), incidents: x.incidents.map((i: Row) => brief(i.id, i)) }; }
   const x = await doc("incidents", b, "This incident"), { alerts: _, accounts: __, platforms: ___, actions: ____, ...row } = find("incidents", b) ?? {};
   if (x.state === "merged") return x;
