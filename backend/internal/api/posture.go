@@ -294,46 +294,95 @@ var findingCols = `f.finding_id AS id, f.rule_id, f.rule_name, f.rule_category A
 	f.status, f.first_seen, f.last_seen, f.resolved_at, f.assigned_to, f.accepted_reason, f.suppressed_until, f.risk_score, sp.owner_team, sp.score, sp.band, f.status = 'open' AND ` + quickSQL + ` AS one_click,
 	(SELECT json_build_object('id', p.plan_id, 'number', p.number, 'status', p.status) FROM {remediation_plans} p WHERE p.finding_ids @> ARRAY[f.finding_id::text] AND (p.status NOT IN ('cancelled','rejected','verified','undone') OR p.status = 'verified' AND f.status = 'resolved') ORDER BY p.created_at DESC LIMIT 1) AS plan`
 
-func (a *API) findings(c *web.Ctx) (any, error) {
-	p := c.Params()
-	s, err := a.scope(c, p)
-	if err != nil {
-		return nil, err
+// findingsAsked turns the filters of the address into a condition on the
+// findings f and the posture sp of the thing they are about.
+func (a *API) findingsAsked(c *web.Ctx, p *web.Params, sorts ...string) (s scope, where func(*store.Args) string, by, dir string, err error) {
+	if s, err = a.scope(c, p); err != nil {
+		return
 	}
-	pg, q := p.Page(), p.Text("search")
+	q := p.Text("search")
 	status, severity, category, rule := p.CSVOf("status", "open", "accepted", "suppressed", "resolved"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.CSV("category"), p.CSV("rule_id")
 	subject, assigned, teams, types := p.Text("subject_id"), p.Text("assigned_to"), p.CSV("owner_team"), p.CSV("subject_type")
-	planned, pillar, quick := p.Bool("has_plan"), p.CSV("pillar"), p.Bool("one_click")
-	by, dir := p.Enum("sort_by", "risk", "first_seen", "subject", "resolved_at"), p.Enum("sort_order", "desc", "asc")
-	if err := p.Err(); err != nil {
-		return nil, err
+	planned, pillar, quick, cause := p.Bool("has_plan"), p.CSV("pillar"), p.Bool("one_click"), p.Text("cause")
+	by, dir = p.Enum("sort_by", sorts...), p.Enum("sort_order", "desc", "asc")
+	if err = p.Err(); err != nil {
+		return
 	}
 	if status == nil {
 		status = []string{"open"}
 	}
-	args := &store.Args{}
-	w := "f.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "f.platform", "f.connection_id") + search(args, q, "f.subject_name", "f.rule_name", "f.rule_id", "f.native_id") + anyOf(args, "f.status", status) + anyOf(args, "f.severity", severity) +
-		anyOf(args, "f.rule_category", category) + anyOf(args, "(SELECT g.pillar_code FROM {ispm_categories} g WHERE g.category_code = f.rule_category)", pillar) + anyOf(args, "f.rule_id", rule) + anyOf(args, "sp.owner_team", teams) + anyOf(args, "f.subject_type", types)
-	if subject != "" {
-		w += " AND f.subject_id = " + args.Add(subject)
-	}
 	if assigned == "me" {
 		assigned = c.User.Email
 	}
-	if assigned != "" {
-		w += " AND f.assigned_to = " + args.Add(assigned)
+	where = func(args *store.Args) string {
+		w := "f.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "f.platform", "f.connection_id") + search(args, q, "f.subject_name", "f.rule_name", "f.rule_id", "f.native_id") + anyOf(args, "f.status", status) + anyOf(args, "f.severity", severity) +
+			anyOf(args, "f.rule_category", category) + anyOf(args, "(SELECT g.pillar_code FROM {ispm_categories} g WHERE g.category_code = f.rule_category)", pillar) + anyOf(args, "f.rule_id", rule) + anyOf(args, "sp.owner_team", teams) + anyOf(args, "f.subject_type", types)
+		if subject != "" {
+			w += " AND f.subject_id = " + args.Add(subject)
+		}
+		if assigned != "" {
+			w += " AND f.assigned_to = " + args.Add(assigned)
+		}
+		if cause != "" {
+			w += " AND f.rule_name = " + args.Add(cause)
+		}
+		if planned != nil {
+			w += " AND " + "f.finding_id " + map[bool]string{true: "", false: "NOT "}[*planned] + "IN " + inPlans
+		}
+		return w + isBool(args, quickSQL, quick)
 	}
-	if planned != nil {
-		w += " AND " + "f.finding_id " + map[bool]string{true: "", false: "NOT "}[*planned] + "IN (SELECT unnest(r.finding_ids) FROM {remediation_plans} r WHERE r.tenant_id = $1 AND r.status NOT IN ('cancelled','rejected','verified','undone'))"
+	return
+}
+
+// inPlans are the findings somebody already makes a fix for.
+const inPlans = "(SELECT unnest(r.finding_ids) FROM {remediation_plans} r WHERE r.tenant_id = $1 AND r.status NOT IN ('cancelled','rejected','verified','undone'))"
+
+const findingFrom = "{ispm_nhi_findings} f LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id"
+
+func (a *API) findings(c *web.Ctx) (any, error) {
+	p := c.Params()
+	pg := p.Page()
+	s, where, by, dir, err := a.findingsAsked(c, p, "risk", "first_seen", "subject", "resolved_at")
+	if err != nil {
+		return nil, err
 	}
-	w += isBool(args, quickSQL, quick)
-	out := listSoon(c, pg, "f.finding_id", findingCols, "{ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id WHERE "+w,
+	args := &store.Args{}
+	w := where(args)
+	out := listSoon(c, pg, "f.finding_id", findingCols, findingFrom+" LEFT JOIN {platform_connection} n ON n.id = f.connection_id WHERE "+w,
 		map[string]string{"risk": "f.risk_score", "first_seen": "f.first_seen", "subject": "lower(f.subject_name)", "resolved_at": "f.resolved_at"}[by]+" "+dir+", f.finding_id", args)
-	args = &store.Args{}
+	return a.findingCounts(c, s, out)
+}
+
+func (a *API) findingCounts(c *web.Ctx, s scope, out answer) (any, error) {
+	args := &store.Args{}
 	return a.counted(c, out, `SELECT count(*) FILTER (WHERE f.status = 'open') AS open, count(*) FILTER (WHERE f.status = 'suppressed') AS suppressed, count(*) FILTER (WHERE f.status = 'accepted') AS accepted, count(*) FILTER (WHERE f.status = 'resolved') AS resolved,
 			count(*) FILTER (WHERE f.status = 'open' AND f.severity = 'critical') AS critical, count(*) FILTER (WHERE f.status = 'open' AND f.severity = 'high') AS high, count(*) FILTER (WHERE f.status = 'open' AND f.first_seen > now() - interval '7 days') AS new_last_7d,
 			count(*) FILTER (WHERE f.status = 'resolved' AND f.resolved_at > now() - interval '7 days') AS resolved_last_7d
 		FROM {ispm_nhi_findings} f WHERE f.tenant_id = `+args.Add(c.Tenant.ID)+s.where(args, "f.platform", "f.connection_id"), args)
+}
+
+// causes puts the findings together by what is wrong. The same thing is wrong
+// on many identities, and on many platforms, and it is fixed the same way.
+// quick says how many of the 100 most dangerous ones that nobody works on yet
+// can be fixed in one click: 100 is as many as may be fixed in one go.
+func (a *API) causes(c *web.Ctx) (any, error) {
+	p := c.Params()
+	pg := p.Page()
+	s, where, by, dir, err := a.findingsAsked(c, p, "risk", "count", "newest", "name")
+	if err != nil {
+		return nil, err
+	}
+	args := &store.Args{}
+	w := where(args)
+	rank := "array_position(ARRAY['low','medium','high','critical'], f.severity::text)"
+	from := `(SELECT f.rule_name AS name, max(f.rule_category) AS category, min(f.rule_id) AS rule_id, count(*) AS n, max(f.risk_score) AS risk, max(` + rank + `) AS top, array_agg(DISTINCT f.platform) AS platforms, min(f.first_seen) AS since, max(f.first_seen) AS newest,
+			count(*) FILTER (WHERE f.first_seen > now() - interval '7 days') AS fresh, count(*) FILTER (WHERE f.finding_id IN ` + inPlans + `) AS planned
+		FROM ` + findingFrom + ` WHERE ` + w + ` GROUP BY f.rule_name) t`
+	order := map[string]string{"risk": "t.top " + dir + ", t.risk", "count": "t.n", "newest": "t.newest", "name": "lower(t.name)"}[by] + " " + dir + ", t.n DESC, t.name"
+	out := listSoon(c, pg, "", `t.name, t.category, t.n, t.planned, t.fresh, (ARRAY['low','medium','high','critical'])[t.top] AS severity, t.platforms, t.since, t.newest,
+			(SELECT count(*) FILTER (WHERE q.quick) FROM (SELECT `+quickSQL+` AS quick FROM `+findingFrom+` WHERE `+w+` AND f.rule_name = t.name AND f.finding_id NOT IN `+inPlans+` ORDER BY f.risk_score DESC, f.finding_id LIMIT 100) q) AS quick,
+			coalesce((SELECT r.fix_label FROM {ispm_rule_weights} r WHERE r.rule_id = t.rule_id), '') AS fix`, from, order, args)
+	return a.findingCounts(c, s, out)
 }
 
 func (a *API) finding(c *web.Ctx) (any, error) {

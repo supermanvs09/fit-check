@@ -27,9 +27,9 @@ export function useList<T, C = Record<string, number>>(path: string | null, o: {
   if (sort) Object.assign(query, sort[2]);
   const q = useGet<PageOf<T, C>>(path, query, { every: o.every });
   const counts = q.data?.counts, tally = counts && o.tally?.(counts);
-  return { q, rows: q.data?.data ?? [], counts, tally, on: seen, from, fields, sorts: o.sorts, sort: sort?.[0] ?? "", params, set, filtered: seen.length > 0 || from.length > 0 || Boolean(params.get("q")), key: JSON.stringify(query), clear: () => set(Object.fromEntries([...seen.map((f) => [f.key, ""]), ...from.map((k) => [k, ""]), ["q", ""]])) };
+  return { q, rows: q.data?.data ?? [], counts, tally, on: seen, from, fields, sorts: o.sorts, sort: sort?.[0] ?? "", params, set, filtered: seen.length > 0 || from.length > 0 || Boolean(params.get("q")), query, key: JSON.stringify(query), clear: () => set(Object.fromEntries([...seen.map((f) => [f.key, ""]), ...from.map((k) => [k, ""]), ["q", ""]])) };
 }
-const LINKED: [key: string, param: string, paths: string[]][] = [["connection", "connection_id", ["/identities", "/credentials", "/roles", "/resources", "/groups", "/changes", "/posture/findings", "/posture/subjects"]], ["run", "sync_run_id", ["/changes"]], ["rule", "rule_id", ["/posture/findings", "/posture/subjects"]]];
+const LINKED: [key: string, param: string, paths: string[]][] = [["connection", "connection_id", ["/identities", "/credentials", "/roles", "/resources", "/groups", "/changes", "/posture/findings", "/posture/findings/causes", "/posture/subjects"]], ["run", "sync_run_id", ["/changes"]], ["rule", "rule_id", ["/posture/findings", "/posture/findings/causes", "/posture/subjects"]]];
 type List = ReturnType<typeof useList<never>>;
 
 const chosen = (f: Narrow, v: string) => v.split(",").filter(Boolean).map((x) => f.options.find((o) => o[0] === x)?.[1] ?? x);

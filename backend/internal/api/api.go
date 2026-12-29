@@ -121,6 +121,7 @@ func (a *API) Handler() http.Handler {
 	on("PATCH /posture/checks/{id}", authz.Policies, "CHECK_SAVE_FAILED", a.changeCheck)
 	on("GET /posture/findings", authz.Read, "FINDINGS_LOAD_FAILED", a.findings)
 	on("POST /posture/findings/actions", authz.Write, "FINDING_SAVE_FAILED", a.actOnFindings)
+	on("GET /posture/findings/causes", authz.Read, "FINDINGS_LOAD_FAILED", a.causes)
 	on("GET /posture/findings/{id}", authz.Read, "FINDING_LOAD_FAILED", a.finding)
 	on("GET /posture/scans", authz.Read, "SCANS_LOAD_FAILED", a.scans)
 	on("POST /posture/scan", authz.Operate, "SCAN_FAILED", a.scanNow)
