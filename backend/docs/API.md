@@ -105,6 +105,8 @@ Codes to handle: `409 WORKSPACE_REQUIRED` (with the list), `401 MFA_REQUIRED` an
 
 Lists of identities, people, credentials, roles and resources also carry `counts`, the numbers above the list.
 
+`/graph?focus=…` walks `depth` steps (1 to 4) from one object, to what it can reach and to who can act as it. `also` names more starts beside it, separated by commas, and `way=out` leaves out who can act as them: this is how the blast radius asks for all accounts of an incident at once. A node carries how far away it is (`depth`, below zero for who can use it) and, for data, its `sensitivity`.
+
 `/graph/paths` answers up to 24 ways from a weak place to something important, the most dangerous first. A way starts at an open finding or an open incident and follows rights that exist; `steps` are its places, `fix` says what closes it, `planned` that a fix is on its way.
 
 `/changes` lists single changes. `/changes/sets` puts together what is one piece of work: the same change, by the same person, on the same day. Each has an `effect`: `more` or `less` access, `object` (something came or went) or `care` (maintenance). `/changes/sets/{id}` adds before and after, what followed (score, findings) and the fix it belonged to. `/changes/days` counts single changes by day. They take `days`, `on`, `tz` (a time zone, so that a day is the day of the reader), `effect`, `change_type`, `object_class`, `actor`, `object_id` and `sync_run_id`.

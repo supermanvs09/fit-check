@@ -103,10 +103,11 @@ function odd(rows: Row[]) {
 }
 async function graph(q: Ask) {
   const focus = q.get("focus"); if (!focus) return view("graph");
-  const g = await file("graph"), depth = Number(q.get("depth") || 2), only = q.list("relation"), nodes = new Map<string, Row>(); if (!g.nodes[focus]) throw missing("This object");
-  nodes.set(focus, { ...g.nodes[focus], depth: 0, more: 0 }); const edges = new Set<Row>();
+  const g = await file("graph"), depth = Number(q.get("depth") || 2), starts = [focus, ...q.list("also").filter((x) => x !== focus && g.nodes[x]).sort()], only = q.list("relation"), nodes = new Map<string, Row>(); if (!g.nodes[focus]) throw missing("This object");
+  for (const x of starts) nodes.set(x, { ...g.nodes[x], depth: 0, more: 0 }); const edges = new Set<Row>();
   for (const [near, far, way] of [["from", "to", 1], ["to", "from", -1]] as const) {
-    let front = new Set([focus]);
+    if (way < 0 && q.get("way") === "out") break;
+    let front = new Set(starts);
     for (let d = 1; d <= depth && front.size && nodes.size < 160; d++) {
       const next = new Set<string>();
       for (const e of g.edges as Row[]) if (front.has(e[near]) && (!only.length || only.includes(e.relation))) {

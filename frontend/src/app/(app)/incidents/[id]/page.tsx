@@ -1,25 +1,21 @@
 "use client";
-import { ArrowsLeftRightIcon, BellRingingIcon, CheckCircleIcon, ClockCounterClockwiseIcon, GraphIcon, NoteIcon, PathIcon, RobotIcon, ShieldCheckIcon, UserIcon, WarningCircleIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowsLeftRightIcon, BellRingingIcon, CheckCircleIcon, ClockCounterClockwiseIcon, NoteIcon, PathIcon, RobotIcon, ShieldCheckIcon, UserIcon, WarningCircleIcon, type Icon } from "@phosphor-icons/react";
 import { Binoculars, Check, Info, StickyNote, Undo2, UserPlus, X } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ago, dateTime, plural, time } from "@/lib/format";
 import { useAct, useCan, useGet, useNames, useParam } from "@/lib/hooks";
-import type { Fired, Graph, GraphEdge, GraphNode, IncidentFull, Mitigation } from "@/lib/types";
+import type { Fired, IncidentFull, Mitigation } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
-import { Assigned, Detail, lasted, Moves, Priority, ranks, STAGE, Technique } from "@/components/incident";
+import { Assigned, Detail, lasted, Moves, Priority, STAGE, Technique } from "@/components/incident";
+import { Blast } from "@/components/blast";
 import { Story, Told } from "@/components/story";
 import { Assign, ByHand, Resolve } from "@/components/incident-acts";
 import { Severity, usePerson, Who } from "@/components/labels";
-import { RecordDrawer } from "@/components/peek";
-import { RELATION } from "@/components/record";
-import { Avatar, Badge, Button, Dialog, Empty, IconButton, LinkButton, Load, Note, Page, Panel, Ring, Segmented, Skeleton, Table, Tabs, Textarea, Tile, Tip } from "@/components/ui";
-
-const Canvas = dynamic(() => import("@/components/graph").then((m) => m.Canvas), { ssr: false, loading: () => <Skeleton className="size-full rounded-none" /> });
+import { Avatar, Badge, Button, Dialog, Empty, IconButton, LinkButton, Load, Note, Page, Panel, Ring, Segmented, Table, Tabs, Textarea, Tile, Tip } from "@/components/ui";
 
 export default function IncidentPage() {
   const { id } = useParams<{ id: string }>(), router = useRouter(), q = useGet<IncidentFull>(`/incidents/${id}`, undefined, { keep: false }), into = q.data?.state === "merged" ? q.data.merged_into : null;
@@ -93,65 +89,6 @@ function Mitigations({ d, can }: { d: IncidentFull; can: boolean }) {
       {done.length > 0 && <Panel className={todo.length ? "mt-5" : undefined} title={`${done.length} done`} body="p-0"><ul className="divide-y">{done.map(Line)}</ul></Panel>}
       {hand && <ByHand id={d.id} m={hand} onClose={() => setHand(null)} />}
     </>
-  );
-}
-
-/** One map of the incident: its accounts, what they did, and, from the maps of the accounts, what else lies behind them. */
-function spread(d: IncidentFull, behind: (Graph | undefined)[]) {
-  const nodes = new Map<string, GraphNode>(), edges = new Map<string, GraphEdge>(), touched = new Set<string>();
-  const node = (id: string, name: string, type: string, platform: string) => { if (!nodes.has(id)) nodes.set(id, { id, name, native_type: type, platform, type, kind: type, score: null, band: null, identity_class: null, depth: 0, more: 0 }); touched.add(id); };
-  const edge = (from: string, to: string, relation: string, attributes: Record<string, unknown> | null, at: string | null = null) => { const k = `${from}|${to}|${relation}`; if (from !== to && !edges.has(k)) edges.set(k, { from, to, relation, sessions: 0, last_used_at: at, attributes }); };
-  node("incident", d.id, "incident", d.alerts[0]?.platform ?? "incident");
-  const idOf = (name: string) => d.accounts.find((x) => x.name === name)?.record?.id ?? `account:${name.toLowerCase()}`;
-  for (const x of d.accounts) { const id = idOf(x.name); node(id, x.name, x.record?.type ?? (x.kind === "ip" ? "address" : "account"), x.record?.platform ?? x.platform); edge("incident", id, "involved", { hot: true }); }
-  for (const x of d.alerts) {
-    if (!x.actor) continue;
-    const from = idOf(x.actor), s = x.entities;
-    if (s.to) { node(`host:${s.to}`, s.to, "computer", x.platform); edge(from, `host:${s.to}`, "went_to", { hot: true }, x.last_at); }
-    if (s.target) { node(`target:${s.target}`, s.target, "resource", x.platform); edge(from, `target:${s.target}`, "acted_on", { hot: true }, x.last_at); }
-    if (s.user && s.user !== x.actor) { const id = idOf(s.user); node(id, s.user, "account", x.platform); edge(from, id, "acted_on", { hot: true }, x.last_at); }
-  }
-  const hit = new Set(touched), rank = ranks([...edges.values()].filter((x) => x.from !== "incident").map((x) => ({ source: x.from, target: x.to })));
-  // The accounts it began with stand next to the incident, the others behind the ones that led to them.
-  for (const [k, r] of rank) rank.set(k, r + 1);
-  for (const k of touched) { if (!rank.has(k)) rank.set(k, 1); if (rank.get(k)! > 1) edges.delete(`incident|${k}|involved`); }
-  rank.set("incident", 0);
-  for (const r of behind) for (const m of r?.edges ?? []) {
-    // Only what lies behind the account: who could use it is another question.
-    const out = r!.nodes.find((x) => x.id === m.to), src = r!.nodes.find((x) => x.id === m.from);
-    if (!out || !src || out.depth <= src.depth) continue;
-    if (!nodes.has(src.id)) nodes.set(src.id, src); if (!nodes.has(out.id)) nodes.set(out.id, out);
-    edge(m.from, m.to, m.relation, m.attributes, m.last_used_at);
-  }
-  const more = [...nodes.values()].filter((x) => !hit.has(x.id));
-  const full: Graph = { nodes: [...nodes.values()], edges: [...edges.values()], limited: false, focus: "incident" };
-  return { hit, more, rank, full, touched: { ...full, nodes: full.nodes.filter((x) => hit.has(x.id)), edges: full.edges.filter((x) => hit.has(x.from) && hit.has(x.to)) }, limited: behind.some((x) => x?.limited) };
-}
-/** What was touched, and what the accounts that are known here could reach beside it. */
-function Blast({ d }: { d: IncidentFull }) {
-  const known = d.accounts.filter((a) => a.record).slice(0, 4), ask = (i: number) => (known[i] ? "/graph" : null), of = (i: number) => ({ focus: known[i]?.record?.id, depth: 2 });
-  const qs = [useGet<Graph>(ask(0), of(0)), useGet<Graph>(ask(1), of(1)), useGet<Graph>(ask(2), of(2)), useGet<Graph>(ask(3), of(3))], n = useNames(), [picked, setPicked] = useState(""), [look, setLook] = useState(""), [all, setAll] = useParam("reach", "touched");
-  const ready = qs.every((q, i) => !known[i] || q.data || q.error);
-  const [a, b, c, e] = qs.map((q) => q.data);
-  const g = useMemo(() => spread(d, [a, b, c, e]), [d, a, b, c, e]);
-  const wide = all === "all", shown = wide ? g.full : g.touched, p = shown.nodes.find((x) => x.id === picked), name = (id: string) => shown.nodes.find((x) => x.id === id)?.name ?? "", unknown = d.accounts.filter((x) => !x.record && x.kind !== "ip");
-  if (!ready) return <Skeleton className="h-[30rem]" />;
-  return (
-    <section aria-label="Blast radius" className="panel overflow-hidden rounded-lg border bg-surface">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b px-5 py-3.5"><div className="min-w-0 flex-1 basis-64"><h2 className="text-md">What was touched, and what lies behind it</h2><p className="text-sm text-ink-2">{plural(g.hit.size - 1, "thing")} touched in this incident{g.more.length > 0 && `, ${plural(g.more.length, "more")} within reach`.replace("mores", "more")}</p></div>{g.more.length > 0 && <Segmented label="How much to show" value={all} onChange={setAll} items={[{ key: "touched", label: "Touched" }, { key: "all", label: "And within reach" }]} />}</header>
-      <div className="relative max-h-[72vh] min-h-[23rem] bg-canvas" style={{ height: 150 + 78 * Math.max(...[...shown.nodes.reduce((m, x) => m.set(g.rank.get(x.id) ?? 9, (m.get(g.rank.get(x.id) ?? 9) ?? 0) + 1), new Map<number, number>()).values()].map((v) => Math.min(v, 12))) }}>
-        <Canvas key={all} g={shown} rank={g.rank} picked={picked} onPick={setPicked} />
-        {p && p.id !== "incident" && (
-          <section aria-label={p.name} className="pop-in absolute inset-x-3 bottom-3 max-h-[55%] overflow-y-auto rounded-lg border bg-surface p-4 shadow-lg sm:inset-x-auto sm:bottom-auto sm:right-3 sm:top-3 sm:max-h-[calc(100%-1.5rem)] sm:w-80">
-            <div className="flex items-start gap-3"><PlatformTile name={p.platform} type={p.native_type} /><div className="min-w-0 flex-1"><p className="break-words font-medium">{p.name}</p><p className="text-sm text-ink-2">{n.type(p.native_type)}</p></div><IconButton label="Close" onClick={() => setPicked("")} className="-mr-1.5 -mt-1.5"><X /></IconButton></div>
-            <p className="mt-3">{g.hit.has(p.id) ? <Badge tone="bad">Touched in this incident</Badge> : <Badge tone="wait">Within reach</Badge>}</p>
-            <ul className="mt-3 space-y-2 text-sm">{shown.edges.filter((x) => x.from === p.id || x.to === p.id).filter((x) => x.relation !== "involved").slice(0, 12).map((x, i) => { const out = x.from === p.id; return <li key={i}><span className="text-ink-2">{RELATION[x.relation]?.[out ? 0 : 1]}</span> <button type="button" onClick={() => setPicked(out ? x.to : x.from)} className="break-all font-medium hover:underline">{name(out ? x.to : x.from)}</button></li>; })}</ul>
-            {!p.id.includes(":") && <div className="mt-4 flex flex-wrap gap-2"><Button size="sm" onClick={() => setLook(p.id)}>Quick look</Button><LinkButton size="sm" href={`/graph?focus=${p.id}`}><GraphIcon />Access graph</LinkButton></div>}
-          </section>)}
-      </div>
-      <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t px-5 py-3 text-sm text-ink-2"><span className="inline-flex items-center gap-2"><span aria-hidden className="h-0.5 w-5 bg-bad" />Happened in this incident</span><span className="inline-flex items-center gap-2"><span aria-hidden className="h-px w-5 bg-line-strong" />Would be possible</span>{unknown.length > 0 && <span className="min-w-0 basis-full sm:ml-auto sm:basis-auto">{unknown.map((x) => x.name).join(", ")}: not in your inventory, so what {unknown.length > 1 ? "they" : "it"} could reach is not known</span>}</footer>
-      {look && <RecordDrawer id={look} name={name(look)} onClose={() => setLook("")} />}
-    </section>
   );
 }
 

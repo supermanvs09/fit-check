@@ -285,6 +285,27 @@ func pathsAreReal(t *testing.T, k *testkit.Kit, in, ola string) {
 			}
 		}
 	}
+	// several starts at once: all of them stand at the beginning, nobody who could use them is there, and a stranger's id is left out
+	var starts []string
+	for _, x := range rowsAt(t, k, in, "/identities?page_size=3") {
+		starts = append(starts, x["id"].(string))
+	}
+	g := k.Call(in, "GET", "/graph?focus="+starts[0]+"&also="+starts[1]+","+starts[2]+",somebody-else&way=out", nil)
+	at := map[string]float64{}
+	nodes, _ := g.Data["nodes"].([]any)
+	for _, n := range nodes {
+		n := n.(map[string]any)
+		at[n["id"].(string)] = n["depth"].(float64)
+		if n["depth"].(float64) < 0 {
+			t.Errorf("way=out shows who can use it: %v", n)
+		}
+	}
+	if d, ok := at["somebody-else"]; ok || at[starts[0]]+at[starts[1]]+at[starts[2]] != 0 || len(at) < 3 {
+		t.Errorf("several starts: %v %v", at, d)
+	}
+	if got := k.Call(in, "GET", "/graph?focus="+starts[0]+"&way=sideways", nil); got.Status != 400 {
+		t.Errorf("a way that does not exist: %d", got.Status)
+	}
 	if l := rowsAt(t, k, ola, "/graph/paths"); len(l) != 0 {
 		t.Errorf("another company sees %d paths", len(l))
 	}

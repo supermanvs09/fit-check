@@ -1,34 +1,35 @@
 "use client";
-import { ArrowBendDownRightIcon, DesktopTowerIcon, EyeIcon, GlobeSimpleIcon, KeyIcon, LightningIcon, PauseIcon, PlayIcon, ShieldCheckIcon, TargetIcon, UserIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowBendDownRightIcon, DesktopTowerIcon, EyeIcon, GlobeSimpleIcon, KeyIcon, LightningIcon, PlayIcon, ShieldCheckIcon, StopIcon, TargetIcon, UserIcon, type Icon } from "@phosphor-icons/react";
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Circle, Clock, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { country, dayMonth, plural, time } from "@/lib/format";
-import { useNames } from "@/lib/hooks";
+import { useNames, useParam, useWidth } from "@/lib/hooks";
 import type { Fired, IncidentFull, Move, Possible, SeenMove } from "@/lib/types";
 import { PlatformMark, PlatformTile } from "./brand";
 import { Command } from "./command";
-import { lasted, STAGE, Technique, useWidth } from "./incident";
+import { lasted, STAGE, Technique } from "./incident";
 import { Severity } from "./labels";
-import { Badge, Button, Dialog, IconButton, Tip } from "./ui";
+import { Flow } from "./flow";
+import { Badge, Button, Dialog, IconButton, Segmented, Tip } from "./ui";
 
 /**
  * The attack itself, one step at a time: how far it came, the chain of attacks, and beside it the chosen one drawn with
  * who did it to what. Full lines happened. Broken lines did not: they are what usually follows in known cases.
  */
 
-const FAR: [reach: number, title: string][] = [[1, "Got in"], [2, "Got further"], [3, "Administrator"], [4, "Full control"], [5, "Damage"]];
-type Seen = SeenMove & { events: Fired[] };
+export const FAR: [reach: number, title: string][] = [[1, "Got in"], [2, "Got further"], [3, "Administrator"], [4, "Full control"], [5, "Damage"]];
+export type Seen = SeenMove & { events: Fired[] };
 const STATE: Record<Possible["state"], [string, "good" | "wait" | "bad", string]> = {
   cut: ["Cut off", "good", "Everything that stops this is done"], planned: ["Closed once done", "wait", "A mitigation of this incident stops it, but it still has to be carried out"],
   partly: ["Partly closed", "wait", "Some of what stops this is done or planned, the rest is not"], open: ["Open", "bad", "No mitigation of this incident stops this"],
 };
 const uniq = (l: (string | null | undefined)[]) => [...new Set(l.filter(Boolean))] as string[];
-const hot = (s: Seen) => s.events.some((x) => x.severity === "critical");
+export const hot = (s: Seen) => s.events.some((x) => x.severity === "critical");
 const signOf = (m: Move) => (STAGE[m.stage] ?? STAGE[""])[1];
-const Mark = ({ m, className }: { m: Move; className: string }) => { const S = (STAGE[m.stage] ?? STAGE[""])[1]; return <S aria-hidden className={className} />; };
+export const Mark = ({ m, className }: { m: Move; className: string }) => { const S = (STAGE[m.stage] ?? STAGE[""])[1]; return <S aria-hidden className={className} />; };
 /** Who did it, and to what. */
-function where(s: Seen) {
+export function where(s: Seen) {
   const to = uniq(s.events.map((x) => x.entities?.to ?? x.entities?.target)), e = s.events[0]?.entities ?? {};
   return { who: s.events[0]?.actor ?? "", what: to.length > 2 ? `${to[0]} and ${to.length - 1} more` : to.join(", ") || e.user || e.from || "" };
 }
@@ -45,43 +46,49 @@ export function Told({ d }: { d: IncidentFull }) {
 }
 
 export function Story({ d }: { d: IncidentFull }) {
-  const [room, ref] = useWidth(), steps = stepsOf(d), next = d.next, open = d.state === "open", beside = room >= 780;
-  const [pick, setPick] = useState(`s${steps.length - 1}`), [play, setPlay] = useState(false), [side, setSide] = useState(false), [lit, setLit] = useState<Set<string> | null>(null), list = useRef<HTMLDivElement>(null);
+  const [room, ref] = useWidth(), [way, setWay] = useParam("story", "graph"), steps = stepsOf(d), next = d.next, open = d.state === "open", graph = way !== "steps" && room >= 620, beside = room >= 780 && !graph;
+  const [pick, setPick] = useState(`s${steps.length - 1}`), [play, setPlay] = useState(-1), [side, setSide] = useState(false), [lit, setLit] = useState<Set<string> | null>(null), list = useRef<HTMLDivElement>(null);
   const order = [...steps.map((_, i) => `s${i}`), ...next.map((_, i) => `n${i}`)], at = order.indexOf(pick.split(".")[0]);
-  const choose = (k: string) => { setPlay(false); setPick(k); if (!beside) setSide(true); };
+  const choose = (k: string) => { setPlay(-1); setPick(k); if (!beside) setSide(true); };
   useEffect(() => {
-    if (!play) return;
-    const t = setTimeout(() => { if (at + 1 < steps.length) setPick(`s${at + 1}`); else setPlay(false); }, 2200);
+    if (play < 0) return;
+    const t = setTimeout(() => { if (play + 1 >= steps.length) return setPlay(-1); setPlay(play + 1); setPick(`s${play + 1}`); }, graph ? 1100 : 2200);
     return () => clearTimeout(t);
-  }, [play, at, steps.length]);
+  }, [play, graph, steps.length]);
   const keys = (e: React.KeyboardEvent) => {
     const to = order[at + (e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0)]; if (!to || to === order[at]) return;
-    e.preventDefault(); setPlay(false); setPick(to); list.current?.querySelector<HTMLElement>(`[data-k="${to}"]`)?.focus();
+    e.preventDefault(); setPlay(-1); setPick(to); list.current?.querySelector<HTMLElement>(`[data-k="${to}"]`)?.focus();
   };
-  const view = { d, steps, next, pick, order, setPick: (k: string) => { setPlay(false); setPick(k); } };
+  const view = { d, steps, next, pick, order, setPick: (k: string) => { setPlay(-1); setPick(k); } }, top = Math.max(...steps.map((s) => s.reach || 1)), [ci, ck] = pick.slice(1).split(".").map(Number), chosen: Move | undefined = pick[0] === "s" ? steps[ci] : ck === undefined ? next[ci] : next[ci]?.then[ck];
   return (
-    <section aria-label="Attack story" ref={ref} className="panel rounded-lg border bg-surface">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-6">
-        <div className="min-w-0 flex-1 basis-56"><h2 className="text-md">How far the attack came</h2><p className="text-sm text-ink-2">{plural(steps.length, "step")} in {lasted(d.first_at, d.last_at)}{d.first_at && `, ${dayMonth(d.first_at)}`}</p></div>
-        {beside && steps.length > 1 && <Button size="sm" aria-pressed={play} onClick={() => { if (play) return setPlay(false); setPick("s0"); setPlay(true); }}>{play ? <PauseIcon weight="fill" /> : <PlayIcon weight="fill" />}{play ? "Pause" : "Play it"}</Button>}
+    <section aria-label="Attack story" ref={ref} className="panel overflow-clip rounded-lg border bg-surface">
+      <header className={cn("flex flex-wrap items-center gap-x-3 gap-y-3 px-5 py-4 sm:px-6", graph && "border-b")}>
+        <div className="min-w-0 flex-1 basis-56"><h2 className="text-md">{graph ? "How the attack went" : "How far the attack came"}</h2><p className="text-sm text-ink-2">{plural(steps.length, "step")} in {lasted(d.first_at, d.last_at)}{d.first_at && `, ${dayMonth(d.first_at)}`}{graph && `. Came to stage ${top} of 5`}</p></div>
+        {room >= 620 && steps.length > 1 && (graph || beside) && <Button size="sm" aria-pressed={play >= 0} onClick={() => { if (play >= 0) return setPlay(-1); setPick("s0"); setPlay(0); }}>{play >= 0 ? <StopIcon weight="fill" /> : <PlayIcon weight="fill" />}{play >= 0 ? "Stop" : "Play it"}</Button>}
+        {room >= 620 && <Segmented label="How to show it" value={way} onChange={(v) => { setPlay(-1); setWay(v); }} items={[{ key: "graph", label: "Graph" }, { key: "steps", label: "Step by step" }]} />}
       </header>
-      <Far steps={steps} now={pick[0] === "s" ? steps[Number(pick.slice(1))]?.reach : 0} wide={room >= 620} onPick={(i) => choose(`s${i}`)} />
-      <div className={cn("border-t", beside && "grid grid-cols-[minmax(19rem,24rem)_minmax(0,1fr)]")}>
-        <div ref={list} onKeyDown={keys} className={cn("bg-canvas px-3 py-4", beside ? "rounded-bl-[11px] border-r" : "", open && next.length && beside ? "rounded-bl-none" : "")}>
-          <h3 className="px-3 pb-1.5 text-sm font-medium text-ink-2">What happened</h3>
-          <ol>{steps.map((s, i) => <Row key={i} k={`s${i}`} on={beside && pick === `s${i}`} last={i === steps.length - 1 && !next.length} onPick={choose} sign={signOf(s)} hot={hot(s)} name={s.name} line={<Line w={where(s)} />} end={s.events[0]?.first_at && <span className="num text-sm text-ink-3">{time(s.events[0].first_at)}</span>} label={`Step ${i + 1}:`} />)}</ol>
-          {next.length > 0 && <>
-            <div className="relative"><span aria-hidden className="absolute inset-y-0 left-[31px] border-l-2 border-dashed border-ink-3/60" /><h3 className="py-2.5 pl-12 pr-3 text-sm font-medium text-ink-2"><Tip text="Not seen here. It is what usually follows after these steps in known attacks."><span>{!open ? "What could have come next" : next.every((x) => x.state === "cut") ? "Every known way further is closed" : next.length > 1 ? "What may come next, one of these" : "What may come next"}</span></Tip></h3></div>
-            <ol>{next.map((p, i) => { const [word, tone] = STATE[p.state]; return <Row key={p.key} k={`n${i}`} on={beside && pick.split(".")[0] === `n${i}`} last={i === next.length - 1} dashed cut={p.state === "cut"} faint={Boolean(lit && !lit.has(p.name))} onPick={choose} sign={signOf(p)} name={p.name} line={open || p.state === "cut" ? <span className="inline-flex items-center gap-2"><span aria-hidden className={cn("size-2 rounded-full", tone === "good" ? "bg-good" : tone === "bad" ? "bg-bad" : "bg-wait")} />{word}</span> : (STAGE[p.stage] ?? STAGE[""])[0]} end={null} label="Possible next:" />; })}</ol>
-          </>}
+      {graph ? <Flow steps={steps} next={next} open={open} room={room} picked={side ? pick : ""} now={play} lit={lit} onPick={choose} /> : <>
+        <Far steps={steps} now={pick[0] === "s" ? steps[Number(pick.slice(1))]?.reach : 0} wide={room >= 620} onPick={(i) => choose(`s${i}`)} />
+        <div className={cn("border-t", beside && "grid grid-cols-[minmax(19rem,24rem)_minmax(0,1fr)]")}>
+          <div ref={list} onKeyDown={keys} className={cn("bg-canvas px-3 py-4", beside && "border-r")}>
+            <h3 className="px-3 pb-1.5 text-sm font-medium text-ink-2">What happened</h3>
+            <ol>{steps.map((s, i) => <Row key={i} k={`s${i}`} on={beside && pick === `s${i}`} last={i === steps.length - 1 && !next.length} onPick={choose} sign={signOf(s)} hot={hot(s)} name={s.name} line={<Line w={where(s)} />} end={s.events[0]?.first_at && <span className="num text-sm text-ink-3">{time(s.events[0].first_at)}</span>} label={`Step ${i + 1}:`} />)}</ol>
+            {next.length > 0 && <>
+              <div className="relative"><span aria-hidden className="absolute inset-y-0 left-[31px] border-l-2 border-dashed border-ink-3/60" /><h3 className="py-2.5 pl-12 pr-3 text-sm font-medium text-ink-2"><Tip text="Not seen here. It is what usually follows after these steps in known attacks."><span>{whatNext(next, open)}</span></Tip></h3></div>
+              <ol>{next.map((p, i) => <Row key={p.key} k={`n${i}`} on={beside && pick.split(".")[0] === `n${i}`} last={i === next.length - 1} dashed cut={p.state === "cut"} faint={Boolean(lit && !lit.has(p.name))} onPick={choose} sign={signOf(p)} name={p.name} line={<Way p={p} open={open} />} end={null} label="Possible next:" />)}</ol>
+            </>}
+          </div>
+          {beside && <div className="min-w-0"><div className="sticky top-0"><Stage key={pick} {...view} /></div></div>}
         </div>
-        {beside && <div className="min-w-0"><div className="sticky top-0"><Stage key={pick} {...view} /></div></div>}
-      </div>
+      </>}
       {open && next.length > 0 && <Close next={next} steps={steps} onLight={setLit} />}
-      {side && !beside && <Dialog open side onClose={() => setSide(false)} face={<PlatformTile name={d.alerts[0]?.platform ?? "incident"} className="size-12" />} title={d.title} about={d.id}><div className="-mx-5 sm:-mx-6"><Stage key={pick} {...view} /></div></Dialog>}
+      {side && !beside && <Dialog open side onClose={() => setSide(false)} face={chosen && <span aria-hidden className={cn("grid size-12 shrink-0 place-items-center rounded-lg", pick[0] === "n" ? "border border-dashed border-ink-3 bg-surface text-ink-2" : hot(chosen as Seen) ? "bg-bad text-white dark:text-black" : "bg-ink text-surface")}><Mark m={chosen} className="size-6" /></span>} title={chosen?.name ?? ""} about={pick[0] === "s" ? `Step ${at + 1} of ${steps.length}, ${d.id}` : "Possible, not seen here"}><div className="-mx-5 sm:-mx-6"><Stage key={pick} {...view} bare /></div></Dialog>}
     </section>
   );
 }
+export const whatNext = (next: Possible[], open: boolean) => (!open ? "What could have come next" : next.every((x) => x.state === "cut") ? "Every known way further is closed" : next.length > 1 ? "What may come next, one of these" : "What may come next");
+/** How open a way still is. */
+export const Way = ({ p, open }: { p: Possible; open: boolean }) => { const [word, tone] = STATE[p.state]; return open || p.state === "cut" ? <span className="inline-flex max-w-full items-center gap-2"><span aria-hidden className={cn("size-2 shrink-0 rounded-full", tone === "good" ? "bg-good" : tone === "bad" ? "bg-bad" : "bg-wait")} /><span className="truncate">{word}</span></span> : <>{(STAGE[p.stage] ?? STAGE[""])[0]}</>; };
 
 /** Five marks every attack is measured against, so that two incidents can be compared at a glance. */
 function Far({ steps, now, wide, onPick }: { steps: Seen[]; now?: number; wide: boolean; onPick: (i: number) => void }) {
@@ -103,7 +110,7 @@ function Far({ steps, now, wide, onPick }: { steps: Seen[]; now?: number; wide: 
   );
 }
 
-const Line = ({ w }: { w: { who: string; what: string } }) => <>{w.who}{w.who && w.what && w.what !== w.who && <ArrowRight aria-label="to" className="mx-1 inline size-3 text-ink-3" />}{w.what !== w.who && w.what}</>;
+export const Line = ({ w }: { w: { who: string; what: string } }) => <>{w.who}{w.who && w.what && w.what !== w.who && <ArrowRight aria-label="to" className="mx-1 inline size-3 text-ink-3" />}{w.what !== w.who && w.what}</>;
 /** One link of the chain. */
 function Row({ k, on, last, dashed, cut, faint, hot: red, sign: Sign, name, line, end, label, onPick }: { k: string; on: boolean; last: boolean; dashed?: boolean; cut?: boolean; faint?: boolean; hot?: boolean; sign: Icon; name: string; line: React.ReactNode; end: React.ReactNode; label: string; onPick: (k: string) => void }) {
   return (
@@ -158,9 +165,9 @@ function Ahead({ p, i, on, onPick }: { p: Possible; i: number; on: number; onPic
 }
 
 const Head = ({ icon: Sign, children }: { icon: Icon; children: React.ReactNode }) => <h4 className="mb-2 flex items-center gap-2 text-sm font-medium text-ink-2"><Sign aria-hidden className="size-4" />{children}</h4>;
-type View = { d: IncidentFull; steps: Seen[]; next: Possible[]; pick: string; order: string[]; setPick: (k: string) => void };
+type View = { /** Inside a dialog that says already which step it is. */ bare?: boolean; d: IncidentFull; steps: Seen[]; next: Possible[]; pick: string; order: string[]; setPick: (k: string) => void };
 /** The chosen step: drawn, then what it is, what it gave, what stops it and what the logs show. */
-function Stage({ d, steps, next, pick, order, setPick }: View) {
+function Stage({ d, steps, next, pick, order, setPick, bare }: View) {
   const n = useNames(), seen = pick[0] === "s", [i, k] = pick.slice(1).split(".").map(Number), s = seen ? steps[i] : null, p = seen ? null : next[i], m: Move | undefined = s ?? (k === undefined ? p! : p?.then[k]), at = order.indexOf(pick.split(".")[0]);
   if (!m) return null;
   const [stage, , sense] = STAGE[m.stage] ?? STAGE[""], base = p && steps[p.from], after = order[at + 1], ahead = after && (after[0] === "s" ? steps[Number(after.slice(1))] : next[Number(after.slice(1))]);
@@ -168,8 +175,8 @@ function Stage({ d, steps, next, pick, order, setPick }: View) {
     <article className="fade-in" aria-live="polite">
       <header className="flex items-start gap-4 px-5 pb-4 pt-5 sm:px-6">
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-ink-2">{seen ? `Step ${i + 1} of ${steps.length}` : "Possible, not seen here"}</p>
-          <h3 className="mt-0.5 text-xl leading-tight">{m.name}</h3>
+          {!bare && <><p className="text-sm text-ink-2">{seen ? `Step ${i + 1} of ${steps.length}` : "Possible, not seen here"}</p>
+          <h3 className="mt-0.5 text-xl leading-tight">{m.name}</h3></>}
           <p className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-sm text-ink-2">{s && hot(s) && <Severity value="critical" />}{p && k === undefined && <Tip text={STATE[p.state][2]}><span><Badge tone={STATE[p.state][1]}>{STATE[p.state][0]}</Badge></span></Tip>}<Tip text={sense}><span>{stage}</span></Tip><Technique a={{ mitre_id: m.mitre_id, technique: null }} bare /><span className="inline-flex items-center gap-1.5"><PlatformMark name={m.platform} className="size-4" />{n.platform(m.platform)}</span></p>
         </div>
         <span className="flex shrink-0 gap-1"><IconButton label="Step before" disabled={at <= 0} onClick={() => setPick(order[at - 1])}><ChevronLeft /></IconButton><IconButton label="Next step" disabled={!after} onClick={() => setPick(after)}><ChevronRight /></IconButton></span>

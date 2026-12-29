@@ -158,7 +158,7 @@ export type PlanFull = Plan & { reason: string | null; steps: Step[]; findings: 
 export type PathStep = { id: string; kind: "outside" | "incident" | "credential" | "identity" | "resource" | "all"; name: string; line: string; native_type: string; platform: string; /** How the one before gets here. */ how: string };
 /** A way in, whose identity it opens and the worst that is reached from there. */
 export type DangerPath = { id: string; why: string; severity: string; since: string | null; finding_id: string; incident_id: string; fix: string; planned: boolean; steps: PathStep[] };
-export type GraphNode = { id: string; type: string; kind: string; name: string; native_type: string; platform: string; score: number | null; band: Band | null; identity_class: string | null; depth: number; more: number };
+export type GraphNode = { id: string; type: string; kind: string; name: string; native_type: string; platform: string; score: number | null; band: Band | null; identity_class: string | null; /** Only for data. */ sensitivity?: string; depth: number; more: number };
 export type GraphEdge = { from: string; to: string; relation: string; sessions: number; last_used_at: string | null; attributes: Record<string, unknown> | null };
 export type Graph = { nodes: GraphNode[]; edges: GraphEdge[]; limited: boolean; focus: string };
 export type User = { id: string; email: string; full_name: string; role: Role; auth_method: string; is_active: boolean; mfa_enabled: boolean; created_at: string; created_by: string | null; last_login_at: string | null; last_login_ip: string | null; is_locked: boolean | null; sessions: number };

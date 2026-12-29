@@ -2,15 +2,16 @@
 import { AnchorIcon, ArrowsClockwiseIcon, ArrowsLeftRightIcon, BinocularsIcon, BroadcastIcon, CrownIcon, DesktopTowerIcon, DoorOpenIcon, ExportIcon, EyeSlashIcon, FireIcon, GlobeSimpleIcon, HammerIcon, KeyIcon, ListMagnifyingGlassIcon, QuestionIcon, TargetIcon, TerminalWindowIcon, TimerIcon, TrayArrowDownIcon, UserFocusIcon, UserIcon, CrosshairIcon, type Icon } from "@phosphor-icons/react";
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { ago, country, date, plural, time } from "@/lib/format";
-import { useGet, useNames } from "@/lib/hooks";
+import { useGet, useNames, useWidth } from "@/lib/hooks";
 import type { Fired, Hop, Incident, IncidentFull, PageOf, Priority as Prio } from "@/lib/types";
 import { PlatformMark } from "./brand";
 import { Command } from "./command";
 import { Severity, Who } from "./labels";
-import { Badge, LinkButton, Rows, Tip, type Row } from "./ui";
+import { Lanes, many, type Lane } from "./lanes";
+import { Badge, Button, LinkButton, Rows, Tip, type Row } from "./ui";
 
 /** The stages of an attack in the order of MITRE ATT&CK, each with its sign and what it means in plain words. */
 export const STAGE: Record<string, [name: string, icon: Icon, about: string]> = {
@@ -46,12 +47,6 @@ export function lasted(from?: string | null, to?: string | null): string {
 const attack = (id: string) => `https://attack.mitre.org/techniques/${id.replace(".", "/")}/`;
 export const Technique = ({ a, bare }: { a: Pick<Fired, "mitre_id" | "technique">; bare?: boolean }) => a.mitre_id ? <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2">{!bare && a.technique && <span>{a.technique}</span>}<a href={attack(a.mitre_id)} target="_blank" rel="noreferrer" className="num inline-flex items-center gap-1 text-brand-ink hover:underline">{a.mitre_id}<ExternalLink aria-hidden className="size-3" /></a></span> : <>{a.technique ?? <span className="text-ink-3">–</span>}</>;
 
-/** The width something has now, to draw for exactly that. */
-export function useWidth() {
-  const [w, set] = useState(0), [el, ref] = useState<HTMLElement | null>(null);
-  useEffect(() => { if (!el) return; const o = new ResizeObserver(([e]) => set(Math.floor(e.contentRect.width))); o.observe(el); return () => o.disconnect(); }, [el]);
-  return [w, ref] as const;
-}
 /** One thing that fired: what it was, who and where, and the proof. */
 export function Detail({ a, accounts, plain, names }: { a: Fired; accounts?: IncidentFull["accounts"]; plain?: boolean; names: (k: string) => string }) {
   const e = a.entities ?? {}, who = accounts?.find((x) => x.name === a.actor), [stage, Sign, about] = STAGE[a.stage] ?? STAGE[""];
@@ -96,24 +91,33 @@ function columns(hops: Hop[]) {
 }
 /** From which machine to which: the machines in the order they were reached, the moves numbered. */
 export function Moves({ hops }: { hops: Hop[] }) {
-  const [on, setOn] = useState(-1), [room, ref] = useWidth();
+  const [on, setOn] = useState(-1), [room, ref] = useWidth(), [picked, setPicked] = useState(""), [all, setAll] = useState(false);
   const g = useMemo(() => columns(hops), [hops]);
   const W = 168, H = 60, arc = 74, top = g.over ? arc : 36, foot = g.under ? arc : 36, gap = Math.max(84, Math.min(190, (room - 48 - g.cols * W) / Math.max(1, g.cols - 1))), wide = Math.max(room, g.cols * W + (g.cols - 1) * gap + 48), start = Math.max(24, (wide - g.cols * W - (g.cols - 1) * gap) / 2), tall = top + foot + g.deep * (H + 28) - 28;
+  // More machines than can be drawn one by one: the same columns, but folded.
+  const crowd = useMemo(() => {
+    if (g.rank.size <= 12) return null;
+    const times = new Map<string, number>(); for (const h of hops) times.set(h.target, (times.get(h.target) ?? 0) + 1);
+    const lanes = [...g.rows].sort((a, b) => a[0] - b[0]).map(([r, l]): Lane => ({ key: String(r), title: r === 0 ? "Started here" : r === 1 ? "First move" : `Move ${r}`, spots: l.map((k) => ({ id: k, name: k, kind: "machine", sign: DesktopTowerIcon, weight: times.get(k) ?? 0, line: times.get(k) ? `Reached ${times.get(k) === 1 ? "once" : many(times.get(k)!, "time")}` : "Machine" })) }));
+    return { lanes, ties: hops.filter((h) => h.source !== h.target).map((h) => ({ from: h.source, to: h.target, words: [`Reached from here${h.actor ? `, as ${h.actor}` : ""}`, "Came from here"] as [string, string] })) };
+  }, [g, hops]);
   const at = (k: string) => { const r = g.rank.get(k) ?? 0, col = g.rows.get(r) ?? [], i = col.indexOf(k); return { r, x: start + r * (W + gap), y: top + ((g.deep - col.length) / 2 + i) * (H + 28) }; };
   const moves = hops.filter((h) => h.source !== h.target), first = moves[0]?.source, last = moves.at(-1)?.target;
   return (
     <section aria-label="Moves between machines" className="panel overflow-hidden rounded-lg border bg-surface">
       <header className="border-b px-5 py-3.5"><h2 className="text-md">From machine to machine</h2><p className="text-sm text-ink-2">{plural(moves.length, "move")} between {plural(g.rank.size, "machine")}, numbered in the order they happened</p></header>
-      <div ref={ref} className="overflow-x-auto bg-canvas max-sm:hidden">
-        {room > 0 && <div className="relative" style={{ width: wide, height: tall }}>
-          <svg aria-hidden width={wide} height={tall} className="absolute inset-0"><defs>{["on", "off"].map((k) => <marker key={k} id={`move-${k}`} viewBox="0 0 8 8" refX="5" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1l5 3-5 3z" fill={k === "on" ? "var(--brand)" : "var(--ink-3)"} /></marker>)}</defs>
-            {moves.map((h, i) => { const { d } = draw(at(h.source), at(h.target), W, H, arc); return <path key={h.id} d={d} fill="none" stroke={on === i ? "var(--brand)" : "var(--ink-3)"} strokeWidth={on === i ? 2.25 : 1.5} opacity={on >= 0 && on !== i ? 0.35 : 1} markerEnd={`url(#move-${on === i ? "on" : "off"})`} className="transition-opacity" />; })}
+      {crowd && <Lanes label="From machine to machine" lanes={crowd.lanes} ties={crowd.ties} picked={picked} onPick={setPicked} through />}
+      <div ref={ref} className={cn("overflow-x-auto bg-canvas max-sm:hidden", crowd && "hidden")}>
+        {room > 0 && !crowd && <div className="relative" style={{ width: wide, height: tall }}>
+          <svg aria-hidden width={wide} height={tall} className="absolute inset-0"><defs>{["on", "off"].map((k) => <marker key={k} id={`move-${k}`} viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M3 1l3.5 3L3 7" fill="none" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" stroke={k === "on" ? "var(--brand)" : "var(--ink-2)"} /></marker>)}</defs>
+            {moves.map((h, i) => { const { d } = draw(at(h.source), at(h.target), W, H, arc); return <path key={h.id} d={d} fill="none" stroke={on === i ? "var(--brand)" : "var(--ink-2)"} strokeWidth={on === i ? 2.25 : 1.5} opacity={on >= 0 && on !== i ? 0.35 : 1} markerEnd={`url(#move-${on === i ? "on" : "off"})`} className="transition-opacity" />; })}
           </svg>
           {[...g.rank.keys()].map((k) => { const p = at(k); return <div key={k} className={cn("absolute flex items-center gap-2.5 rounded-lg border bg-surface px-3 shadow-btn transition-opacity", on >= 0 && moves[on].source !== k && moves[on].target !== k && "opacity-40")} style={{ left: p.x, top: p.y, width: W, height: H }}><span className={cn("grid size-8 shrink-0 place-items-center rounded-md", k === last ? "bg-bad-soft text-bad-ink" : "bg-sunken text-ink-2")}><DesktopTowerIcon aria-hidden weight="fill" className="size-[18px]" /></span><span className="min-w-0"><span className="block truncate font-medium leading-snug" title={k}>{k}</span><span className="block truncate text-sm leading-snug text-ink-2">{k === first ? "Started here" : k === last ? "Got this far" : "On the way"}</span></span></div>; })}
           {moves.map((h, i) => { const { x, y } = draw(at(h.source), at(h.target), W, H, arc); return <button key={h.id} type="button" aria-label={`Move ${i + 1}, ${h.source} to ${h.target}`} onMouseEnter={() => setOn(i)} onMouseLeave={() => setOn(-1)} onFocus={() => setOn(i)} onBlur={() => setOn(-1)} className={cn("num absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border text-sm font-semibold", on === i ? "border-brand bg-brand text-on-brand" : "border-ink-3 bg-surface")} style={{ left: x, top: y }}>{i + 1}</button>; })}
         </div>}
       </div>
-      <ol className="divide-y border-t">{moves.map((h, i) => <li key={h.id} onMouseEnter={() => setOn(i)} onMouseLeave={() => setOn(-1)} className="pick flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"><span className={cn("num grid size-6 shrink-0 place-items-center rounded-full border text-sm font-semibold", on === i && "border-brand bg-brand text-on-brand")}>{i + 1}</span><span className="num w-12 text-ink-2">{time(h.at)}</span><span className="min-w-0 flex-1 basis-48 font-medium">{h.source} <span aria-label="to" className="text-ink-3">→</span> {h.target}</span><span className="min-w-0 text-ink-2">{h.actor ? <>as {h.actor}</> : "Account not known"}</span>{h.method && <Badge>{h.method}</Badge>}</li>)}</ol>
+      <ol className="divide-y border-t">{moves.slice(0, all ? undefined : 40).map((h, i) => <li key={h.id} onMouseEnter={() => setOn(i)} onMouseLeave={() => setOn(-1)} className="pick flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"><span className={cn("num grid size-6 shrink-0 place-items-center rounded-full border text-sm font-semibold", on === i && "border-brand bg-brand text-on-brand")}>{i + 1}</span><span className="num w-12 text-ink-2">{time(h.at)}</span><span className="min-w-0 flex-1 basis-48 font-medium">{h.source} <span aria-label="to" className="text-ink-3">→</span> {h.target}</span><span className="min-w-0 text-ink-2">{h.actor ? <>as {h.actor}</> : "Account not known"}</span>{h.method && <Badge>{h.method}</Badge>}</li>)}</ol>
+      {moves.length > 40 && !all && <div className="border-t px-5 py-3"><Button size="sm" onClick={() => setAll(true)}>Show all {moves.length} moves</Button></div>}
     </section>
   );
 }
@@ -121,8 +125,8 @@ type P = { r: number; x: number; y: number };
 /** The line of one move, and where its number stands on it. A move past other machines goes over them, one back goes below. */
 function draw(a: P, b: P, W: number, H: number, arc: number) {
   const mid = H / 2;
-  if (b.r === a.r + 1) { const x1 = a.x + W, x2 = b.x - 6, y1 = a.y + mid, y2 = b.y + mid, c = (x2 - x1) / 2; return { d: `M${x1} ${y1}C${x1 + c} ${y1} ${x2 - c} ${y2} ${x2} ${y2}`, x: (x1 + x2) / 2, y: (y1 + y2) / 2 }; }
-  const up = b.r > a.r, x1 = a.x + W * (up ? 0.6 : 0.4), x2 = b.x + W * (up ? 0.4 : 0.6), y1 = a.y + (up ? 0 : H), y2 = b.y + (up ? -6 : H + 6), h = (up ? -1 : 1) * (arc - 6 + (up ? a.y - arc : 0)) * 1.02;
+  if (b.r === a.r + 1) { const x1 = a.x + W, x2 = b.x - 2, y1 = a.y + mid, y2 = b.y + mid, c = (x2 - x1) / 2; return { d: `M${x1} ${y1}C${x1 + c} ${y1} ${x2 - c} ${y2} ${x2} ${y2}`, x: (x1 + x2) / 2, y: (y1 + y2) / 2 }; }
+  const up = b.r > a.r, x1 = a.x + W * (up ? 0.6 : 0.4), x2 = b.x + W * (up ? 0.4 : 0.6), y1 = a.y + (up ? 0 : H), y2 = b.y + (up ? -2 : H + 2), h = (up ? -1 : 1) * (arc - 6 + (up ? a.y - arc : 0)) * 1.02;
   return { d: `M${x1} ${y1}C${x1} ${y1 + h} ${x2} ${y2 + h} ${x2} ${y2}`, x: (x1 + x2) / 2, y: (y1 + y2) / 2 + h * 0.75 };
 }
 export const Assigned = ({ to }: { to?: { to: string } | null }) => (to ? <Who value={to.to} /> : <span className="text-ink-3">Nobody yet</span>);

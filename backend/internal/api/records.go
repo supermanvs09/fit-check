@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -181,8 +182,9 @@ type node struct {
 	Score    *float64 `json:"score"`
 	Band     *string  `json:"band"`
 	Class    string   `json:"identity_class"`
-	Depth    int      `json:"depth"` // below zero: it uses the start; above: the start uses it
-	More     int      `json:"more"`  // links that are not drawn
+	Sense    string   `json:"sensitivity"` // of data, empty for everything else
+	Depth    int      `json:"depth"`       // below zero: it uses the start; above: the start uses it
+	More     int      `json:"more"`        // links that are not drawn
 }
 
 type edge struct {
@@ -195,14 +197,15 @@ type edge struct {
 }
 
 // graph walks from one object to what it can reach and to who can act as it.
-// Without a start it offers the places worth starting from.
+// Without a start it offers the places worth starting from. "also" are more
+// starts beside the first, "way=out" leaves out who can act as them.
 func (a *API) graph(c *web.Ctx) (any, error) {
 	p := c.Params()
 	s, err := a.scope(c, p)
 	if err != nil {
 		return nil, err
 	}
-	start, depth := p.Text("focus"), p.Int("depth", 2, 4)
+	start, depth, also, way := p.Text("focus"), p.Int("depth", 2, 4), p.CSV("also"), p.Enum("way", "both", "out")
 	relations := p.CSVOf("relation", "uses_role", "can_assume", "holds_role", "member_of", "owns_credential", "reads_secret", "uses_certificate", "federates_from", "owned_by", "can_reach")
 	if err := p.Err(); err != nil {
 		return nil, err
@@ -224,9 +227,23 @@ func (a *API) graph(c *web.Ctx) (any, error) {
 	}
 	nodes := map[string]*node{f.id: {ID: f.id}}
 	order := []string{f.id}
+	if len(also) > 0 {
+		rows, err := c.DB.Pool.Query(c, c.SQL("SELECT id FROM {object_index} WHERE tenant_id = $1 AND id = ANY($2) AND id <> $3 ORDER BY id"), c.Tenant.ID, also, f.id)
+		if err != nil {
+			return nil, err
+		}
+		more, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range more {
+			nodes[id], order = &node{ID: id}, append(order, id)
+		}
+	}
+	starts := slices.Clone(order)
 	edges := map[string]edge{}
 	walk := func(near, far string, dir int) error {
-		front := []string{f.id}
+		front := starts
 		for d := 1; d <= depth && len(front) > 0 && len(nodes) < graphLimit; d++ {
 			args := &store.Args{}
 			rows, err := c.DB.Pool.Query(c, c.SQL("SELECT from_id, to_id, from_type, to_type, relation, sessions, last_used_at, attributes, platform FROM {ispm_subject_links} WHERE tenant_id = "+args.Add(c.Tenant.ID)+" AND "+near+"_id = ANY("+args.Add(front)+")"+
@@ -274,10 +291,12 @@ func (a *API) graph(c *web.Ctx) (any, error) {
 	if err := walk("from", "to", 1); err != nil {
 		return nil, err
 	}
-	if err := walk("to", "from", -1); err != nil {
-		return nil, err
+	if way == "both" {
+		if err := walk("to", "from", -1); err != nil {
+			return nil, err
+		}
 	}
-	rows, err := c.DB.Pool.Query(c, c.SQL(`SELECT o.id, o.kind, o.name, o.type, o.platform, o.identity_class, sp.score, sp.band, coalesce(sp.subject_type, '') FROM {object_index} o LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = o.tenant_id AND sp.subject_id = o.id
+	rows, err := c.DB.Pool.Query(c, c.SQL(`SELECT o.id, o.kind, o.name, o.type, o.platform, o.identity_class, sp.score, sp.band, coalesce(sp.subject_type, ''), coalesce(r.sensitivity::text, '') FROM {object_index} o LEFT JOIN {resource} r ON r.id = o.id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = o.tenant_id AND sp.subject_id = o.id
 		WHERE o.tenant_id = $1 AND o.id = ANY($2)`), c.Tenant.ID, order)
 	if err != nil {
 		return nil, err
@@ -286,7 +305,7 @@ func (a *API) graph(c *web.Ctx) (any, error) {
 	for rows.Next() {
 		var n node
 		var typ string
-		if err := rows.Scan(&n.ID, &n.Kind, &n.Name, &n.Native, &n.Platform, &n.Class, &n.Score, &n.Band, &typ); err != nil {
+		if err := rows.Scan(&n.ID, &n.Kind, &n.Name, &n.Native, &n.Platform, &n.Class, &n.Score, &n.Band, &typ, &n.Sense); err != nil {
 			return nil, err
 		}
 		o := nodes[n.ID]

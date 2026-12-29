@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/wix-madefor-display";
 @import "@fontsource-variable/geist";
-@import "@xyflow/react/dist/style.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @custom-variant film { @media (width >= 64rem) or ((width >= 48rem) and (height >= 60rem)) { @slot; } }
@@ -26,6 +25,7 @@
   --line: #ebebeb;
   --edge: #e0e0e0;
   --line-strong: #cacaca;
+  --wire: #b4b4b4;
   --ink: #171717;
   --ink-2: #565654;
   --ink-3: #6c6c6a;
@@ -64,6 +64,7 @@
   --line: #2c2c2c;
   --edge: #353535;
   --line-strong: #4c4c4c;
+  --wire: #646464;
   --ink: #f3f3f3;
   --ink-2: #b6b6b4;
   --ink-3: #979795;
@@ -272,6 +273,9 @@ details[open]::details-content { block-size: auto; }
 /* The steps of an attack come in the order in which they happened, once. */
 .drawn { stroke-dasharray: 1; animation: draw 420ms var(--ease-out); }
 
+/* Many of one kind, as cards laid on each other. */
+.pile { box-shadow: 0 5px 0 -3px var(--surface), 0 5px 0 -2px var(--line-strong), 0 10px 0 -6px var(--surface), 0 10px 0 -5px var(--line-strong); }
+
 /* The way in: one card, letters of one width for the buttons, labels that sit in the line of the field. */
 /* Here everything takes the two blues of the logo, #0068ac and #00aeef. */
 html:has(.door) { --frame: #f2f7fb; --deep: #052139; --brand: #0068ac; --brand-hover: #00568f; --brand-soft: #e0f1fb; --brand-ink: #00609f; }
@@ -358,14 +362,6 @@ html[data-theme="dark"]:has(.door) { --frame: #06111b; --surface: #0c1b29; --sof
 button.text-left.hover\:underline { padding-block: 0.25rem; margin-block: -0.25rem; }
 
 /* Access graph, in our own ink */
-.react-flow { --xy-background-color: var(--canvas); --xy-edge-stroke: var(--line-strong); --xy-edge-stroke-selected: var(--brand); --xy-node-border-radius: 12px; --xy-controls-button-background-color: var(--surface); --xy-controls-button-color: var(--ink-2); --xy-controls-button-border-color: var(--line); --xy-controls-button-background-color-hover: var(--sunken); --xy-attribution-background-color: transparent; background: var(--canvas); }
-.react-flow__handle { width: 11px; height: 11px; background: var(--surface); border: 2px solid var(--line-strong); border-radius: 99px; }
-.react-flow__handle:hover, .react-flow__handle.connectingfrom, .react-flow__handle.valid { border-color: var(--brand); background: var(--brand); }
-.react-flow__edge-text { fill: var(--ink-2); font-size: 11px; } .react-flow__edge-textbg { fill: var(--canvas); }
-.react-flow__controls { overflow: hidden; border: 1px solid var(--line); border-radius: 9px; box-shadow: none; }
-.react-flow__controls-button { width: 30px; height: 30px; background: var(--surface); border-bottom: 1px solid var(--line); fill: var(--ink-2); }
-.react-flow__controls-button:hover { background: var(--sunken); }
-.react-flow__attribution { background: transparent; font-size: 10px; } .react-flow__attribution, .react-flow__attribution a { color: var(--ink-3); }
 
 /* How bad something is. Always beside the word. */
 :root { --sev-critical: #cf3a16; --sev-high: #ee8433; --sev-medium: #e6b93b; --sev-low: #9aa7b5; --band-healthy: #35a468; --band-fair: #4eaeea; --band-poor: #ee8433; --band-critical: #cf3a16; }

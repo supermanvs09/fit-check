@@ -6,7 +6,7 @@ import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { ago, country, date, dateTime, days, human, int, plural, within } from "@/lib/format";
 import { useGet, useNames } from "@/lib/hooks";
-import type { Binding, Check as CheckRow, Credential, Entitlement, Event, Link as LinkRow, PageOf, Rec } from "@/lib/types";
+import type { Binding, Check as CheckRow, Credential, Entitlement, Event, Link as LinkRow, PageOf, Rec, GraphEdge } from "@/lib/types";
 import { FindingDrawer } from "./finding";
 import { PlatformTile } from "./brand";
 import { Meter } from "./charts";
@@ -15,6 +15,10 @@ import { Badge, Button, Empty, Load, Pager, Rows, Table, Tip, type Row } from ".
 
 /** What a link between two things means, read from the one to the other and back. */
 export const RELATION: Record<string, [from: string, to: string]> = { uses_role: ["Runs as", "Runs"], can_assume: ["Can become", "Can be taken on by"], holds_role: ["Holds the role", "Held by"], member_of: ["Is in the group", "Has the member"], owns_credential: ["Signs in with", "Belongs to"], reads_secret: ["Reads the secret", "Read by"], uses_certificate: ["Uses the certificate", "Certificate of"], federates_from: ["Trusts sign-ins from", "Trusted by"], owned_by: ["Belongs to", "Owns"], can_reach: ["Can reach", "Can be reached by"], involved: ["Involves", "Part of"], went_to: ["Signed in to", "Signed in by"], acted_on: ["Changed or read", "Changed or read by"], came_from: ["Used by", "Came from"] };
+
+/** The same links in few words, as a card says them when the one at the other end is chosen: on the target, and on the source. */
+const SHORT: Record<string, [target: string, source: string]> = { uses_role: ["It runs as this", "Runs as it"], can_assume: ["It can become this", "Can become it"], holds_role: ["Its role", "Holds this role"], member_of: ["Its group", "Member"], owns_credential: ["It signs in with this", "Signs in with it"], reads_secret: ["It reads this", "Reads it"], uses_certificate: ["Its certificate", "Uses it"], federates_from: ["It trusts this", "Trusts it"], owned_by: ["Its owner", "Belongs to it"] };
+export const SAID = (e: GraphEdge): [string, string] => e.relation === "can_reach" ? (e.attributes?.writes === true ? ["It can change this", "Can change it"] : ["It can read this", "Can read it"]) : SHORT[e.relation] ?? ["Linked", "Linked"];
 
 /** Facts a platform gives about an object, in words people use. */
 export const FACT: Record<string, string> = { mfa: "Second step at sign-in", console_access: "Can sign in to the console", imds_v2_required: "Metadata needs a token (IMDSv2)", instance_id: "Instance", namespace: "Namespace", automount_token: "Token mounted into every pod", kind: "Runs as", app_id: "Application id", sign_in_audience: "Who can sign in", auth_plugins: "Sign-in required by", network_limited: "Only from known networks", max_session_hours: "Longest session", runtime: "Runtime", password_hash: "Password stored as", policies: "Policies", auto_renew: "Renews by itself", person: "Made by", email: "Email", title: "Job" };

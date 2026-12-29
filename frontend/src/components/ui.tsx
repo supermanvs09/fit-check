@@ -218,7 +218,7 @@ export function Segmented({ value, onChange, items, label }: { value: string; on
     <div ref={box} role="radiogroup" aria-label={label} className="isolate inline-flex max-w-full overflow-x-auto rounded-md bg-sunken p-[3px] [scrollbar-width:none]">
       {items.map((x) => (
         <button key={x.key} type="button" role="radio" aria-checked={x.key === value} onClick={() => onChange(x.key)} className={cn("relative whitespace-nowrap rounded-[7px] px-3 py-1 text-sm font-medium transition-colors max-md:py-2", x.key === value ? "text-ink" : "text-ink-2 hover:bg-active hover:text-ink")}>
-          {x.key === value && <span aria-hidden data-glide className="absolute inset-0 -z-10 rounded-[7px] bg-surface shadow-btn ring-1 ring-line dark:bg-active" />}
+          {x.key === value && <span aria-hidden data-glide className="absolute inset-0 -z-10 rounded-[7px] bg-surface shadow-btn ring-1 ring-line dark:bg-line-strong" />}
           {x.label}
         </button>
       ))}

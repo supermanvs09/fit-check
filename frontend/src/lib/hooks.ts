@@ -129,3 +129,9 @@ export function copyText(text: string, what = "Copied") {
 }
 /** Where this browser is, so that the server cuts the days where the reader does. */
 export const zone = typeof Intl === "undefined" ? "UTC" : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+/** The width something has now, to draw for exactly that. */
+export function useWidth() {
+  const [w, set] = useState(0), [el, ref] = useState<HTMLElement | null>(null);
+  useEffect(() => { if (!el) return; const o = new ResizeObserver(([e]) => set(Math.floor(e.contentRect.width))); o.observe(el); return () => o.disconnect(); }, [el]);
+  return [w, ref] as const;
+}

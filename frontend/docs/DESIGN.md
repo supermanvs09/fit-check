@@ -94,9 +94,21 @@ The texts come from three columns, one item in each line: `description` (`Label:
 
 Types and categories are plain text. Colour is left for danger, waiting and success.
 
+## Graphs
+
+`components/lanes.tsx` draws the access graph, the blast radius and large lateral movements. No library, no pattern behind it.
+
+- Columns have names and stand from left to right, so a line needs no arrowhead. It starts and ends at the edge of a card, runs only between two columns and never behind a card.
+- Cards stand as near as possible to what they are linked with, in the order that crosses the fewest lines.
+- What comes in large numbers is one card, such as "153 machines". It opens in place, with a search. The gravest things stay outside. When many lead to many it folds earlier, so that there are never more than about twenty lines.
+- Choosing a card lights up its links and says on the other cards what the link means. What it is stands in the strip below, never over the graph.
+- Red is what was critical. A thick line can change something, a thin one can use or read it.
+
 ## The attack story
 
-`components/story.tsx`. Read from top to bottom it answers three questions: how far did the attack come (five marks, the same for every incident), what happened (the chain), and what is this one step (who, how, to what, drawn; then what it is, what it gives, what stops it, what the logs show). Full lines happened. Broken lines did not: they branch off the last step, because they are alternatives and not a row. One step is open at a time; arrow keys and "Play it" go through them. On a phone and a small tablet a step opens over the list.
+`components/flow.tsx` is the graph: a column is how far the attacker was by then, from top to bottom is time, and what may come next stands apart with broken lines. "Play it" shows the steps one after the other. A card opens the step at the side. A column with more than five steps folds its middle.
+
+`components/story.tsx` is the same step by step, and what a phone shows. Read from top to bottom it answers three questions: how far did the attack come (five marks, the same for every incident), what happened (the chain), and what is this one step (who, how, to what, drawn; then what it is, what it gives, what stops it, what the logs show). Full lines happened. Broken lines did not: they branch off the last step, because they are alternatives and not a row. One step is open at a time; arrow keys and "Play it" go through them. On a phone and a small tablet a step opens over the list.
 
 ## Motion
 
