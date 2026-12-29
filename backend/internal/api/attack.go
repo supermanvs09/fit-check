@@ -15,19 +15,19 @@ var stages = []string{"reconnaissance", "resource_development", "initial_access"
 var stageOf = map[string]string{
 	"T1595": "reconnaissance", "T1589": "reconnaissance", "T1590": "reconnaissance", "T1583": "resource_development", "T1586": "resource_development",
 	"T1078": "initial_access", "T1133": "initial_access", "T1190": "initial_access", "T1199": "initial_access", "T1566": "initial_access", "T1195": "initial_access",
-	"T1059": "execution", "T1053": "execution", "T1047": "execution", "T1204": "execution", "T1569": "execution", "T1072": "execution",
+	"T1059": "execution", "T1053": "execution", "T1047": "execution", "T1204": "execution", "T1569": "execution", "T1072": "execution", "T1677": "execution", "T1610": "execution", "T1609": "execution", "T1648": "execution",
 	"T1098": "persistence", "T1136": "persistence", "T1543": "persistence", "T1547": "persistence", "T1505": "persistence", "T1137": "persistence",
 	"T1068": "privilege_escalation", "T1134": "privilege_escalation", "T1484": "privilege_escalation", "T1548": "privilege_escalation", "T1611": "privilege_escalation",
-	"T1562": "defense_evasion", "T1070": "defense_evasion", "T1564": "defense_evasion", "T1550": "defense_evasion", "T1207": "defense_evasion", "T1222": "defense_evasion", "T1112": "defense_evasion", "T1036": "defense_evasion", "T1218": "defense_evasion", "T1578": "defense_evasion",
+	"T1562": "defense_evasion", "T1685": "defense_evasion", "T1686": "defense_evasion", "T1070": "defense_evasion", "T1564": "defense_evasion", "T1550": "defense_evasion", "T1207": "defense_evasion", "T1222": "defense_evasion", "T1112": "defense_evasion", "T1036": "defense_evasion", "T1218": "defense_evasion", "T1578": "defense_evasion",
 	"T1110": "credential_access", "T1003": "credential_access", "T1558": "credential_access", "T1621": "credential_access", "T1528": "credential_access", "T1539": "credential_access", "T1552": "credential_access", "T1555": "credential_access", "T1556": "credential_access", "T1557": "credential_access", "T1606": "credential_access", "T1649": "credential_access", "T1187": "credential_access", "T1212": "credential_access",
-	"T1087": "discovery", "T1069": "discovery", "T1018": "discovery", "T1482": "discovery", "T1046": "discovery", "T1135": "discovery", "T1201": "discovery", "T1526": "discovery", "T1538": "discovery", "T1580": "discovery", "T1033": "discovery", "T1049": "discovery",
+	"T1087": "discovery", "T1069": "discovery", "T1018": "discovery", "T1482": "discovery", "T1046": "discovery", "T1135": "discovery", "T1201": "discovery", "T1526": "discovery", "T1538": "discovery", "T1580": "discovery", "T1033": "discovery", "T1613": "discovery", "T1615": "discovery", "T1049": "discovery",
 	"T1021": "lateral_movement", "T1570": "lateral_movement", "T1534": "lateral_movement", "T1210": "lateral_movement", "T1563": "lateral_movement",
 	"T1114": "collection", "T1213": "collection", "T1530": "collection", "T1005": "collection", "T1039": "collection", "T1560": "collection",
 	"T1071": "command_and_control", "T1090": "command_and_control", "T1105": "command_and_control", "T1219": "command_and_control", "T1572": "command_and_control",
 	"T1041": "exfiltration", "T1048": "exfiltration", "T1567": "exfiltration", "T1537": "exfiltration",
 	"T1486": "impact", "T1485": "impact", "T1490": "impact", "T1489": "impact", "T1531": "impact", "T1496": "impact", "T1498": "impact",
 	// more exact than their family
-	"T1098.003": "privilege_escalation", "T1098.007": "privilege_escalation", "T1078.002": "initial_access",
+	"T1098.003": "privilege_escalation", "T1098.007": "privilege_escalation", "T1098.006": "privilege_escalation", "T1078.002": "initial_access",
 }
 
 // stage says where in an attack something belongs, "" if nobody can tell.
@@ -36,7 +36,7 @@ func stage(tactic, technique string) string {
 	if i := slices.Index([]string{"ta0043", "ta0042", "ta0001", "ta0002", "ta0003", "ta0004", "ta0005", "ta0006", "ta0007", "ta0008", "ta0009", "ta0011", "ta0010", "ta0040"}, t); i >= 0 {
 		return stages[i]
 	}
-	if t == "defence_evasion" {
+	if slices.Contains([]string{"defence_evasion", "stealth", "defense_impairment", "ta0112"}, t) { // ATT&CK split it in two in 2026
 		t = "defense_evasion"
 	}
 	if slices.Contains(stages, t) {

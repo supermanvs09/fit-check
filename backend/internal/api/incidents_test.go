@@ -53,6 +53,17 @@ func TestIncidents(t *testing.T) {
 	if len(al) != 3 || al[0].(m)["actor"] != "svc-sql" || al[0].(m)["stage"] != "credential_access" || al[0].(m)["entities"].(m)["ip"] != "10.0.0.9" || al[1].(m)["actor"] != "svc-sql" || al[2].(m)["platform"] != "okta" || strings.Contains(string(one.Raw), "S-1-5-21") {
 		t.Errorf("the story: %s", one.Raw)
 	}
+	// the attack itself: twice the same is one step, and what it opens comes from the catalogue
+	story, next := one.Data["story"].([]any), one.Data["next"].([]any)
+	if len(story) != 2 || story[0].(m)["key"] != "ad.kerberoast" || len(story[0].(m)["alerts"].([]any)) != 2 || story[0].(m)["gain"] == "" || story[1].(m)["key"] != "okta.mfa" {
+		t.Errorf("the attack: %v", story)
+	}
+	if h := story[0].(m)["holds"].([]any)[1].(m); h["state"] != "done" || h["by"] != "DISABLE_ACCOUNT: svc-sql" {
+		t.Errorf("what holds it back: %v", h)
+	}
+	if len(next) != 3 || next[0].(m)["key"] != "okta.valid" || num(next[0].(m)["from"]) != 1 || next[0].(m)["state"] != "open" || next[2].(m)["key"] != "okta.apps" || len(next[0].(m)["then"].([]any)) != 2 {
+		t.Errorf("what may come: %v", next)
+	}
 	if len(hops) != 1 || hops[0].(m)["source"] != "WS1" || hops[0].(m)["target"] != "DC01" {
 		t.Errorf("machines: %v", hops)
 	}

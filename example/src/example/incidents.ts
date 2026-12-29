@@ -21,6 +21,12 @@ export function ruleCounts(): Row {
   return { open: n({ status: "open" }), critical: n({ status: "open", severity: "critical" }), alone: n({ status: "open", incident: "without" }), resolved: n({ status: "resolved" }), accepted: n({ status: "accepted" }), paused: n({ status: "paused" }) };
 }
 const doc = async (kind: "incidents" | "rules", i: string, what: string): Promise<Row> => { const x = (await file("incidents"))[kind][i]; if (!x) throw missing(what); return x; };
+/** What a mitigation holds back, and how far every way is closed by it: the same counting as in the backend. */
+function closed(x: Row) {
+  const say = (m: Row) => (m.target && !m.name.toLowerCase().includes(m.target.toLowerCase()) ? `${m.name}: ${m.target}` : m.name), done = new Set(x.actions.filter(isDone).map(say)), of = (l: Row[]) => (!l.length ? 0 : l.every((h) => h.state === "done") ? 3 : l.every((h) => h.state !== "none") ? 2 : l.some((h) => h.state !== "none") ? 1 : 0);
+  for (const m of [...x.story, ...x.next, ...x.next.flatMap((n: Row) => n.then)]) for (const h of m.holds) if (h.by) h.state = done.has(h.by) ? "done" : "todo";
+  for (const n of x.next) n.state = ["open", "partly", "planned", "cut"][Math.max(of(n.holds), of(x.story[n.from].holds))];
+}
 const isDone = (m: Row) => m.status === "EXECUTED" || Boolean(m.by_hand);
 const brief = (i: string, x: Row) => { const r = find("incidents", i); return r ? { ...x, state: r.state } : x; };
 
@@ -58,6 +64,7 @@ export async function actIncidents(y: string, z: string, step: string | undefine
     if (body.done && !note) throw bad("Write down what was done, in at most 2000 characters");
     if (m.status === "EXECUTED" || r.state !== "open") throw no("MITIGATION_DONE", "This step is done already");
     if (body.done) m.by_hand = { note, by: me().email, at: iso() }; else delete m.by_hand;
+    closed(x);
     r.actions = { all: x.actions.length, done: x.actions.filter(isDone).length }; audit(body.done ? "incident.done_by_hand" : "incident.not_done", "incident", y, `${m.name} ${m.target ?? ""}`, { note }); return { done: Boolean(body.done) };
   }
   for (const i of body.ids) {

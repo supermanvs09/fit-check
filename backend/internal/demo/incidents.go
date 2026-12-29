@@ -29,6 +29,7 @@ func IncidentTables(ctx context.Context, db *store.DB, s store.Schema) error {
 type attack struct {
 	id, title, about, priority, status, into string
 	start                                    time.Duration // before now
+	night                                    time.Duration // or at this time of yesterday
 	fired                                    []fired
 	todo                                     []measure
 	hops                                     [][4]string // from, to, account, how
@@ -65,7 +66,7 @@ type at = map[string]any
 
 var attacks = []attack{
 	{id: "INC-2041", priority: "P1", status: "OPEN", start: 5*time.Hour + 20*minute, title: "Domain passwords copied from DC01 with a cracked service account",
-		about: "One address tried a few passwords on many accounts until one let it in. From there a service account was cracked, used to move to three servers, and in the end every password hash of the domain was copied.",
+		about: "One address tried a few passwords on many accounts until one let it in. From there a service account was cracked, used to move to two servers, and every password hash of the domain was copied. A ticket forged with them was used soon after.",
 		fired: []fired{
 			{0, "AD-SPRAY-01", "Password spray against many accounts", "high", "T1110.003", "Password Spraying", "active_directory", "10.20.8.114", "", at{"source_ip": "10.20.8.114", "source_host": "WS-0114", "target_host": "DC01"}, "46 accounts, 3 passwords each, within nine minutes. All failed but one.", "", 138, "Active Directory: Credential Attacks", "", "ip", []string{"a.khan", "c.martin", "d.osei", "g.okafor", "h.suzuki", "i.duarte", "j.weber", "l.bianchi", "m.bell", "p.devries"}},
 			{11 * minute, "AD-LOGON-07", "Sign-in right after many failures", "high", "T1078.002", "Domain Accounts", "active_directory", sid + "1184#j.weber", "jonas.weber@aster.example", at{"source_ip": "10.20.8.114", "source_host": "WS-0114", "target_host": "DC01"}, "The first success from an address that had failed 138 times.", "", 1, "Active Directory: Credential Attacks", "7c1b0e52-6a0f-4a6e-9f0b-d2c1a9f0e114", "user", nil},
@@ -76,6 +77,7 @@ var attacks = []attack{
 			{118 * minute, "AD-CRED-05", "Memory of LSASS read", "critical", "T1003.001", "LSASS Memory", "active_directory", sid + "2210#svc-backup", "", at{"source_host": "SQL-01", "target_host": "SQL-01"}, "The process that holds the passwords of signed-in people was dumped to a file.", `rundll32.exe comsvcs.dll, MiniDump 668 C:\Windows\Temp\s.dmp full`, 1, "Active Directory: Credential Attacks", "f2aa7d10-22be-4a08-8a5a-5b7b1f6d2210", "service_account", nil},
 			{131 * minute, "AD-PRIV-02", "Account added to Backup Operators", "high", "T1098", "Account Manipulation", "active_directory", sid + "1120#adm.novak", "viktor.novak@aster.example", at{"source_host": "SQL-01", "target_host": "DC01", "target_user": "svc-backup"}, "Done with an administrator account that was signed in on SQL-01.", "", 1, "Active Directory: Privilege Escalation", "0b6ce02a-31d6-4b2f-8c41-90a7ffb11120", "user", nil},
 			{146 * minute, "AD-REPL-01", "Passwords of the domain replicated (DCSync)", "critical", "T1003.006", "DCSync", "active_directory", sid + "2210#svc-backup", "", at{"source_host": "SQL-01", "source_ip": "10.20.4.31", "target_host": "DC01"}, "A machine that is no domain controller asked for a copy of all password hashes.", "lsadump::dcsync /domain:aster.example /all", 3, "Active Directory: Credential Attacks", "f2aa7d10-22be-4a08-8a5a-5b7b1f6d2210", "service_account", nil},
+			{158 * minute, "AD-KRB-07", "Ticket that no domain controller gave out", "critical", "T1558.001", "Golden Ticket", "active_directory", sid + "500#Administrator", "", at{"source_host": "SQL-01", "source_ip": "10.20.4.31", "target_host": "DC01"}, "A ticket for Administrator, valid for ten years. It was made with the hash of krbtgt.", "", 2, "Active Directory: Persistence", "3f0a1c77-0b0e-4a52-9a53-1f1f8d6b0500", "user", nil},
 		},
 		todo: []measure{
 			{"Block the address", "Every sign-in from 10.20.8.114 is refused.", "10.20.8.114", "ip", true, "EXECUTED", 12 * minute, "engine", ""},
@@ -129,6 +131,44 @@ var attacks = []attack{
 	{id: "INC-2007", priority: "P3", status: "RESOLVED", start: 17 * 24 * time.Hour, closed: 16 * 24 * time.Hour, title: "Old helpdesk app used from a new network",
 		fired: []fired{{0, "OKTA-APP-02", "Service app signs in from a new network", "critical", "T1078.004", "Cloud Accounts", "okta", "helpdesk-automation", "", at{"source_ip": "52.17.90.3", "country": "IE"}, "It turned out to be the new address of the vendor.", "", 4, "Okta: Initial Access", "0oa3old", "app", nil}},
 		todo:  []measure{{"Suspend the app", "", "helpdesk-automation", "app", false, "EXECUTED", 200 * minute, "aisha.khan@aster.example", ""}}},
+	{id: "INC-2040", priority: "P1", status: "OPEN", night: 2*time.Hour + 14*minute, title: "Leaked key of svc-jenkins-deploy used from Brazil",
+		about: "A key that still stands in the code of aster-retail/web was used from a network nobody knows. It listed what it may open and read the key of your payment service. A second key was asked for and refused.",
+		fired: []fired{
+			{0, "AWS-KEY-01", "Access key used from a new country", "critical", "T1078.004", "Cloud Accounts", "aws", "svc-jenkins-deploy", "", at{"source_ip": "102.129.145.7", "country": "BR", "target": "Account Production"}, "This key has only ever been used from your build server.", "", 2, "AWS: Initial Access", "svc-jenkins-deploy", "service_account", nil},
+			{3 * minute, "AWS-DISC-02", "Secrets listed by an account that never did", "medium", "T1580", "Cloud Infrastructure Discovery", "aws", "svc-jenkins-deploy", "", at{"source_ip": "102.129.145.7", "country": "BR", "target": "Secrets Manager"}, "", "", 2, "AWS: Discovery", "svc-jenkins-deploy", "service_account", nil},
+			{6 * minute, "AWS-SEC-03", "Secret read from an unknown network", "critical", "T1555.006", "Cloud Secrets Management Stores", "aws", "svc-jenkins-deploy", "", at{"source_ip": "102.129.145.7", "country": "BR", "target": "payments/stripe-key"}, "The key of your payment service. Nobody but payments-api reads it.", "", 1, "AWS: Credential Attacks", "svc-jenkins-deploy", "service_account", nil},
+		},
+		todo: []measure{
+			{"Block the address", "Refused by the policy of your organization.", "102.129.145.7", "ip", true, "EXECUTED", 20 * minute, "engine", ""},
+			{"Deactivate the access key", "Your build server needs a new one first.", "svc-jenkins-deploy", "service_account", false, "PENDING", 0, "", ""},
+			{"Change every secret that was read", "Make a new key at the payment service, then store it.", "payments/stripe-key", "secret", false, "PENDING", 0, "", ""},
+		}},
+	{id: "INC-2036", priority: "P2", status: "OPEN", start: 3*24*time.Hour + 5*time.Hour, title: "Token of a pod used from outside of prod-eks-1",
+		about: "The token of external-secrets was used from another network. It read the secrets of all namespaces, among them the token of argocd-controller, and with that a privileged pod was started.",
+		fired: []fired{
+			{0, "K8S-SA-01", "Service account token used from outside", "high", "T1078.004", "Cloud Accounts", "kubernetes", "external-secrets", "", at{"source_ip": "45.140.17.61", "country": "NL", "target": "prod-eks-1"}, "Until now this token was only used inside of the cluster.", "", 4, "Kubernetes: Initial Access", "external-secrets", "service_account", nil},
+			{4 * minute, "K8S-DISC-01", "Rights and namespaces listed", "medium", "T1613", "Container and Resource Discovery", "kubernetes", "external-secrets", "", at{"source_ip": "45.140.17.61", "country": "NL", "target": "All namespaces"}, "", "", 11, "Kubernetes: Discovery", "external-secrets", "service_account", nil},
+			{9 * minute, "K8S-SEC-02", "Secrets of all namespaces read", "critical", "T1552.007", "Container API", "kubernetes", "external-secrets", "", at{"source_ip": "45.140.17.61", "country": "NL", "target": "argocd-token-x7k2p and 5 more"}, "Six secrets, one of them the token of an administrator.", "", 6, "Kubernetes: Credential Attacks", "external-secrets", "service_account", nil},
+			{26 * minute, "K8S-POD-04", "Privileged pod started", "critical", "T1610", "Deploy Container", "kubernetes", "argocd-controller", "", at{"source_ip": "45.140.17.61", "country": "NL", "target": "Namespace batch"}, "The pod may use the disk and the processes of the server below it.", "", 1, "Kubernetes: Execution", "argocd-controller", "service_account", nil},
+		},
+		todo: []measure{
+			{"Delete the pod", "", "Namespace batch", "workload", true, "EXECUTED", 28 * minute, "engine", ""},
+			{"Revoke the token", "The pod gets a new one by itself.", "external-secrets", "service_account", false, "EXECUTED", 90 * minute, "daniel.osei@aster.example", ""},
+			{"Revoke the token", "Releases stop until Argo CD has a new one.", "argocd-controller", "service_account", false, "PENDING", 0, "", ""},
+		}},
+	{id: "INC-2031", priority: "P2", status: "RESOLVED", start: 6*24*time.Hour + 4*time.Hour, closed: 5*24*time.Hour + 20*time.Hour, title: "Build of the web shop changed with the token of aster-bot",
+		about: "The classic token of aster-bot cloned the private code and changed a workflow. The build then took the release role in AWS. Nothing was released.",
+		fired: []fired{
+			{0, "GH-TOK-01", "Token used from a new network", "high", "T1078.004", "Cloud Accounts", "github", "aster-bot", "", at{"source_ip": "193.32.162.40", "country": "RO", "target": "aster-bot classic token"}, "", "", 3, "GitHub: Initial Access", "aster-bot", "service_account", nil},
+			{5 * minute, "GH-CLONE-02", "All repositories cloned", "high", "T1213.003", "Code Repositories", "github", "aster-bot", "", at{"source_ip": "193.32.162.40", "country": "RO", "target": "4 repositories"}, "Four repositories within three minutes.", "", 4, "GitHub: Collection", "aster-bot", "service_account", nil},
+			{31 * minute, "GH-WF-03", "Workflow changed on a new branch", "critical", "T1677", "Poisoned Pipeline Execution", "github", "aster-bot", "", at{"source_ip": "193.32.162.40", "country": "RO", "target": "web/deploy.yml"}, "A step was added that sends what the build knows to another address.", "", 1, "GitHub: Execution", "aster-bot", "service_account", nil},
+			{34 * minute, "GH-OIDC-01", "Cloud role taken from an unusual branch", "critical", "T1199", "Trusted Relationship", "github", "web/deploy.yml", "", at{"target": "github-actions-deploy"}, "The role in AWS trusts every branch of the repository.", "", 1, "GitHub: Privilege Escalation", "web/deploy.yml", "app", nil},
+		},
+		todo: []measure{
+			{"Revoke the token", "", "aster-bot", "service_account", true, "EXECUTED", 36 * minute, "engine", ""},
+			{"Take back the change of the workflow", "", "web/deploy.yml", "app", false, "EXECUTED", 70 * minute, "daniel.osei@aster.example", ""},
+			{"End all sessions", "Of the role in AWS.", "github-actions-deploy", "app", false, "EXECUTED", 75 * minute, "daniel.osei@aster.example", ""},
+		}},
 	{id: "INC-2042", priority: "P2", status: "MERGED", into: "INC-2041", start: 4 * time.Hour, title: "LSASS read on SQL-01"},
 	{id: "INC-2044", priority: "P4", status: "OPEN", start: 80 * minute, title: "Wrong passwords for one person",
 		fired: []fired{{0, "OKTA-BRUTE-01", "Many wrong passwords", "low", "T1110.001", "Password Guessing", "okta", "Grace Okafor", "grace.okafor@aster.example", at{"source_ip": "10.20.9.77", "country": "DE"}, "From the office, after a holiday.", "", 9, "Okta: Credential Attacks", "01785701-user", "user", nil}}},
@@ -194,7 +234,11 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 			return nil
 		}
 		for _, a := range attacks {
-			start, last, critical := now.Add(-a.start), now.Add(-a.start), 0
+			start, critical := now.Add(-a.start), 0
+			if a.night > 0 {
+				start = now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -1).Add(a.night)
+			}
+			last := start
 			for _, f := range a.fired {
 				last = start.Add(f.after)
 				if f.severity == "critical" {
@@ -285,7 +329,7 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 				native = r.native
 			}
 			if err := put("itdr_findings", "finding_key, tenant_id, platform, scope_id, native_id, subject_name, subject_type, principal_type, identity_class, rule_id, rule_name, rule_category, severity, risk_score, title, description, status, first_seen, last_seen, resolved_at, scan_count, evidence, affected_subjects, affected_count",
-				ids.Hash(t.ID, k), t.ID, r.platform, map[string]string{"active_directory": "aster.example", "okta": "aster.okta.example", "entra": "7b1f0c52-3f0e-4a57-9d3e-0c9f3f7d2a11", "ping": "b4d2a7c1-55f3-4f0a-8a77-6f0d5b1f9e23"}[r.platform], native, name, r.kind, r.kind, class, r.rule, r.name, r.category,
+				ids.Hash(t.ID, k), t.ID, r.platform, map[string]string{"active_directory": "aster.example", "okta": "aster.okta.example", "aws": "111122223333", "kubernetes": "prod-eks-1", "github": "aster-retail", "entra": "7b1f0c52-3f0e-4a57-9d3e-0c9f3f7d2a11", "ping": "b4d2a7c1-55f3-4f0a-8a77-6f0d5b1f9e23"}[r.platform], native, name, r.kind, r.kind, class, r.rule, r.name, r.category,
 				strings.ToUpper(r.severity[:1])+r.severity[1:], worth[r.severity], r.name, r.about, status, r.first, r.last, closed, r.times, map[string]any{"incident_ids": r.incidents, "alert_ids": r.alerts, "mitre_id": r.mitre, "technique": r.technique, "command_line": r.command, "entities": r.entities}, victims, number); err != nil {
 				return err
 			}

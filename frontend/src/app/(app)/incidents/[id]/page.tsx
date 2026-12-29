@@ -11,7 +11,8 @@ import { ago, dateTime, plural, time } from "@/lib/format";
 import { useAct, useCan, useGet, useNames, useParam } from "@/lib/hooks";
 import type { Fired, Graph, GraphEdge, GraphNode, IncidentFull, Mitigation } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
-import { Assigned, Detail, lasted, Moves, Priority, ranks, Reached, STAGE, Story, Technique } from "@/components/incident";
+import { Assigned, Detail, lasted, Moves, Priority, ranks, Reached, STAGE, Technique } from "@/components/incident";
+import { Story } from "@/components/story";
 import { Assign, ByHand, Resolve } from "@/components/incident-acts";
 import { Severity, usePerson, Who } from "@/components/labels";
 import { RecordDrawer } from "@/components/peek";
@@ -29,7 +30,7 @@ export default function IncidentPage() {
 /** What fired. The single logs behind it only where there is nothing else. */
 const chain = (d: IncidentFull) => { const real = d.alerts.filter((a) => !a.step); return real.length ? real : d.alerts; };
 function View({ d }: { d: IncidentFull }) {
-  const can = useCan()("write"), n = useNames(), person = usePerson(), [tab, setTab] = useParam("tab", "story"), [ask, setAsk] = useState<"" | "assign" | "resolve">(""), steps = chain(d), [at, setAt] = useState(() => Math.max(0, steps.findIndex((s) => s.severity === "critical")));
+  const can = useCan()("write"), n = useNames(), person = usePerson(), [tab, setTab] = useParam("tab", "story"), [ask, setAsk] = useState<"" | "assign" | "resolve">(""), steps = chain(d);
   const open = d.state === "open", done = d.actions.length - d.left, platforms = [...new Set(d.alerts.map((a) => a.platform))], known = d.accounts.find((a) => a.record)?.record, worst = steps.filter((s) => s.severity === "critical").length, moves = d.hops.filter((h) => h.source !== h.target).length;
   const Fact = (label: string, value: React.ReactNode, note?: React.ReactNode) => <div key={label} className="min-w-0"><dt className="truncate text-sm text-ink-2">{label}</dt><dd><span className="figure block truncate text-lg">{value}</span>{note && <span className="block truncate text-sm text-ink-3">{note}</span>}</dd></div>;
   return (
@@ -39,12 +40,12 @@ function View({ d }: { d: IncidentFull }) {
       <section aria-label="What happened" className="panel mb-5 grid items-center gap-x-10 gap-y-5 rounded-lg border bg-surface px-5 py-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         {d.summary ? <p className="max-w-[70ch] text-pretty">{d.summary}</p> : <Reached stages={d.stages} />}
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-[1.25fr_0.8fr_1.2fr_1.15fr_1fr]">
-          {Fact("Went on for", lasted(d.first_at, d.last_at), dateTime(d.first_at))}{Fact("Steps", steps.length, worst ? `${worst} critical` : "None critical")}{Fact("Accounts", d.accounts.length, d.accounts[0] && `${d.accounts[0].name}${d.accounts.length > 1 ? ` +${d.accounts.length - 1}` : ""}`)}{Fact("Machines", new Set(d.hops.flatMap((h) => [h.source, h.target])).size, moves ? plural(moves, "move") : "No moves seen")}
+          {Fact("Went on for", lasted(d.first_at, d.last_at), dateTime(d.first_at))}{Fact("Steps", d.story.length || steps.length, worst ? `${plural(worst, "critical event")}` : "None critical")}{Fact("Accounts", d.accounts.length, d.accounts[0] && `${d.accounts[0].name}${d.accounts.length > 1 ? ` +${d.accounts.length - 1}` : ""}`)}{Fact("Machines", new Set(d.hops.flatMap((h) => [h.source, h.target])).size, moves ? plural(moves, "move") : "No moves seen")}
           {Fact("Mitigations", <span className="inline-flex items-center gap-2.5">{done} of {d.actions.length}{d.actions.length > 0 && <Ring value={(done / d.actions.length) * 100} color={d.left ? "var(--progress)" : "var(--good)"} className="size-5" />}</span>, d.left ? `${d.left} to do` : d.actions.length ? "Everything is done" : "None were proposed")}
         </dl>
       </section>
       <Tabs label="Parts of the incident" value={tab} onChange={setTab} className="mb-4" items={[{ key: "story", label: "Attack story" }, { key: "events", label: "Triggered events", count: d.alerts.length }, { key: "mitigations", label: "Mitigations", count: d.actions.length, wait: d.left > 0 }, { key: "blast", label: "Blast radius" }, { key: "moves", label: "Lateral movement", count: moves }, { key: "activity", label: "Activity", count: d.events.length + d.notes.length }]} />
-      {tab === "story" && (steps.length ? <Story steps={steps} at={Math.min(at, steps.length - 1)} onAt={setAt} accounts={d.accounts} /> : <Panel><Empty title="No events yet" icon={Info}>Your threat detection wrote no single events for this incident.</Empty></Panel>)}
+      {tab === "story" && (d.story.length ? <Story d={d} /> : <Panel><Empty title="No events yet" icon={Info}>Your threat detection wrote no single events for this incident.</Empty></Panel>)}
       {tab === "events" && <Events d={d} />}
       {tab === "mitigations" && <Mitigations d={d} can={can && open} />}
       {tab === "blast" && <Blast d={d} />}

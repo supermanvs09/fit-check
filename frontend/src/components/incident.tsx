@@ -1,16 +1,16 @@
 "use client";
 import { AnchorIcon, ArrowsClockwiseIcon, ArrowsLeftRightIcon, BinocularsIcon, BroadcastIcon, CrownIcon, DesktopTowerIcon, DoorOpenIcon, ExportIcon, EyeSlashIcon, FireIcon, GlobeSimpleIcon, HammerIcon, KeyIcon, ListMagnifyingGlassIcon, QuestionIcon, TargetIcon, TerminalWindowIcon, TimerIcon, TrayArrowDownIcon, UserFocusIcon, UserIcon, CrosshairIcon, type Icon } from "@phosphor-icons/react";
-import { ChevronLeft, ChevronRight, ExternalLink, Pause, Play } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
-import { ago, country, date, dayMonth, plural, time } from "@/lib/format";
+import { ago, country, date, plural, time } from "@/lib/format";
 import { useGet, useNames } from "@/lib/hooks";
 import type { Fired, Hop, Incident, IncidentFull, PageOf, Priority as Prio } from "@/lib/types";
 import { PlatformMark } from "./brand";
 import { Command } from "./command";
 import { Severity, Who } from "./labels";
-import { Badge, Button, IconButton, LinkButton, Rows, Tip, type Row } from "./ui";
+import { Badge, LinkButton, Rows, Tip, type Row } from "./ui";
 
 /** The stages of an attack in the order of MITRE ATT&CK, each with its sign and what it means in plain words. */
 export const STAGE: Record<string, [name: string, icon: Icon, about: string]> = {
@@ -47,99 +47,13 @@ const attack = (id: string) => `https://attack.mitre.org/techniques/${id.replace
 export const Technique = ({ a, bare }: { a: Pick<Fired, "mitre_id" | "technique">; bare?: boolean }) => a.mitre_id ? <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2">{!bare && a.technique && <span>{a.technique}</span>}<a href={attack(a.mitre_id)} target="_blank" rel="noreferrer" className="num inline-flex items-center gap-1 text-brand-ink hover:underline">{a.mitre_id}<ExternalLink aria-hidden className="size-3" /></a></span> : <>{a.technique ?? <span className="text-ink-3">–</span>}</>;
 
 /** The width something has now, to draw for exactly that. */
-function useWidth() {
+export function useWidth() {
   const [w, set] = useState(0), [el, ref] = useState<HTMLElement | null>(null);
   useEffect(() => { if (!el) return; const o = new ResizeObserver(([e]) => set(Math.floor(e.contentRect.width))); o.observe(el); return () => o.disconnect(); }, [el]);
   return [w, ref] as const;
 }
-const LANE = 88, CARD = 68, GAP = 24;
-/** Where every step stands: as far right as it came late, never on top of another one in its lane. */
-function lay(lanes: number[], room: number) {
-  const put = (w: number, d: number) => { const end = new Map<number, number>(); let x = 0; return lanes.map((l, i) => { x = i ? Math.max(x + d, (end.get(l) ?? -1e9) + GAP) : 0; end.set(l, x + w); return x; }); };
-  for (const w of [232, 212, 192, 176, 160, 144]) for (let d = w + 40; d >= w * 0.6; d -= 2) { const xs = put(w, d); if ((xs.at(-1) ?? 0) + w <= room) return { w, xs, wide: Math.max(room, (xs.at(-1) ?? 0) + w) }; }
-  const xs = put(160, 100); return { w: 160, xs, wide: (xs.at(-1) ?? 0) + 160 };
-}
-function plan(steps: Fired[], room: number) {
-  const key = (a: Fired) => (STAGE[a.stage] ? a.stage : ""), lanes = STAGES.filter((s) => steps.some((a) => key(a) === s)), of = steps.map((a) => lanes.indexOf(key(a)));
-  return { lanes, of, ...lay(of, room) };
-}
-/** From the middle of one step up or down, round the corner, and into the side of the next. */
-function way(x: number, y: number, nx: number, ny: number, w: number) {
-  if (y === ny) return `M${x + w} ${y}H${nx - 7}`;
-  const cx = x + w / 2, s = ny > y ? 1 : -1, r = Math.min(12, (nx - cx) / 2);
-  return `M${cx} ${y + (s * CARD) / 2}V${ny - s * r}Q${cx} ${ny} ${cx + r} ${ny}H${nx - 7}`;
-}
-/**
- * The attack as it happened. Left to right is the order in time, up and down is the stage of an attack it belongs to,
- * so one look says how it got in, where it went back for more, and how far it came.
- */
-/** Stories that were already told: the first time the steps come in one after the other, later they are just there. */
-const told = new Set<string>();
-export function Story({ steps, at, onAt, accounts }: { steps: Fired[]; at: number; onAt: (i: number) => void; accounts: IncidentFull["accounts"] }) {
-  const [room, ref] = useWidth(), [play, setPlay] = useState(false), scroll = useRef<HTMLDivElement>(null), n = useNames();
-  const left = 110, { lanes, of, w, xs, wide } = useMemo(() => plan(steps, Math.max(0, room - left - 12)), [steps, room]), tall = lanes.length * LANE, small = room > 0 && room < 640;
-  useEffect(() => {
-    if (!play) return;
-    const t = setTimeout(() => (at >= steps.length - 1 ? setPlay(false) : onAt(at + 1)), 1500);
-    return () => clearTimeout(t);
-  }, [play, at, steps.length, onAt]);
-  useEffect(() => { const el = scroll.current; if (!el || small || !xs.length) return; const x = xs[at] ?? 0; if (x < el.scrollLeft || x + w + left > el.scrollLeft + el.clientWidth) el.scrollTo({ left: Math.max(0, x - 40), behavior: "smooth" }); }, [at, xs, w, small]);
-  const story = steps[0]?.id, [fresh] = useState(() => !told.has(String(story)));
-  useEffect(() => { if (story !== undefined) told.add(String(story)); }, [story]);
-  if (!steps.length) return null;
-  const late = (i: number) => ({ "--late": `${Math.min(i * 80, 720)}ms` }) as React.CSSProperties;
-  const a = steps[at], go = (i: number) => { setPlay(false); onAt(Math.max(0, Math.min(steps.length - 1, i))); };
-  return (
-    <section aria-label="Attack story" className="panel overflow-hidden rounded-lg border bg-surface">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b px-5 py-3.5">
-        <div className="min-w-0 flex-1 basis-64"><h2 className="text-md">How it went</h2><p className="text-sm text-ink-2">{plural(steps.length, "step")} through {plural(lanes.length, "stage")} in {lasted(steps[0].first_at, steps.at(-1)!.last_at)}, {dayMonth(steps[0].first_at)}</p></div>
-        <div className="flex items-center gap-1.5">
-          <IconButton label="Step before" disabled={at === 0} onClick={() => go(at - 1)}><ChevronLeft /></IconButton><span className="num min-w-16 text-center text-sm text-ink-2">{at + 1} of {steps.length}</span><IconButton label="Next step" disabled={at === steps.length - 1} onClick={() => go(at + 1)}><ChevronRight /></IconButton>
-          <Button size="sm" onClick={() => { if (!play && at === steps.length - 1) onAt(0); setPlay(!play); }}>{play ? <Pause /> : <Play />}{play ? "Pause" : "Play"}</Button>
-        </div>
-      </header>
-      <div ref={ref}>
-        {room === 0 ? <div style={{ height: tall }} /> : small ? <Down steps={steps} at={at} onAt={go} /> : (
-          <div ref={scroll} className="overflow-x-auto bg-canvas" tabIndex={-1}>
-            <div className="relative" style={{ width: wide + left + 12, height: tall }}>
-              {lanes.map((s, i) => { const [name, Sign] = STAGE[s]; return (
-                <div key={s} className={cn("absolute inset-x-0", i > 0 && "border-t")} style={{ top: i * LANE, height: LANE }}>
-                  <div className={cn("sticky left-0 z-10 flex h-full flex-col items-center justify-center gap-1 border-r bg-surface px-2 text-center transition-colors", of[at] === i && "bg-soft")} style={{ width: left - 12 }}><Sign aria-hidden weight={of[at] === i ? "fill" : "regular"} className={cn("size-[18px] shrink-0", of[at] === i ? "text-ink" : "text-ink-3")} /><span className={cn("text-xs leading-[1.05rem]", of[at] === i ? "font-medium" : "text-ink-2")}>{name}</span></div>
-                </div>); })}
-              <svg aria-hidden width={wide + 12} height={tall} className="pointer-events-none absolute top-0" style={{ left }}>
-                <defs>{["on", "off"].map((k) => <marker key={k} id={`arrow-${k}`} viewBox="0 0 8 8" refX="4" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1l5 3-5 3z" fill={k === "on" ? "var(--ink)" : "var(--line-strong)"} /></marker>)}</defs>
-                {xs.slice(1).map((x, i) => { const past = !play || i + 1 <= at; return <path key={i} d={way(xs[i], of[i] * LANE + LANE / 2, x, of[i + 1] * LANE + LANE / 2, w)} fill="none" stroke={past ? "var(--ink)" : "var(--line-strong)"} strokeWidth={past ? 1.5 : 1.25} strokeDasharray={past ? undefined : "4 4"} markerEnd={`url(#arrow-${past ? "on" : "off"})`} className={cn(fresh && "comes")} style={late(i + 0.5)} />; })}
-              </svg>
-              <ol>
-                {steps.map((s, i) => { const on = i === at; return (
-                  <li key={s.id} className={cn("absolute", fresh && "comes")} style={{ ...late(i), left: left + xs[i], top: of[i] * LANE + (LANE - CARD) / 2, width: w, height: CARD }}>
-                    <button type="button" aria-current={on ? "step" : undefined} onClick={() => go(i)} className={cn("lift flex size-full flex-col justify-center rounded-lg border bg-surface px-3 text-left shadow-btn", on ? "border-brand outline-2 outline-brand/25" : play && i > at && "opacity-55")}>
-                      <span className="flex w-full items-center gap-1.5 text-sm text-ink-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: `var(--sev-${s.severity})` }} /><span className="sr-only">{s.severity}</span><span className="num">{time(s.first_at)}</span><span className="min-w-0 truncate text-ink-3">{s.actor ?? ""}</span></span>
-                      <span className="line-clamp-2 text-sm font-medium leading-[1.15rem]">{s.rule_name}</span>
-                    </button>
-                  </li>); })}
-              </ol>
-            </div>
-          </div>)}
-      </div>
-      <div key={a.id} className="fade-in border-t p-5"><Detail a={a} accounts={accounts} wide names={n.platform} /></div>
-    </section>
-  );
-}
-/** The same on a phone: one step under the other. */
-function Down({ steps, at, onAt }: { steps: Fired[]; at: number; onAt: (i: number) => void }) {
-  return (
-    <ol className="max-h-[26rem] overflow-y-auto bg-canvas p-3">
-      {steps.map((s, i) => { const [name, Sign] = STAGE[s.stage] ?? STAGE[""], on = i === at; return (
-        <li key={s.id} className="relative pb-2 pl-10 last:pb-0"><span aria-hidden className="absolute bottom-0 left-[13px] top-0 w-px bg-line-strong" /><span aria-hidden className={cn("absolute left-0 top-3 grid size-7 place-items-center rounded-full border bg-surface", on && "border-ink bg-ink text-surface")}><Sign className="size-4" /></span>
-          <button type="button" aria-current={on ? "step" : undefined} onClick={() => onAt(i)} className={cn("w-full rounded-lg border bg-surface px-3 py-2.5 text-left shadow-btn", on && "border-brand")}><span className="flex items-center gap-1.5 text-sm text-ink-2"><span aria-hidden className="size-2 rounded-full" style={{ background: `var(--sev-${s.severity})` }} /><span className="num">{time(s.first_at)}</span><span className="truncate">{name}</span></span><span className="block font-medium">{s.rule_name}</span></button>
-        </li>); })}
-    </ol>
-  );
-}
-
 /** One thing that fired: what it was, who and where, and the proof. */
-export function Detail({ a, accounts, wide, names }: { a: Fired; accounts?: IncidentFull["accounts"]; wide?: boolean; names: (k: string) => string }) {
+export function Detail({ a, accounts, plain, names }: { a: Fired; accounts?: IncidentFull["accounts"]; plain?: boolean; names: (k: string) => string }) {
   const e = a.entities ?? {}, who = accounts?.find((x) => x.name === a.actor), [stage, Sign, about] = STAGE[a.stage] ?? STAGE[""];
   const rows: Row[] = [
     ["When", <span key="w" className="num">{date(a.first_at)}, {time(a.first_at)}{a.last_at && time(a.last_at) !== time(a.first_at) && ` to ${time(a.last_at)}`}{a.times > 1 && <span className="text-ink-2">, {plural(a.times, "time")}</span>}</span>, TimerIcon],
@@ -148,18 +62,15 @@ export function Detail({ a, accounts, wide, names }: { a: Fired; accounts?: Inci
     ...(e.from || e.to ? [["Machine", <span key="m" className="inline-flex flex-wrap items-center gap-1.5">{e.from && <span className="break-all">{e.from}</span>}{e.from && e.to && e.from !== e.to && <span aria-label="to" className="text-ink-3">→</span>}{e.to && e.to !== e.from && <span className="break-all">{e.to}</span>}</span>, DesktopTowerIcon] as Row] : []),
     ...(e.target ? [["Target", <span key="t" className="break-words">{e.target}</span>, TargetIcon] as Row] : []),
     ...(e.ip ? [["Address", <span key="i" className="num">{e.ip}{e.country && <span className="text-ink-2">, {country(e.country)}</span>}</span>, GlobeSimpleIcon] as Row] : []),
-    ["Technique", <Technique key="k" a={a} />, CrosshairIcon],
-    ["Seen on", <span key="p" className="inline-flex items-center gap-2"><PlatformMark name={a.platform} />{names(a.platform)}</span>, ArrowsClockwiseIcon],
+    ...(plain ? [] : [["Technique", <Technique key="k" a={a} />, CrosshairIcon],
+    ["Seen on", <span key="p" className="inline-flex items-center gap-2"><PlatformMark name={a.platform} />{names(a.platform)}</span>, ArrowsClockwiseIcon]] as Row[]),
   ];
   return (
-    <div className={cn(wide && "grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]")}>
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-2.5 text-sm text-ink-2"><Tip text={about}><span className="inline-flex items-center gap-1.5"><Sign aria-hidden className="size-4" />{stage}</span></Tip><Severity value={a.severity} /></p>
-        {wide && <h3 className="mt-2 text-lg">{a.rule_name}</h3>}
-        {a.detail && <p className="mt-3 max-w-prose text-ink-2">{a.detail}</p>}
-        {a.command && <div className="mt-4"><p className="text-sm text-ink-2">What was run</p><Command label="command line">{a.command}</Command></div>}
-      </div>
-      <Rows className={cn("grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-3", !wide && "mt-6 gap-y-4")} items={rows} />
+    <div>
+      {!plain && <p className="flex flex-wrap items-center gap-2.5 text-sm text-ink-2"><Tip text={about}><span className="inline-flex items-center gap-1.5"><Sign aria-hidden className="size-4" />{stage}</span></Tip><Severity value={a.severity} /></p>}
+      {a.detail && <p className={cn("max-w-prose text-ink-2", plain ? "mt-1" : "mt-3")}>{a.detail}</p>}
+      {a.command && <div className="mt-4"><p className="text-sm text-ink-2">What was run</p><Command label="command line">{a.command}</Command></div>}
+      <Rows className={cn("grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4", plain ? "mt-4 gap-y-2.5" : "mt-6 gap-y-4")} items={rows} />
     </div>
   );
 }

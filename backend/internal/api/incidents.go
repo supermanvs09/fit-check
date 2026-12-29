@@ -331,6 +331,11 @@ func (a *API) incident(c *web.Ctx) (any, error) {
 		}
 	}
 	out["actions"], out["left"] = acts, left
+	uses, err := a.uses(c, alerts)
+	if err != nil {
+		return nil, err
+	}
+	out["story"], out["next"] = story(alerts, acts, uses)
 	if x, ok := who[id]; ok {
 		out["assigned"] = x
 	}
