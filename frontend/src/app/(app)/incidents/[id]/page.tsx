@@ -11,8 +11,8 @@ import { ago, dateTime, plural, time } from "@/lib/format";
 import { useAct, useCan, useGet, useNames, useParam } from "@/lib/hooks";
 import type { Fired, Graph, GraphEdge, GraphNode, IncidentFull, Mitigation } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
-import { Assigned, Detail, lasted, Moves, Priority, ranks, Reached, STAGE, Technique } from "@/components/incident";
-import { Story } from "@/components/story";
+import { Assigned, Detail, lasted, Moves, Priority, ranks, STAGE, Technique } from "@/components/incident";
+import { Story, Told } from "@/components/story";
 import { Assign, ByHand, Resolve } from "@/components/incident-acts";
 import { Severity, usePerson, Who } from "@/components/labels";
 import { RecordDrawer } from "@/components/peek";
@@ -38,9 +38,9 @@ function View({ d }: { d: IncidentFull }) {
       about={<span className="flex flex-wrap items-center gap-x-3 gap-y-1.5"><Priority value={d.priority} /><span className="num">{d.id}</span>{open ? <Badge tone="bad">Open</Badge> : <Badge tone="good"><Check aria-hidden />Resolved {ago(d.resolved_at)} by {person(d.resolved_by)}</Badge>}<span>{platforms.map(n.platform).join(", ")}</span><span className="inline-flex items-center gap-2">Assigned to <Assigned to={d.assigned} /></span></span>}
       actions={can && <>{open && <Button onClick={() => setAsk("assign")}><UserPlus />{d.assigned ? "Assign again" : "Assign"}</Button>}{known && <LinkButton href={`/investigations?new=${known.id}`}><Binoculars />Investigate</LinkButton>}{open && <Tip text={d.left ? `${plural(d.left, "mitigation is", "mitigations are")} still open. Carry them out first, or say that they were done by hand.` : "Everything is done"}><span><Button look="primary" disabled={d.left > 0} onClick={() => setAsk("resolve")}><Check />Resolve</Button></span></Tip>}</>}>
       <section aria-label="What happened" className="panel mb-5 grid items-center gap-x-10 gap-y-5 rounded-lg border bg-surface px-5 py-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-        {d.summary ? <p className="max-w-[70ch] text-pretty">{d.summary}</p> : <Reached stages={d.stages} />}
+        {d.summary ? <p className="max-w-[70ch] text-pretty">{d.summary}</p> : <Told d={d} />}
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-[1.25fr_0.8fr_1.2fr_1.15fr_1fr]">
-          {Fact("Went on for", lasted(d.first_at, d.last_at), dateTime(d.first_at))}{Fact("Steps", d.story.length || steps.length, worst ? `${plural(worst, "critical event")}` : "None critical")}{Fact("Accounts", d.accounts.length, d.accounts[0] && `${d.accounts[0].name}${d.accounts.length > 1 ? ` +${d.accounts.length - 1}` : ""}`)}{Fact("Machines", new Set(d.hops.flatMap((h) => [h.source, h.target])).size, moves ? plural(moves, "move") : "No moves seen")}
+          {Fact("Went on for", lasted(d.first_at, d.last_at), dateTime(d.first_at))}{Fact("Steps", d.story.length || steps.length, worst ? `${worst} critical` : "None critical")}{Fact("Accounts", d.accounts.length, d.accounts[0] && `${d.accounts[0].name}${d.accounts.length > 1 ? ` +${d.accounts.length - 1}` : ""}`)}{Fact("Machines", new Set(d.hops.flatMap((h) => [h.source, h.target])).size, moves ? plural(moves, "move") : "No moves seen")}
           {Fact("Mitigations", <span className="inline-flex items-center gap-2.5">{done} of {d.actions.length}{d.actions.length > 0 && <Ring value={(done / d.actions.length) * 100} color={d.left ? "var(--progress)" : "var(--good)"} className="size-5" />}</span>, d.left ? `${d.left} to do` : d.actions.length ? "Everything is done" : "None were proposed")}
         </dl>
       </section>

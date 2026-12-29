@@ -372,17 +372,19 @@ func (a *API) causes(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := &store.Args{}
-	w := where(args)
-	rank := "array_position(ARRAY['low','medium','high','critical'], f.severity::text)"
-	from := `(SELECT f.rule_name AS name, max(f.rule_category) AS category, min(f.rule_id) AS rule_id, count(*) AS n, max(f.risk_score) AS risk, max(` + rank + `) AS top, array_agg(DISTINCT f.platform) AS platforms, min(f.first_seen) AS since, max(f.first_seen) AS newest,
+	return a.keep(c, []any{"causes", s.key(), c.User.Email, c.R.URL.Query().Encode()}, func(c *web.Ctx) (any, error) {
+		args := &store.Args{}
+		w := where(args)
+		rank := "array_position(ARRAY['low','medium','high','critical'], f.severity::text)"
+		from := `(SELECT f.rule_name AS name, max(f.rule_category) AS category, min(f.rule_id) AS rule_id, count(*) AS n, max(f.risk_score) AS risk, max(` + rank + `) AS top, array_agg(DISTINCT f.platform) AS platforms, min(f.first_seen) AS since, max(f.first_seen) AS newest,
 			count(*) FILTER (WHERE f.first_seen > now() - interval '7 days') AS fresh, count(*) FILTER (WHERE f.finding_id IN ` + inPlans + `) AS planned
 		FROM ` + findingFrom + ` WHERE ` + w + ` GROUP BY f.rule_name) t`
-	order := map[string]string{"risk": "t.top " + dir + ", t.risk", "count": "t.n", "newest": "t.newest", "name": "lower(t.name)"}[by] + " " + dir + ", t.n DESC, t.name"
-	out := listSoon(c, pg, "", `t.name, t.category, t.n, t.planned, t.fresh, (ARRAY['low','medium','high','critical'])[t.top] AS severity, t.platforms, t.since, t.newest,
+		order := map[string]string{"risk": "t.top " + dir + ", t.risk", "count": "t.n", "newest": "t.newest", "name": "lower(t.name)"}[by] + " " + dir + ", t.n DESC, t.name"
+		out := listSoon(c, pg, "", `t.name, t.category, t.n, t.planned, t.fresh, (ARRAY['low','medium','high','critical'])[t.top] AS severity, t.platforms, t.since, t.newest,
 			(SELECT count(*) FILTER (WHERE q.quick) FROM (SELECT `+quickSQL+` AS quick FROM `+findingFrom+` WHERE `+w+` AND f.rule_name = t.name AND f.finding_id NOT IN `+inPlans+` ORDER BY f.risk_score DESC, f.finding_id LIMIT 100) q) AS quick,
 			coalesce((SELECT r.fix_label FROM {ispm_rule_weights} r WHERE r.rule_id = t.rule_id), '') AS fix`, from, order, args)
-	return a.findingCounts(c, s, out)
+		return a.findingCounts(c, s, out)
+	})
 }
 
 func (a *API) finding(c *web.Ctx) (any, error) {

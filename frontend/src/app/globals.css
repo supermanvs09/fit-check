@@ -270,8 +270,7 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 details::details-content { block-size: 0; overflow: clip; overflow-clip-margin: 6px; transition: block-size 200ms var(--ease-out), content-visibility 200ms allow-discrete; }
 details[open]::details-content { block-size: auto; }
 /* The steps of an attack come in the order in which they happened, once. */
-.comes { animation: comes 320ms var(--late, 0ms) var(--ease-out) backwards; }
-@keyframes comes { from { opacity: 0; transform: translateX(-8px); } }
+.drawn { stroke-dasharray: 1; animation: draw 420ms var(--ease-out); }
 
 /* The way in: one card, letters of one width for the buttons, labels that sit in the line of the field. */
 /* Here everything takes the two blues of the logo, #0068ac and #00aeef. */

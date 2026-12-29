@@ -215,7 +215,7 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 		fire := func(f fired, at time.Time, incident any, open bool, closed any) error {
 			id := "ALR-" + strings.ToUpper(ids.Hash(f.rule, f.actor, at.Format(time.RFC3339))[:8])
 			if err := put("itdr_test_alerts", "alert_id, incident_id, rule_id, rule_name, severity, mitre_id, technique_name, platform, actor_name, actor_email, entities, description, command_line, occurrence_count, first_seen, last_seen",
-				id, incident, f.rule, f.name, f.severity, f.mitre, f.technique, f.platform, f.actor, f.mail, f.entities, f.about, f.command, f.times, at, at.Add(time.Duration(min(f.times-1, 9))*minute)); err != nil {
+				id, incident, f.rule, f.name, f.severity, f.mitre, f.technique, f.platform, f.actor, f.mail, f.entities, nil, f.command, f.times, at, at.Add(time.Duration(min(f.times-1, 9))*minute)); err != nil {
 				return err
 			}
 			key := f.platform + f.rule + f.actor
@@ -252,7 +252,7 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 			if a.into != "" {
 				into, critical = a.into, 1
 			}
-			if err := put("itdr_test_correlated_incidents", "incident_id, title, description, priority, status, first_seen, last_seen, critical_activity_count, merged_into, resolved_at, resolved_by", a.id, a.title, a.about, a.priority, a.status, start, last, critical, into, closed, by); err != nil {
+			if err := put("itdr_test_correlated_incidents", "incident_id, title, description, priority, status, first_seen, last_seen, critical_activity_count, merged_into, resolved_at, resolved_by", a.id, a.title, nil, a.priority, a.status, start, last, critical, into, closed, by); err != nil {
 				return err
 			}
 			for _, f := range a.fired {

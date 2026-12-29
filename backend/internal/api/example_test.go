@@ -3,6 +3,8 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -124,9 +126,9 @@ func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
 			t.Errorf("%s: another company sees %v", path, c)
 		}
 	}
-	if c, _ := counts(in, "/changes"); num(c, "total") == 0 || num(c, "created")+num(c, "modified")+num(c, "deleted")+num(c, "access") < num(c, "total") {
-		t.Errorf("changes do not add up: %v", c)
-	}
+	changesAgree(t, k, in, ola)
+	pathsAreReal(t, k, in, ola)
+	causesAgree(t, k, in, ola)
 
 	days := []map[string]any{}
 	list := func(tok, path string) {
@@ -177,5 +179,137 @@ func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
 				t.Errorf("the %s is still there", kind)
 			}
 		}
+	}
+}
+
+func rowsAt(t *testing.T, k *testkit.Kit, tok, path string) []map[string]any {
+	t.Helper()
+	a := k.Call(tok, "GET", path, nil)
+	if a.Status != 200 {
+		t.Fatalf("%s: %d %s", path, a.Status, a.Raw)
+	}
+	list, _ := a.Data["data"].([]any)
+	out := make([]map[string]any, len(list))
+	for i, x := range list {
+		out[i], _ = x.(map[string]any)
+	}
+	return out
+}
+
+// The days, the sets and the single changes are three views of the same rows.
+func changesAgree(t *testing.T, k *testkit.Kit, in, ola string) {
+	t.Helper()
+	num := func(m map[string]any, key string) int { v, _ := m[key].(float64); return int(v) }
+	a := k.Call(in, "GET", "/changes/days?days=30", nil)
+	c, _ := a.Data["counts"].(map[string]any)
+	sum := map[string]int{}
+	days, _ := a.Data["days"].([]any)
+	for _, d := range days {
+		for _, e := range []string{"more", "less", "object", "care"} {
+			sum[e] += num(d.(map[string]any), e)
+		}
+	}
+	if len(days) != 30 || num(c, "total") == 0 || sum["more"] != num(c, "more") || sum["less"] != num(c, "less") || sum["more"]+sum["less"]+sum["object"]+sum["care"] != num(c, "total") {
+		t.Errorf("the days say %v, the counts %v", sum, c)
+	}
+	n := 0
+	sets := rowsAt(t, k, in, "/changes/sets?days=30&page_size=100")
+	for _, x := range sets {
+		n += num(x, "n")
+	}
+	if n != num(c, "total") {
+		t.Errorf("%d changes in the sets, %v in the counts", n, c)
+	}
+	for _, x := range rowsAt(t, k, in, "/changes/sets?days=30&effect=more") {
+		if x["effect"] != "more" {
+			t.Errorf("asked for more access, got %v", x["effect"])
+		}
+	}
+	// every set opens, also from any clock, and never for somebody else
+	one := fmt.Sprintf("/changes/sets/%d", num(sets[0], "id"))
+	if got := k.Call(in, "GET", one+"?tz=Asia/Kolkata", nil); got.Status != 200 {
+		t.Errorf("%s: %d %s", one, got.Status, got.Raw)
+	}
+	if got := k.Call(ola, "GET", one, nil); got.Status != 404 {
+		t.Errorf("another company opens %s: %d", one, got.Status)
+	}
+	if got := k.Call(in, "GET", "/changes/days?tz=Mars/Base", nil); got.Status != 400 {
+		t.Errorf("a clock that does not exist: %d", got.Status)
+	}
+	if rows := rowsAt(t, k, ola, "/changes/sets?days=30"); len(rows) != 0 {
+		t.Errorf("another company sees %d sets", len(rows))
+	}
+}
+
+// A dangerous path starts with something open and ends with a right that is
+// really there. It is gone as soon as its finding is closed.
+func pathsAreReal(t *testing.T, k *testkit.Kit, in, ola string) {
+	t.Helper()
+	list := rowsAt(t, k, in, "/graph/paths")
+	if len(list) < 6 {
+		t.Fatalf("%d paths", len(list))
+	}
+	seen := map[string]bool{}
+	for _, x := range list {
+		steps, _ := x["steps"].([]any)
+		if len(steps) < 2 || seen[x["id"].(string)] || (x["finding_id"] == "" && x["incident_id"] == "") {
+			t.Errorf("not a path: %v", x)
+			continue
+		}
+		seen[x["id"].(string)] = true
+		for i, s := range steps {
+			s := s.(map[string]any)
+			if (i > 0) != (s["how"] != "") || s["name"] == "" {
+				t.Errorf("%v: step %d is %v", x["id"], i, s)
+			}
+			if id, _ := s["id"].(string); id != "" && s["kind"] != "incident" {
+				if got := k.Call(in, "GET", "/graph?focus="+id, nil); got.Status != 200 {
+					t.Errorf("%s cannot be opened: %d", id, got.Status)
+				}
+			}
+		}
+		if id := x["finding_id"].(string); id != "" {
+			if f := k.Call(in, "GET", "/posture/findings/"+id, nil); f.Data["status"] != "open" {
+				t.Errorf("starts with a finding that is %v", f.Data["status"])
+			}
+		}
+	}
+	first := list[0]["steps"].([]any)
+	if last := first[len(first)-1].(map[string]any); first[0].(map[string]any)["name"] != "aster-retail/web" || last["name"] != "Every secret" || list[0]["incident_id"] != "INC-2040" {
+		t.Errorf("the leaked key that is in use should come first: %v", list[0])
+	}
+	for _, x := range rowsAt(t, k, in, "/graph/paths?platform=aws") {
+		for _, s := range x["steps"].([]any) {
+			if p := s.(map[string]any)["platform"]; p != "" && p != "aws" {
+				t.Errorf("asked for AWS, got %v", p)
+			}
+		}
+	}
+	if l := rowsAt(t, k, ola, "/graph/paths"); len(l) != 0 {
+		t.Errorf("another company sees %d paths", len(l))
+	}
+}
+
+// The findings by cause add up to the findings one by one.
+func causesAgree(t *testing.T, k *testkit.Kit, in, ola string) {
+	t.Helper()
+	page := func(m map[string]any) int {
+		p, _ := m["pagination"].(map[string]any)
+		v, _ := p["total_count"].(float64)
+		return int(v)
+	}
+	n, all := 0, rowsAt(t, k, in, "/posture/findings/causes?page_size=100")
+	for _, x := range all {
+		n += int(x["n"].(float64))
+	}
+	if want := page(k.Call(in, "GET", "/posture/findings", nil).Data); n != want || n == 0 {
+		t.Errorf("%d findings by cause, %d one by one", n, want)
+	}
+	name := all[0]["name"].(string)
+	if got := page(k.Call(in, "GET", "/posture/findings?cause="+url.QueryEscape(name), nil).Data); got != int(all[0]["n"].(float64)) {
+		t.Errorf("%q: %d behind %v", name, got, all[0]["n"])
+	}
+	if l := rowsAt(t, k, ola, "/posture/findings/causes"); len(l) != 0 {
+		t.Errorf("another company sees %d causes", len(l))
 	}
 }
