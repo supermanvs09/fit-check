@@ -25,6 +25,7 @@ type move struct {
 	Gain     string `json:"gain"`
 	Watch    string `json:"watch"`
 	Holds    []held `json:"holds"`
+	Reach    int    `json:"reach"` // how far it brings the attacker, 1 to 5
 }
 
 // held is what holds a move back, and how far that is.
@@ -70,7 +71,9 @@ func story(events, actions []obj, has func(platform string) bool) ([]happened, [
 			m = moveOf(a)
 			m.Platform, m.Mitre = platform, mitre
 		}
-		m.Stage = str(e["stage"])
+		if m.Stage = str(e["stage"]); m.Key == "" {
+			m.Reach = catalog.ReachOf("", m.Stage)
+		}
 		x, _ := e["entities"].(entities)
 		names := []string{str(e["actor"]), str(e["mail"]), x.User, x.Target, x.From, x.To}
 		// The same thing several times in a row is one step.
@@ -154,7 +157,7 @@ func stateOf(own, before []held) string {
 }
 
 func moveOf(a *catalog.Attack) move {
-	return move{a.Key, a.Name, a.Platform, a.Mitre, cmp.Or(stageBy[a.Key], stage("", a.Mitre)), a.About, a.Gain, a.Watch, nil}
+	return move{a.Key, a.Name, a.Platform, a.Mitre, cmp.Or(stageBy[a.Key], stage("", a.Mitre)), a.About, a.Gain, a.Watch, nil, catalog.ReachOf(a.Key, "")}
 }
 
 // everywhere are mitigations that do not belong to one account or machine.

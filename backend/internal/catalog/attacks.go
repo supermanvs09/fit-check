@@ -72,6 +72,49 @@ func AttackOf(platform, technique string) *Attack {
 	return nil
 }
 
+// How far an attack brings the attacker. The steps of an incident are put
+// together by it, so that a long attack reads as a few chapters.
+const (
+	In      = 1 + iota // a first account, key or token, and a look around
+	Further            // more accounts, keys and machines
+	Admin              // the rights of an administrator
+	Control            // everything: the domain, the tenant, every application
+	Damage             // data taken, changed or destroyed
+)
+
+var reach = func() map[string]int {
+	m := map[string]int{}
+	for far, keys := range map[int]string{
+		In:      "ad.spray ad.valid ad.discover entra.spray entra.mfa entra.valid entra.cookie entra.consent entra.device entra.discover entra.logs aws.key aws.explore aws.trail okta.guess okta.mfa okta.valid okta.logs ping.guess ping.token k8s.token k8s.explore gh.token gcp.key gcp.explore gcp.logs vault.token db.valid",
+		Further: "ad.kerberoast ad.asrep ad.move ad.pth ad.ptt ad.silver entra.secret entra.keys entra.mailrule aws.newkey aws.user aws.assume aws.meta aws.secrets aws.lambda ping.secret ping.directory ping.reuse k8s.secrets k8s.pod gh.secrets gh.workflow gh.ci gh.oidc gh.key gcp.newkey gcp.impersonate gcp.secrets vault.read",
+		Admin:   "ad.lsass ad.group ad.adcs ad.entraconnect entra.approle entra.role entra.policy aws.policy okta.role okta.token okta.reset okta.policy ping.role k8s.binding k8s.node gh.protect gcp.role vault.policy db.role",
+		Control: "ad.ntds ad.dcsync ad.golden ad.goldencert ad.adminsd ad.dcshadow ad.sid ad.skeleton ad.gpo entra.fed entra.azure okta.idp okta.apps ping.idp ping.signin k8s.cloud",
+		Damage:  "ad.data ad.ransom entra.mail entra.bec entra.files entra.blob entra.destroy aws.s3 aws.share aws.ransom aws.mine okta.data ping.data k8s.mine k8s.destroy gh.clone gh.release gh.publish gcp.bucket gcp.mine gcp.destroy db.copy db.delete",
+	} {
+		for _, k := range strings.Fields(keys) {
+			m[k] = far
+		}
+	}
+	return m
+}()
+
+// ReachOf says how far this attack brings the attacker. One that is not in
+// the catalogue is judged by its stage.
+func ReachOf(key, stage string) int {
+	if far := reach[key]; far > 0 {
+		return far
+	}
+	switch stage {
+	case "lateral_movement", "persistence", "execution":
+		return Further
+	case "privilege_escalation":
+		return Admin
+	case "collection", "exfiltration", "impact":
+		return Damage
+	}
+	return In
+}
+
 // Does says whether a mitigation with this name does what is asked for.
 func (h Hold) Does(name string) bool {
 	k := KindOf(name)

@@ -12,23 +12,28 @@ import { Severity } from "./labels";
 import { Badge, Button, Dialog, IconButton, Tip } from "./ui";
 
 /**
- * The attack itself: what the attacker did, one attack after the other, and from the point they reached the attacks
- * that stand open now. Full lines happened. Broken lines did not: they are what usually follows in known cases.
+ * The attack itself, told in chapters: how far the attacker came, and by which attacks. Then what stands open from there
+ * and what closes it. Full lines happened. Broken lines did not: they are what usually follows in known cases.
  */
 
-const GAP = 40, LEAST = 212;
-/** How many steps stand in a row. The last row leaves room for what may come, if that costs no further row. */
-function fit(steps: number, room: number) {
-  const most = Math.max(1, Math.floor((room + GAP) / (LEAST + GAP))), rows = (n: number) => Math.ceil(steps / n), left = (n: number) => n - ((steps - 1) % n) - 1;
-  const cols = left(most) < 2 && most > 3 && left(most - 1) >= 2 && rows(most - 1) <= rows(most) + 1 ? most - 1 : most;
-  return { cols, w: (room - GAP * (cols - 1)) / cols, beside: left(cols) >= 2, rows: Array.from({ length: rows(cols) }, (_, i) => [i * cols, Math.min(steps, (i + 1) * cols)] as const) };
+const CHAPTER: Record<number, string> = { 1: "Got in", 2: "Got further", 3: "Became administrator", 4: "Took control of everything", 5: "Took or damaged data" };
+type Seen = SeenMove & { events: Fired[] };
+type Chapter = { reach: number; from: number; steps: Seen[] };
+/** A chapter ends where the attacker can do more than before. Looking around does not take anybody back. */
+function chapters(steps: Seen[]): Chapter[] {
+  const out: Chapter[] = []; let far = 1;
+  steps.forEach((s, i) => { if (s.reach < 5) far = Math.max(far, s.reach || 1); const reach = s.reach === 5 ? 5 : far, last = out.at(-1); if (last?.reach === reach) last.steps.push(s); else out.push({ reach, from: i, steps: [s] }); });
+  return out;
 }
+/** Looking around and hiding gives nothing to hold. */
+const QUIET = ["discovery", "reconnaissance", "defense_evasion"];
+/** What the attacker had at the end of a chapter: what the strongest of its attacks gave. */
+const gained = (c: Chapter) => (c.steps.some((s) => !QUIET.includes(s.stage)) ? c.steps.filter((s) => !QUIET.includes(s.stage)) : c.steps).reduce((a, s) => (s.gain && (s.reach || 1) >= (a?.reach || 0) ? s : a), undefined as Seen | undefined)?.gain;
 
 const STATE: Record<Possible["state"], [string, "good" | "wait" | "bad", string]> = {
   cut: ["Cut off", "good", "Everything that stops this is done"], planned: ["Closed once done", "wait", "A mitigation of this incident stops it, but it still has to be carried out"],
   partly: ["Partly closed", "wait", "Some of what stops this is done or planned, the rest is not"], open: ["Open", "bad", "No mitigation of this incident stops this"],
 };
-type Seen = SeenMove & { events: Fired[] };
 /** Who did it, and to what. */
 function where(s: Seen) {
   const a = s.events[0], e = a?.entities ?? {}, to = [...new Set(s.events.map((x) => x.entities?.to ?? x.entities?.target).filter(Boolean))] as string[];
@@ -38,96 +43,97 @@ const signOf = (m: Move) => (STAGE[m.stage] ?? STAGE[""])[1];
 /** One after the other, the first time and when asked for. */
 const told = new Set<string>();
 
+const GAP = 34, LEAST = 206;
+
 export function Story({ d }: { d: IncidentFull }) {
-  const [room, ref] = useWidth(), [pick, setPick] = useState<string | null>(null), [again, setAgain] = useState(0), [fresh] = useState(() => !told.has(d.id)), n = useNames();
+  const [room, ref] = useWidth(), [pick, setPick] = useState<string | null>(null), [again, setAgain] = useState(0), [fresh] = useState(() => !told.has(d.id)), [lit, setLit] = useState<Set<string> | null>(null), n = useNames();
   useEffect(() => { told.add(d.id); }, [d.id]);
-  const byId = new Map(d.alerts.map((a) => [a.id, a])), steps: Seen[] = d.story.map((s) => ({ ...s, events: s.alerts.map((id) => byId.get(id)).filter((x) => !!x) })), open = d.state === "open", next = d.next, critical = (s: Seen) => s.events.some((x) => x.severity === "critical");
-  const small = room < 620, g = fit(steps.length, small ? 1 : room), moves = fresh || again > 0, first = steps[0]?.events[0], last = steps.at(-1)?.events.at(-1), ways = next.filter((x) => x.state !== "cut").length;
-  const late = (i: number) => (moves ? { className: "comes", style: { "--late": `${i * (again ? 260 : 70)}ms` } as React.CSSProperties } : { className: "", style: undefined });
-  const Node = (s: Seen, i: number) => {
-    const Sign = signOf(s), end = i === steps.length - 1, w = where(s), t = late(i);
-    return (
-      <button key={i} type="button" onClick={() => setPick(`s${i}`)} aria-label={`Step ${i + 1}: ${s.name}${critical(s) ? ", critical" : ""}`} style={{ ...t.style, width: small ? undefined : g.w }} className={cn("lift relative flex min-w-0 flex-col self-stretch rounded-lg border bg-surface text-left shadow-btn max-sm:w-full", end && "border-bad/55", t.className)}>
-        <span className="flex w-full items-start gap-3 px-3.5 pt-3.5">
-          <span className={cn("face grid size-9 shrink-0 place-items-center rounded-md", end ? "bg-bad text-white dark:text-black" : critical(s) ? "bg-bad-soft text-bad-ink" : "bg-sunken text-ink-2")}><Sign aria-hidden weight={end ? "fill" : "regular"} className="size-[19px]" /></span>
-          <span className="min-w-0 flex-1"><span className="line-clamp-2 text-md font-semibold leading-snug">{s.name}</span><span className="num block truncate text-sm text-ink-3">{s.events[0] && time(s.events[0].first_at)}{s.events.length > 1 && `, ${s.events.length} times`}</span></span>
-          {steps.some((x) => x.platform !== s.platform) && <PlatformMark name={s.platform} className="mt-0.5 size-4 shrink-0" />}
-        </span>
-        <span className="mt-2.5 block w-full min-w-0 px-3.5 pb-3 text-sm text-ink-2">{w.who && <span className="block truncate" title={w.who}>{w.who}</span>}{w.what && <span className="flex items-center gap-1"><ArrowRight aria-hidden className="size-3.5 shrink-0 text-ink-3" /><span className="truncate" title={w.what}>{w.what}</span></span>}</span>
-        {s.gain && <span className={cn("mt-auto flex w-full items-start gap-2 rounded-b-[11px] border-t px-3.5 py-2 text-sm", end ? "border-bad/20 bg-bad-soft text-bad-ink" : "bg-soft")}><KeyIcon aria-label="Has now" className="mt-0.5 size-4 shrink-0 opacity-70" /><span className="line-clamp-2">{s.gain}</span></span>}
-      </button>);
-  };
-  const After = next.length > 0 && <Next key="next" next={next} steps={steps} open={open} onPick={(k) => setPick(k)} late={late} from={steps.length} beside={!small && g.beside} />;
+  const byId = new Map(d.alerts.map((a) => [a.id, a])), steps: Seen[] = d.story.map((s) => ({ ...s, events: s.alerts.map((id) => byId.get(id)).filter((x) => !!x) })), parts = chapters(steps), open = d.state === "open", next = d.next;
+  const wide = room >= parts.length * LEAST + (parts.length - 1) * GAP, moves = fresh || again > 0, first = steps[0]?.events[0], last = steps.at(-1)?.events.at(-1), mixed = steps.some((x) => x.platform !== steps[0].platform);
+  const late = (i: number): Late => (moves ? { className: "comes", style: { "--late": `${i * (again ? 260 : 60)}ms` } as React.CSSProperties } : { className: "" });
   return (
     <section aria-label="Attack story" className="panel overflow-hidden rounded-lg border bg-surface">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b px-5 py-3.5">
-        <div className="min-w-0 flex-1 basis-64"><h2 className="text-md">How the attack went</h2><p className="text-sm text-ink-2">{plural(steps.length, "attack")} in {lasted(d.first_at ?? first?.first_at, d.last_at ?? last?.last_at)}{first && `, ${dayMonth(first.first_at)}`}{next.length > 0 && open && <>, then {ways ? <span className="font-medium text-bad-ink">{plural(ways, "way")} further</span> : "every known way further is cut off"}</>}</p></div>
-        <div className="flex items-center gap-x-5 gap-y-1 text-sm text-ink-2 max-sm:hidden"><span className="inline-flex items-center gap-2"><span aria-hidden className="w-6 border-t-[1.5px] border-ink" />Happened</span>{next.length > 0 && <span className="inline-flex items-center gap-2"><span aria-hidden className="w-6 border-t-[1.5px] border-dashed border-ink-3" />Possible</span>}</div>
+        <div className="min-w-0 flex-1 basis-64"><h2 className="text-md">How the attack went</h2><p className="text-sm text-ink-2">{plural(steps.length, "attack")} in {lasted(d.first_at ?? first?.first_at, d.last_at ?? last?.last_at)}{first && `, ${dayMonth(first.first_at)}`}</p></div>
         <Button size="sm" onClick={() => setAgain(again + 1)}><RotateCcw />Play again</Button>
       </header>
-      <div className="bg-canvas px-4 py-5 sm:px-6">
+      <div className="bg-canvas px-4 py-5 sm:px-6 sm:py-6">
         <div ref={ref}>
           {room > 0 && <div key={again}>
-            {g.rows.map(([from, to], r) => {
-              const end = r === g.rows.length - 1;
-              return (
-                <div key={r}>
-                  {r > 0 && (small ? <Drop /> : <Turn room={room} w={g.w} style={late(from - 0.5)} />)}
-                  <div className="flex items-start">
-                    {steps.slice(from, to).map((s, k) => <div key={k} className={cn("contents")}>{k > 0 && <Line style={late(from + k - 0.5)} />}<div className={cn("flex self-stretch max-sm:w-full", end && g.beside && "self-start")}>{Node(s, from + k)}</div></div>)}
-                    {end && !small && g.beside && After && <><Line dashed style={late(steps.length - 0.5)} /><div className="min-w-0 flex-1">{After}</div></>}
-                  </div>
-                </div>);
-            })}
-            {(small || !g.beside) && After && <><Drop dashed at={small ? undefined : ((steps.length - 1) % g.cols) * (g.w + GAP) + g.w / 2} />{After}</>}
+            <div className={cn(wide ? "flex items-stretch" : "flex flex-col")}>
+              {parts.map((c, i) => { const end = i === parts.length - 1, drop = wide ? (parts.length - 1 - i) * 18 : 0; return (
+                <div key={c.from} className="contents">
+                  {i > 0 && (wide ? <Line style={late(c.from - 0.5)} top={drop + 21} /> : <Drop />)}
+                  <Part c={c} end={end} open={open} mixed={mixed} late={late} onPick={setPick} style={{ marginTop: drop }} />
+                </div>); })}
+            </div>
+            {next.length > 0 && <><Drop dashed right={wide} /><Next next={next} steps={steps} open={open} lit={lit} onPick={setPick} late={late} from={steps.length} /></>}
           </div>}
         </div>
       </div>
-      {open && next.length > 0 && <Close next={next} steps={steps} />}
+      {open && next.length > 0 && <Close next={next} steps={steps} onLight={setLit} />}
       {pick && <Look key="look" pick={pick} setPick={setPick} steps={steps} next={next} d={d} platform={n.platform} />}
+    </section>
+  );
+}
+
+/** One chapter: its attacks one below the other, and what the attacker had when it was over. */
+function Part({ c, end, open, mixed, late, onPick, style }: { c: Chapter; end: boolean; open: boolean; mixed: boolean; late: (i: number) => Late; onPick: (k: string) => void; style: React.CSSProperties }) {
+  const start = c.steps[0].events[0]?.first_at, stop = c.steps.at(-1)!.events.at(-1)?.last_at, had = gained(c), t = late(c.from - 0.3);
+  return (
+    <section aria-label={CHAPTER[c.reach]} style={{ ...style, ...t.style }} className={cn("flex min-w-0 flex-1 flex-col rounded-lg border bg-surface shadow-card", end && "border-bad/60", t.className)}>
+      <header className="px-4 pb-1 pt-3"><h3 className="text-md">{CHAPTER[c.reach]}</h3><p className="num text-sm text-ink-3">{start && time(start)}{start && stop && time(start) !== time(stop) && ` to ${time(stop)}`}</p></header>
+      <ol className="px-2 pb-2">
+        {c.steps.map((s, k) => { const i = c.from + k, w = where(s), hot = s.events.some((x) => x.severity === "critical"), x = late(i); return (
+          <li key={i} style={x.style} className={cn("relative", x.className)}>
+            {k < c.steps.length - 1 && <span aria-hidden className="absolute -bottom-2 left-[19px] top-9 w-[1.5px] bg-line-strong" />}
+            <button type="button" onClick={() => onPick(`s${i}`)} aria-label={`Step ${i + 1}: ${s.name}${hot ? ", critical" : ""}`} className="item flex w-full min-w-0 items-start gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-sunken">
+              <span aria-hidden className={cn("num relative z-10 mt-px grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ring-4 ring-surface", hot ? "bg-bad text-white dark:text-black" : "bg-ink text-surface")}>{i + 1}</span>
+              <span className="min-w-0 flex-1"><span className="flex items-start gap-2"><span className="min-w-0 flex-1 font-medium leading-snug">{s.name}</span>{mixed && <PlatformMark name={s.platform} className="mt-0.5 size-4 shrink-0" />}</span>
+                {(w.who || w.what) && <span className="mt-0.5 block text-sm leading-snug text-ink-2">{w.who && <span className="wrap-anywhere">{w.who}</span>}{w.who && w.what && <ArrowRight aria-label="to" className="mx-1 inline size-3 text-ink-3" />}{w.what && <span className="inline-block max-w-full wrap-anywhere">{w.what}</span>}</span>}</span>
+            </button>
+          </li>); })}
+      </ol>
+      {had && <footer className={cn("mt-auto flex items-start gap-2.5 rounded-b-[11px] border-t px-4 py-3", end ? "border-bad/20 bg-bad-soft text-bad-ink" : "bg-soft")}><KeyIcon aria-hidden className="mt-0.5 size-[18px] shrink-0 opacity-70" /><span className="min-w-0"><span className="block text-sm opacity-80">{end && open ? "Has now" : "Had then"}</span><span className="block font-medium leading-snug">{had}</span></span></footer>}
     </section>
   );
 }
 
 type Late = { className: string; style?: React.CSSProperties };
 const HEAD = "M1.5 1.5l5 3.5-5 3.5";
-/** From one step to the next one in the row. */
-const Line = ({ dashed, style }: { dashed?: boolean; style: Late }) => <svg aria-hidden width={GAP} height={10} style={style.style} className={cn("mt-[27px] shrink-0", dashed ? "text-ink-3" : "text-ink", style.className)}><path d={`M3 5H${GAP - 6}`} stroke="currentColor" strokeWidth={1.5} strokeDasharray={dashed ? "4 4" : undefined} /><path d={HEAD} transform={`translate(${GAP - 10} 0)`} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" /></svg>;
-/** From the end of a row to the start of the one below. */
-function Turn({ room, w, style }: { room: number; w: number; style: Late }) {
-  const a = room - w / 2, b = w / 2, r = 10;
-  return <svg aria-hidden width={room} height={40} style={style.style} className={cn("block text-ink", style.className)}><path d={`M${a} 3V${20 - r}Q${a} 20 ${a - r} 20H${b + r}Q${b} 20 ${b} ${20 + r}V35`} fill="none" stroke="currentColor" strokeWidth={1.5} /><path d={HEAD} transform={`translate(${b + 5} 29) rotate(90)`} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
-const Drop = ({ dashed, at }: { dashed?: boolean; at?: number }) => <svg aria-hidden width={10} height={30} style={{ marginLeft: at === undefined ? 27 : at - 5 }} className={cn("block", dashed ? "text-ink-3" : "text-ink")}><path d="M5 3V24" stroke="currentColor" strokeWidth={1.5} strokeDasharray={dashed ? "4 4" : undefined} /><path d={HEAD} transform="translate(10 20) rotate(90)" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" /></svg>;
+/** From one chapter to the next. */
+const Line = ({ style, top }: { style: Late; top: number }) => <svg aria-hidden width={GAP} height={10} style={{ ...style.style, marginTop: top }} className={cn("shrink-0 text-ink", style.className)}><path d={`M4 5H${GAP - 7}`} stroke="currentColor" strokeWidth={1.5} /><path d={HEAD} transform={`translate(${GAP - 11} 0)`} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" /></svg>;
+/** The same downwards: where chapters stand below each other, and to what may come. */
+const Drop = ({ dashed, right }: { dashed?: boolean; right?: boolean }) => <svg aria-hidden width={10} height={30} className={cn("block shrink-0", right ? "ml-auto mr-[26px]" : "ml-[26px]", dashed ? "text-ink-3" : "text-ink")}><path d="M5 3V24" stroke="currentColor" strokeWidth={1.5} strokeDasharray={dashed ? "4 4" : undefined} /><path d={HEAD} transform="translate(10 20) rotate(90)" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
-/** What stands open from here: each way with what usually comes after it. */
-function Next({ next, steps, open, onPick, late, from, beside }: { next: Possible[]; steps: Seen[]; open: boolean; onPick: (k: string) => void; late: (i: number) => Late; from: number; beside: boolean }) {
-  const Box = (m: Move, k: string, lead: boolean, cut: boolean) => { const Sign = signOf(m); return (
-    <button key={k} type="button" onClick={() => onPick(k)} className={cn("lift flex min-w-0 items-center gap-2.5 rounded-md border border-dashed border-ink-3/60 bg-surface px-3 py-2 text-left", lead ? "basis-full @2xl:basis-auto" : "@max-2xl:hidden", cut && "opacity-60")}>
-      <Sign aria-hidden className="size-[18px] shrink-0 text-ink-2" /><span className="min-w-0 flex-1"><span className={cn("line-clamp-2 leading-snug", lead ? "font-medium" : "text-sm")}>{m.name}</span></span>
-    </button>); };
+/** What stands open from here: each way with what usually comes after it, and how far it is closed. */
+function Next({ next, steps, open, lit, onPick, late, from }: { next: Possible[]; steps: Seen[]; open: boolean; lit: Set<string> | null; onPick: (k: string) => void; late: (i: number) => Late; from: number }) {
+  const ways = next.filter((x) => x.state !== "cut").length;
   return (
-    <section aria-label="Possible next attacks" className={cn("@container rounded-lg border bg-surface", beside && "min-h-full")}>
-      <header className="flex flex-wrap items-baseline gap-x-2.5 px-4 pb-1 pt-3"><h3 className="text-md">{open ? "Possible next" : "What could have come next"}</h3><p className="text-sm text-ink-2">Not seen here. It is what usually follows in known attacks.</p></header>
-      <ol className="pb-2 pr-3">
-        {next.map((p, i) => { const cut = p.state === "cut", t = late(from + i * 0.8), [word, tone, why] = STATE[p.state], elsewhere = p.from !== steps.length - 1; return (
-          <li key={p.key} style={t.style} className={cn("relative py-1.5 pl-11", t.className)}>
-            <span aria-hidden className={cn("absolute left-5 top-0 h-1/2 w-5 rounded-bl-lg border-b-[1.5px] border-l-[1.5px] border-dashed", cut ? "border-good" : "border-ink-3/70")} />{i < next.length - 1 && <span aria-hidden className="absolute bottom-0 left-5 top-1/2 border-l-[1.5px] border-dashed border-ink-3/70" />}
-            {cut && <span aria-hidden className="absolute left-[22px] top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-good text-white dark:text-black"><Scissors className="size-3" /></span>}
-            <div className="flex flex-wrap items-center gap-2 @2xl:grid @2xl:grid-cols-[minmax(0,1.15fr)_1rem_minmax(0,1fr)_1rem_minmax(0,1fr)_6.75rem]">
-              {Box(p, `n${i}`, true, cut)}
-              {p.then.map((m, k) => <div key={m.key} className="contents"><ArrowRight aria-hidden className={cn("size-4 shrink-0 text-ink-3 @max-2xl:hidden", cut && "opacity-60")} />{Box(m, `n${i}.${k}`, false, cut)}</div>)}
-              {(open || cut) && <Tip text={why}><span className="shrink-0 @2xl:col-start-6 @2xl:justify-self-end"><Badge tone={tone}>{word}</Badge></span></Tip>}
+    <section aria-label="Possible next attacks" className="@container h-full rounded-lg border border-dashed border-ink-3/70 bg-surface">
+      <header className="flex flex-wrap items-baseline gap-x-3 px-5 pb-1 pt-3"><h3 className="text-md">{!open ? "What could have come next" : ways ? "What may come next" : "Every known way further is closed"}</h3><p className="text-sm text-ink-2">Not seen here. It is what usually follows in known attacks.</p></header>
+      <ul className="grid gap-x-6 px-3 pb-3 @lg:grid-cols-2 @4xl:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
+        {next.map((p, i) => { const cut = p.state === "cut", t = late(from + i * 0.8), [word, tone, why] = STATE[p.state], far = p.from !== steps.length - 1; return (
+          <li key={p.key} style={t.style} className={cn("min-w-0", t.className)}>
+            <div className={cn("transition-opacity duration-200", lit && !lit.has(p.name) && "opacity-35")}>
+              <div className="flex min-h-10 flex-wrap items-center gap-2 px-2 pt-2">{(open || cut) && <Tip text={why}><span><Badge tone={tone}>{word}</Badge></span></Tip>}{far && <span className="text-sm text-ink-3">from step {p.from + 1}</span>}</div>
+              <ol>{[p as Move, ...p.then].map((m, k, all) => { const Sign = signOf(m); return (
+                <li key={m.key} className="relative">
+                  {k < all.length - 1 && <span aria-hidden className="absolute -bottom-1.5 left-[21px] top-9 border-l-[1.5px] border-dashed border-ink-3/70" />}
+                  <button type="button" onClick={() => onPick(k ? `n${i}.${k - 1}` : `n${i}`)} className="item flex w-full items-start gap-3 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-sunken">
+                    <span aria-hidden className={cn("relative z-10 grid size-7 shrink-0 place-items-center rounded-full border border-dashed bg-surface", cut ? "border-good text-good-ink" : "border-ink-3 text-ink-2")}>{cut && !k ? <Scissors className="size-3.5" /> : <Sign className="size-4" />}</span>
+                    <span className={cn("min-w-0 flex-1 pt-1 leading-snug", k ? "text-ink-2" : "font-medium")}>{m.name}</span>
+                  </button>
+                </li>); })}</ol>
             </div>
-            <p className="mt-1 text-sm text-ink-3 empty:hidden">{elsewhere && <span>Opened by step {p.from + 1}, {steps[p.from]?.name}. </span>}{p.then.length > 0 && <span className="@2xl:hidden">Then {p.then.map((m) => m.name).join(", ")}</span>}</p>
           </li>); })}
-      </ol>
+      </ul>
     </section>
   );
 }
 
 /** What to do first: whatever closes the most ways. */
-function Close({ next, steps }: { next: Possible[]; steps: Seen[] }) {
+function Close({ next, steps, onLight }: { next: Possible[]; steps: Seen[]; onLight: (v: Set<string> | null) => void }) {
   const all = new Map<string, { text: string; by?: string; todo: boolean; ways: Set<string> }>();
   for (const p of next) if (p.state !== "cut") for (const h of [...p.holds, ...(steps[p.from]?.holds ?? [])]) {
     if (h.state === "done") continue;
@@ -140,7 +146,7 @@ function Close({ next, steps }: { next: Possible[]; steps: Seen[] }) {
     <footer className="border-t px-5 py-4">
       <h3 className="flex items-center gap-2 text-md"><ShieldCheckIcon aria-hidden className="size-[18px] text-ink-2" />Do this first</h3>
       <ul className="mt-2 grid gap-x-8 lg:grid-cols-2">{first.map((x) => (
-        <li key={x.by ?? x.text} className="flex items-start gap-3 border-b py-2.5 last:border-0 lg:[&:nth-last-child(2):nth-child(odd)]:border-0">
+        <li key={x.by ?? x.text} onPointerEnter={() => onLight(x.ways)} onPointerLeave={() => onLight(null)} className="flex items-start gap-3 border-b py-2.5 last:border-0 lg:[&:nth-last-child(2):nth-child(odd)]:border-0">
           <Circle aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" />
           <span className="min-w-0 flex-1"><span className="block font-medium">{x.by ? x.by.replace(/_/g, " ") : x.text}</span><Tip text={[...x.ways].join(", ")}><span className="text-sm text-ink-2">Holds back {x.ways.size === open ? (open === 1 ? "the way that is open" : `all ${open} ways`) : `${x.ways.size} of ${open} ways`}</span></Tip></span>
           {x.todo ? <Badge tone="wait">In mitigations</Badge> : <Tip text="Your threat detection did not propose this. Do it yourself or add it there."><span><Badge>Not planned yet</Badge></span></Tip>}

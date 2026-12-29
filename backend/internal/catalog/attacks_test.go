@@ -51,3 +51,22 @@ func TestAttacks(t *testing.T) {
 		}
 	}
 }
+
+// Every attack has its place in the story, and what is not known gets one by its stage.
+func TestReach(t *testing.T) {
+	for _, a := range Attacks() {
+		if reach[a.Key] == 0 {
+			t.Errorf("%s: nobody said how far it brings the attacker", a.Key)
+		}
+	}
+	for k := range reach {
+		if AttackBy(k) == nil {
+			t.Errorf("%s is not in the catalogue", k)
+		}
+	}
+	for stage, want := range map[string]int{"initial_access": In, "": In, "lateral_movement": Further, "privilege_escalation": Admin, "impact": Damage} {
+		if got := ReachOf("", stage); got != want {
+			t.Errorf("%q: %d, want %d", stage, got, want)
+		}
+	}
+}

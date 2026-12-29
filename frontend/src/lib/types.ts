@@ -134,7 +134,7 @@ export type Seen = { ip?: string; from?: string; to?: string; target?: string; u
 export type Fired = { id: string; rule_id: string | null; rule_name: string; severity: Sev; stage: string; technique: string | null; mitre_id: string | null; actor: string | null; mail: string | null; entities: Seen; times: number; first_at: string | null; last_at: string | null; platform: string; detail: string | null; command: string | null; step: boolean };
 export type KnownRecord = { id: string; name: string; platform: string; type: string; identity_class: string; is_privileged: boolean; owner_team: string | null; sure: boolean };
 /** One move of the attack. holds: what stops it, and how far that is. */
-export type Move = { key: string; name: string; platform: string; mitre_id: string; stage: string; about: string; gain: string; watch: string; holds: { text: string; state: "done" | "todo" | "none"; by?: string }[] };
+export type Move = { key: string; name: string; platform: string; mitre_id: string; stage: string; about: string; gain: string; watch: string; holds: { text: string; state: "done" | "todo" | "none"; by?: string }[]; /** How far it brings the attacker: 1 in, 2 further, 3 administrator, 4 everything, 5 damage. */ reach: number };
 export type SeenMove = Move & { alerts: string[] };
 /** A move that was not seen and stands open. from: the step that opens it. */
 export type Possible = Move & { from: number; state: "open" | "partly" | "planned" | "cut"; then: Move[] };
