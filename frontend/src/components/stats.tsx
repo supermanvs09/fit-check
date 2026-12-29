@@ -60,3 +60,23 @@ export function StatRow({ items, label, className }: { items: Stat[]; label: str
     </ul>
   );
 }
+
+export type Choice = { key: string; label: string; value: React.ReactNode; note?: string; icon: Icon; href: string; /** Something here waits for a person. */ hot?: boolean };
+/** Numbers that are also the way to what they count: the chosen one stands out and its content is below, on the same page. */
+export function Choices({ items, on, label, className }: { items: Choice[]; on: string; label: string; className?: string }) {
+  return (
+    <nav aria-label={label} className={cn("mb-5", className)}>
+      <ul className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-line max-lg:[&>li:first-child:nth-last-child(odd)]:col-span-2", items.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
+        {items.map((s) => { const is = s.key === on; return (
+          <li key={s.key} className="min-w-0 bg-surface">
+            <Link href={s.href} scroll={false} aria-current={is ? "true" : undefined} className={cn("cell relative block h-full px-4 py-3 transition-colors md:px-5 md:py-4", is ? "bg-brand-soft" : "hover:bg-soft")}>
+              <span className={cn("flex items-center gap-2", is ? "font-medium text-brand-ink" : "text-ink-2")}><s.icon aria-hidden weight={is ? "fill" : "regular"} className={cn("size-[18px] shrink-0", !is && (s.hot ? "text-bad" : "text-ink-3"))} /><span className="min-w-0 truncate">{s.label}</span></span>
+              <span className="figure mt-1.5 block text-2xl">{show(s.value)}</span>
+              <span className={cn("block truncate text-sm max-md:hidden", is ? "text-ink-2" : "text-ink-3")}>{s.note || "\u00a0"}</span>
+              {is && <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-brand" />}
+            </Link>
+          </li>); })}
+      </ul>
+    </nav>
+  );
+}

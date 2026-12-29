@@ -46,16 +46,13 @@ func (a *API) alerts(c *web.Ctx) (any, error) {
 	args := &store.Args{}
 	base := "a.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "a.platform", "a.connection_id")
 	const app = "coalesce(p.identity_class, 'non_human') <> 'human'"
-	counts, err := a.sum(c, `SELECT count(*) FILTER (WHERE status = 'open') AS open, count(*) FILTER (WHERE status = 'acknowledged') AS acknowledged, count(*) FILTER (WHERE status = 'closed') AS closed,
+	counts := a.sumSoon(c, `SELECT count(*) FILTER (WHERE status = 'open') AS open, count(*) FILTER (WHERE status = 'acknowledged') AS acknowledged, count(*) FILTER (WHERE status = 'closed') AS closed,
 		count(*) FILTER (WHERE status <> 'closed' AND severity = 'critical') AS critical, count(*) FILTER (WHERE status <> 'closed' AND severity = 'high') AS high,
 		(SELECT coalesce(json_object_agg(kind, n), '{}') FROM (SELECT kind, count(*) AS n FROM `+table+` WHERE `+base+` AND status <> 'closed' GROUP BY 1) k) AS kinds,
 		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT a.rule_id AS id, min(a.rule_title) AS title, count(*) AS n FROM `+table+` WHERE `+base+` AND a.rule_id IS NOT NULL AND a.status <> 'closed' GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 60) x) AS rules,
 		(SELECT json_build_object(`+bySeverity("app", app)+`, `+bySeverity("user", "p.identity_class = 'human'")+`) FROM `+table+` LEFT JOIN {principal} p ON p.id = a.subject_id WHERE `+base+` AND a.status = 'open' AND a.subject_id <> '') AS open_by,
 		(SELECT count(*) FROM {trial_alert} a WHERE `+base+` AND a.status <> 'closed') AS trial,
 		count(*) FILTER (WHERE last_at > now() - interval '7 days') AS last_7d FROM `+table+` WHERE `+base, args)
-	if err != nil {
-		return nil, err
-	}
 	w := base + search(args, q, "a.title", "a.detail", "a.subject_name", "a.rule_title") + anyOf(args, "a.status", status) + anyOf(args, "a.kind", kind) + anyOf(args, "a.severity", severity) + anyOf(args, "a.rule_id", rule)
 	if assigned == "me" {
 		assigned = c.User.Email
@@ -74,10 +71,7 @@ func (a *API) alerts(c *web.Ctx) (any, error) {
 		table+` LEFT JOIN {platform_connection} n ON n.id = a.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = a.tenant_id AND sp.subject_id = a.subject_id
 			LEFT JOIN LATERAL (SELECT i.type, i.identity_class, i.owner_team FROM {object_index} i WHERE i.id = a.subject_id LIMIT 1) o ON true WHERE `+w,
 		"(a.status = 'closed'), a.last_at DESC, a.id", args)
-	if m, ok := out.(obj); ok {
-		m["counts"] = counts
-	}
-	return out, err
+	return with(out, err, "counts", counts)
 }
 
 func bySeverity(name, cond string) string {
@@ -269,10 +263,7 @@ func (a *API) plans(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	base := "r.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "r.platform", "r.connection_id")
-	counts, err := a.sum(c, "SELECT coalesce(json_object_agg(status, n), '{}') AS by_status, coalesce(sum(late), 0)::bigint AS late, coalesce(sum(risky), 0)::bigint AS risky FROM (SELECT status, count(*) AS n, count(*) FILTER (WHERE "+planLate+") AS late, count(*) FILTER (WHERE r.status = 'in_review' AND r.risk_level = 'high') AS risky FROM {remediation_plans} r WHERE "+base+" GROUP BY 1) x", args)
-	if err != nil {
-		return nil, err
-	}
+	counts := a.sumSoon(c, "SELECT coalesce(json_object_agg(status, n), '{}') AS by_status, coalesce(sum(late), 0)::bigint AS late, coalesce(sum(risky), 0)::bigint AS risky FROM (SELECT status, count(*) AS n, count(*) FILTER (WHERE "+planLate+") AS late, count(*) FILTER (WHERE r.status = 'in_review' AND r.risk_level = 'high') AS risky FROM {remediation_plans} r WHERE "+base+" GROUP BY 1) x", args)
 	w := base + search(args, q, "r.title", "r.subject_name", "r.number::text") + anyOf(args, "r.status", status) + anyOf(args, "r.risk_level", risks) + anyOf(args, "r.way", way) + isBool(args, "coalesce("+planLate+", false)", late)
 	if mine != nil && *mine {
 		me := args.Add(c.User.Email)
@@ -280,10 +271,7 @@ func (a *API) plans(c *web.Ctx) (any, error) {
 	}
 	out, err := list(c, pg, "r.plan_id", planCols, "{remediation_plans} r LEFT JOIN {platform_connection} n ON n.id = r.connection_id WHERE "+w,
 		"array_position(ARRAY['in_review','approved','not_fixed','draft','applied','verified','rejected','undone','cancelled'], r.status::text), r.due_at NULLS LAST, r.created_at DESC, r.plan_id", args)
-	if m, ok := out.(obj); ok {
-		m["counts"] = counts
-	}
-	return out, err
+	return with(out, err, "counts", counts)
 }
 
 // planLate is a fix whose day has passed while it still waits for somebody.
@@ -782,20 +770,14 @@ func (a *API) exposure(c *web.Ctx) (any, error) {
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
-	counts, err := a.sum(c, `SELECT count(*) FILTER (WHERE `+leakViews["review"]+`) AS review, count(*) FILTER (WHERE `+leakViews["confirmed"]+`) AS confirmed, count(*) FILTER (WHERE `+leakViews["fixed"]+`) AS fixed, count(*) FILTER (WHERE `+leakViews["dismissed"]+`) AS dismissed,
+	counts := a.sumSoon(c, `SELECT count(*) FILTER (WHERE `+leakViews["review"]+`) AS review, count(*) FILTER (WHERE `+leakViews["confirmed"]+`) AS confirmed, count(*) FILTER (WHERE `+leakViews["fixed"]+`) AS fixed, count(*) FILTER (WHERE `+leakViews["dismissed"]+`) AS dismissed,
 		count(*) FILTER (WHERE f.detection_status = 'active' AND f.verification = 'live' AND f.decision IS DISTINCT FROM 'false_alarm') AS live,
 		(SELECT count(*) FROM {credential} k WHERE k.tenant_id = $1 AND k.deleted_at IS NULL AND k.is_exposed) AS credentials FROM {secret_finding} f WHERE f.tenant_id = $1`, &store.Args{List: []any{c.Tenant.ID}})
-	if err != nil {
-		return nil, err
-	}
 	args := &store.Args{}
 	w := "f.tenant_id = " + args.Add(c.Tenant.ID) + " AND " + leakViews[view] + search(args, q, "f.repository_path", "f.file_path", "f.secret_type", "f.committer_email") + anyOf(args, "f.code_host", hosts) + anyOf(args, "f.repository_path", repos) +
 		anyOf(args, "f.secret_type", kinds) + anyOf(args, "f.verification", state) + isBool(args, "f.in_history", history)
 	out, err := list(c, pg, "f.id", leakCols, "{secret_finding} f WHERE "+w, "(f.verification = 'live') DESC, f.detected_at DESC, f.id", args)
-	if m, ok := out.(obj); ok {
-		m["counts"] = counts
-	}
-	return out, err
+	return with(out, err, "counts", counts)
 }
 
 func (a *API) leak(c *web.Ctx) (any, error) {

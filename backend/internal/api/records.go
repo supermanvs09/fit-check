@@ -45,21 +45,10 @@ func (a *API) record(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	out := obj{"id": f.id, "kind": f.kind, "name": f.name, "platform": f.platform}
-	one := func(key, q string, args ...any) {
-		if err == nil {
-			var v json.RawMessage
-			if v, err = c.One(q, args...); v != nil {
-				out[key] = v
-			} else {
-				out[key] = nil
-			}
-		}
-	}
-	many := func(key, q string, args ...any) {
-		if err == nil {
-			out[key], err = c.List(q, args...)
-		}
-	}
+	// Some twenty small questions, sent together in one go.
+	b := &pgx.Batch{}
+	one := func(key, q string, args ...any) { b.Queue(store.One(c.SQL(q)), args...).QueryRow(into(out, key)) }
+	many := func(key, q string, args ...any) { b.Queue(store.List(c.SQL(q)), args...).QueryRow(into(out, key)) }
 	t := c.Tenant.ID
 	one("head", heads[f.kind], f.id)
 	one("connection", "SELECT n.id, n.display_name AS name, n.scope_id, n.status, "+lastRead+" AS last_full_sync FROM {platform_connection} n WHERE n.id = $1", f.conn)
@@ -97,7 +86,22 @@ func (a *API) record(c *web.Ctx) (any, error) {
 			WHERE m.group_id = $1 AND m.deleted_at IS NULL ORDER BY 3 LIMIT 300`, f.id, t)
 		many("roles", "SELECT r.id, r.display_name AS name, r.role_type AS type, r.is_admin, x.scope FROM {role_assignment} x JOIN {access_role} r ON r.id = x.role_id WHERE x.assignee_type = 'group' AND x.assignee_id = $1 AND x.deleted_at IS NULL ORDER BY 2", f.id)
 	}
-	return out, err
+	return out, c.DB.Pool.SendBatch(c, b).Close()
+}
+
+// into puts a JSON answer into a place of a larger one, null if there is none.
+func into(out obj, key string) func(pgx.Row) error {
+	return func(r pgx.Row) error {
+		var v *json.RawMessage
+		err := r.Scan(&v)
+		if err == pgx.ErrNoRows {
+			err = nil
+		}
+		if out[key] = nil; v != nil {
+			out[key] = *v
+		}
+		return err
+	}
 }
 
 const linkCols = `l.relation, l.scope, l.sessions, l.last_used_at, l.attributes, l.platform`
@@ -116,12 +120,9 @@ func (a *API) recordLinks(c *web.Ctx) (any, error) {
 			FROM {ispm_subject_links} l LEFT JOIN {object_index} o ON o.id = l.`+far+`_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = l.tenant_id AND sp.subject_id = l.`+far+`_id
 			WHERE l.tenant_id = $1 AND l.`+near+`_id = $2 ORDER BY l.relation, l.sessions DESC, 9 LIMIT 500`, c.Tenant.ID, f.id)
 	}
+	usedBy := soon(func() (any, error) { return side("to", "from") })
 	uses, err := side("from", "to")
-	if err != nil {
-		return nil, err
-	}
-	usedBy, err := side("to", "from")
-	return obj{"uses": uses, "used_by": usedBy}, err
+	return with(obj{"uses": uses}, err, "used_by", usedBy)
 }
 
 // setOwner keeps an owner a person chose. The next sync does not overwrite it.

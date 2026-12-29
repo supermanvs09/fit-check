@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -27,6 +29,7 @@ type API struct {
 	db      *store.DB
 	auth    *authn.Service
 	memo    *memo
+	picks   sync.Map            // what each person looks at, as it was last read
 	Rescore func(*store.Tenant) // asks the worker to run the checks again soon
 	Wake    func()              // tells the worker there is something to read
 }
@@ -179,19 +182,46 @@ func (a *API) Handler() http.Handler {
 }
 
 // guard decides who may call a handler and sends its answer.
+//
+// The database may be far away, so nothing waits for a question whose answer
+// is nearly always the same as last time: the session and what the person
+// picked in the header are taken from memory and asked again next to the work.
+// Only when that confirms them does the answer leave; if something changed,
+// the work is done again with what is true now.
 func (a *API) guard(need authz.Capability, module string, h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		u, t, err := a.auth.Identify(r)
+		reads := r.Method == http.MethodGet && !strings.HasSuffix(r.URL.Path, "/file") // handing out a file is written down
+		u, t, sure, err := a.auth.Identify(r, reads)
 		if err != nil {
 			web.Fail(w, r, err, "UNAUTHORIZED")
 			return
 		}
-		c := &web.Ctx{Context: r.Context(), W: w, R: r, DB: a.db, Tenant: t, User: *u}
-		if !c.Can(need) {
-			web.Fail(w, r, web.Refuse(403, "FORBIDDEN", "Your role does not allow this. Ask an administrator."), "")
-			return
+		var c *web.Ctx
+		var out any
+		for again := true; again; {
+			again = false
+			c = &web.Ctx{Context: r.Context(), W: w, R: r, DB: a.db, Tenant: t, User: *u}
+			if c.Can(need) {
+				out, err = h(c)
+			} else {
+				out, err = nil, web.Refuse(403, "FORBIDDEN", "Your role does not allow this. Ask an administrator.")
+			}
+			if sure != nil {
+				now, tenant, same, bad := sure()
+				if bad != nil {
+					web.Fail(w, r, bad, "UNAUTHORIZED")
+					return
+				}
+				sure = nil
+				if !same {
+					u, t, again = now, tenant, true
+					continue
+				}
+			}
+			if c.Picked != nil && !c.Picked() {
+				again = true
+			}
 		}
-		out, err := h(c)
 		if r.Method != http.MethodGet {
 			a.memo.touched(t.ID)
 		}
@@ -232,11 +262,41 @@ func (a *API) scope(c *web.Ctx, p *web.Params) (scope, error) {
 			s.Platforms = nil
 		}
 	}
-	err := c.DB.Pool.QueryRow(c, c.SQL("SELECT selected_platforms, selected_connection_ids FROM {user_settings} WHERE user_id = $1"), c.User.ID).Scan(&s.picked.platforms, &s.picked.connections)
-	if err == pgx.ErrNoRows {
-		err = nil
-	}
+	picked, err := a.picked(c)
+	s.picked = picked
 	return s, err
+}
+
+// picked is what the person looks at. A request that only reads starts with
+// what it was a moment ago and makes sure at the end, see guard.
+func (a *API) picked(c *web.Ctx) (scopePick, error) {
+	key := c.Tenant.ID + "|" + c.User.ID
+	read := func() (p scopePick, err error) {
+		err = c.DB.Pool.QueryRow(c, c.SQL("SELECT selected_platforms, selected_connection_ids FROM {user_settings} WHERE user_id = $1"), pgx.QueryExecModeExec, c.User.ID).Scan(&p.platforms, &p.connections)
+		if err == pgx.ErrNoRows {
+			err = nil
+		}
+		if err == nil {
+			a.picks.Store(key, p)
+		}
+		return
+	}
+	last, ok := a.picks.Load(key)
+	if !ok || c.R.Method != http.MethodGet {
+		return read()
+	}
+	p := last.(scopePick)
+	truth := soon(func() (any, error) { return read() })
+	c.Picked = func() bool {
+		v, err := truth()
+		if err != nil {
+			a.picks.Delete(key) // the second time it is read first, and fails if it has to
+			return false
+		}
+		now := v.(scopePick)
+		return slices.Equal(now.platforms, p.platforms) && slices.Equal(now.connections, p.connections)
+	}
+	return p, nil
 }
 
 // key names the choice for answers that are kept.
@@ -271,7 +331,7 @@ const countUpTo = 10_000
 
 // total counts up to countUpTo rows.
 func total(c *web.Ctx, from string, args *store.Args) (n int, more bool, err error) {
-	err = c.DB.Pool.QueryRow(c, c.SQL("SELECT count(*) FROM (SELECT 1 FROM "+from+" LIMIT "+strconv.Itoa(countUpTo+1)+") x"), args.List...).Scan(&n)
+	err = c.DB.Pool.QueryRow(c, c.SQL("SELECT count(*) FROM (SELECT 1 FROM "+from+" LIMIT "+strconv.Itoa(countUpTo+1)+") x"), store.Direct(args.List)...).Scan(&n)
 	return min(n, countUpTo), n > countUpTo, err
 }
 
@@ -299,27 +359,47 @@ func list(c *web.Ctx, pg web.Page, key, cols, from, order string, args *store.Ar
 			return
 		})
 	}
-	if err := together(jobs...); err != nil {
+	if err := web.Together(jobs...); err != nil {
 		return nil, err
 	}
 	return paged(pg, n, more, rows), nil
 }
 
-// counted adds the numbers for the tabs above a list. They count everything in
-// view, whatever the list below is filtered to.
 // sum is one row of numbers over a whole table.
 func (a *API) sum(c *web.Ctx, sql string, args *store.Args) (any, error) {
 	return a.keep(c, []any{sql, args.List}, func(c *web.Ctx) (any, error) { return c.One(sql, args.List...) })
 }
 
-func (a *API) counted(c *web.Ctx, out any, sql string, args *store.Args) (any, error) {
-	m, ok := out.(obj)
-	if !ok {
-		return out, nil
+// sumSoon and listSoon start asking and hand out where the answer will be.
+// The arguments are fixed at the call; the caller may go on adding to them.
+func (a *API) sumSoon(c *web.Ctx, sql string, args *store.Args) answer {
+	own := args.Copy()
+	return soon(func() (any, error) { return a.sum(c, sql, own) })
+}
+
+func listSoon(c *web.Ctx, pg web.Page, key, cols, from, order string, args *store.Args) answer {
+	own := args.Copy()
+	return soon(func() (any, error) { return list(c, pg, key, cols, from, order, own) })
+}
+
+// counted adds the numbers for the tabs above a list. They count everything in
+// view, whatever the list below is filtered to.
+func (a *API) counted(c *web.Ctx, out answer, sql string, args *store.Args) (any, error) {
+	n := a.sumSoon(c, sql, args)
+	v, err := out()
+	return with(v, err, "counts", n)
+}
+
+// with puts one more answer into a page of a list.
+func with(out any, err error, key string, more answer) (any, error) {
+	if err != nil {
+		return nil, err
 	}
-	n, err := a.sum(c, sql, args)
-	m["counts"] = n
-	return m, err
+	v, err := more()
+	if m, ok := out.(obj); ok {
+		m[key] = v
+	}
+	return out, err
 }
 
 // like turns what a person typed into a pattern that only matches those letters.
@@ -434,10 +514,16 @@ func (a *API) auditLog(c *web.Ctx) (any, error) {
 		w += " AND at < " + args.Add(*to)
 	}
 	var n int
-	if err := c.DB.Pool.QueryRow(c, c.DB.Registry.SQL("SELECT count(*) FROM (SELECT 1 FROM "+w+" LIMIT "+strconv.Itoa(countUpTo+1)+") x"), args.List...).Scan(&n); err != nil {
-		return nil, err
-	}
-	rows, err := store.JSONList(c, c.DB.Pool, c.DB.Registry.SQL("SELECT id, at, actor_email, action, target_type, target_id, target_name, outcome, host(ip) AS ip, details FROM "+w+" ORDER BY at DESC, id DESC LIMIT "+args.Add(pg.Size)+" OFFSET "+args.Add(min(pg.Offset(), countUpTo))), args.List...)
+	var rows json.RawMessage
+	own := args.Copy()
+	err := web.Together(
+		func() error {
+			return c.DB.Pool.QueryRow(c, c.DB.Registry.SQL("SELECT count(*) FROM (SELECT 1 FROM "+w+" LIMIT "+strconv.Itoa(countUpTo+1)+") x"), store.Direct(args.List)...).Scan(&n)
+		},
+		func() (err error) {
+			rows, err = store.JSONList(c, c.DB.Pool, c.DB.Registry.SQL("SELECT id, at, actor_email, action, target_type, target_id, target_name, outcome, host(ip) AS ip, details FROM "+w+" ORDER BY at DESC, id DESC LIMIT "+own.Add(pg.Size)+" OFFSET "+own.Add(min(pg.Offset(), countUpTo))), own.List...)
+			return
+		})
 	if err != nil {
 		return nil, err
 	}

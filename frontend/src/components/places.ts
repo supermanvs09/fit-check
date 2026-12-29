@@ -3,7 +3,7 @@ import type { Can, Home } from "@/lib/types";
 
 export type Badges = Home["waiting"];
 export type Part = "Today" | "Identities" | "Risks" | "Response" | "Low";
-export type Item = { href: string; label: string; icon: Icon; badge?: keyof Badges; group?: string; words?: string; also?: string[]; need?: Can; empty?: string };
+export type Item = { href: string; label: string; icon: Icon; badge?: keyof Badges; group?: string; words?: string; also?: string[]; need?: Can; empty?: string; /** Parts of the page that the search finds too. */ views?: { href: string; label: string; icon: Icon; words: string }[] };
 /** `part` is where it stands in the menu: one group after the other in the order of the work, or low at the bottom. A place without one is opened from somewhere else. */
 export type Place = Omit<Item, "href"> & { items: Item[]; part?: Part; /** Its pages stand in a menu of its own at the side, in groups, not in a row of tabs. */ menu?: boolean };
 /** In the order of the work: what came up today, which identities there are and how they behave, what is wrong with them, and what is done about it. What the dashboard itself needs stands at the bottom. What belongs together is a tab inside one place. */
@@ -25,9 +25,7 @@ export const PLACES: Place[] = [
   ] },
   { label: "Access graph", part: "Identities", icon: GraphIcon, items: [{ href: "/graph", empty: "Who can become what, and what can reach your data.", label: "Access graph", icon: GraphIcon, words: "relationships who can reach blast radius" }] },
   { label: "Genome", part: "Identities", icon: DnaIcon, badge: "anomalies", items: [
-    { href: "/genome", empty: "What each identity usually does, from where and when, and what does not fit. Learned in about two weeks.", label: "Genomes", icon: DnaIcon, words: "behaviour baseline habits fingerprint" },
-    { href: "/genome/unusual", empty: "What did not fit, one identity at a time.", label: "Unusual behaviour", icon: WarningDiamondIcon, badge: "anomalies", words: "anomalies drift new country network hour" },
-    { href: "/genome/sign-ins", empty: "Sign-ins of apps and people per day, and every change to the directory.", label: "Sign-ins and changes", icon: PulseIcon, words: "monitor entra directory failed logins events" },
+    { href: "/genome", empty: "What each identity usually does, from where and when, and what does not fit. Learned in about two weeks.", label: "Genome", icon: DnaIcon, words: "behaviour baseline habits fingerprint", views: [{ href: "/genome?show=unusual", label: "Unusual behaviour", icon: WarningDiamondIcon, words: "anomalies drift new country network hour" }, { href: "/genome?show=sign-ins", label: "Sign-ins and changes", icon: PulseIcon, words: "monitor entra directory failed logins events" }] },
   ] },
   { label: "Posture", part: "Risks", icon: GaugeIcon, items: [
     { href: "/posture", empty: "One score from 0 to 100, what it is made of, and what raises it most.", label: "Overview", icon: GaugeIcon, words: "ispm posture score trend" },

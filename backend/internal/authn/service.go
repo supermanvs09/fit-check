@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -602,46 +604,90 @@ func (s *Service) drop(sid string) {
 	s.mu.Unlock()
 }
 
+// Sure answers, once, whether what Identify said still holds. If not, it says
+// who and where the caller is now, or why there is no answer for them.
+type Sure func() (u *web.User, t *store.Tenant, same bool, err error)
+
+const (
+	fresh = 10 * time.Second // the longest a change to an account may take to count
+	known = 30 * time.Minute // a session seen this long ago is worth starting with
+)
+
 // Identify turns the bearer token of a request into its user and tenant. The
 // token only names the session: whether it still counts, the role and the
 // schema are read from the registry, at most ten seconds old. Suspending a
 // tenant or a person therefore works at once and not when the token runs out.
-func (s *Service) Identify(r *http.Request) (*web.User, *store.Tenant, error) {
+//
+// With early, somebody known from before is named at once and the registry is
+// asked meanwhile. The caller must then hear sure before it answers anything.
+func (s *Service) Identify(r *http.Request, early bool) (*web.User, *store.Tenant, Sure, error) {
 	no := web.Refuse(401, "UNAUTHORIZED", "Sign in to continue")
 	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok {
-		return nil, nil, no
+		return nil, nil, nil, no
 	}
 	var c claims
 	if _, err := jwt.ParseWithClaims(raw, &c, func(*jwt.Token) (any, error) { return s.cfg.JWTSecret, nil },
 		jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("nhi"), jwt.WithAudience("nhi-console"), jwt.WithExpirationRequired()); err != nil {
-		return nil, nil, no
+		return nil, nil, nil, no
 	}
-	s.mu.Lock()
-	hit, ok := s.cache[c.SID]
-	s.mu.Unlock()
-	if !ok || time.Since(hit.at) > 10*time.Second {
+	read := func() (*cached, error) {
 		u, t, err := s.load(r.Context(), c.SID)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if u == nil {
 			s.drop(c.SID)
-			return nil, nil, no
+			return nil, no
 		}
-		hit = cached{time.Now(), *u, t}
+		hit := cached{time.Now(), *u, t}
 		s.mu.Lock()
 		if len(s.cache) > 20_000 {
 			s.cache = map[string]cached{}
 		}
 		s.cache[c.SID] = hit
 		s.mu.Unlock()
+		if u.ID != c.Subject || t.ID != c.TID {
+			return nil, no
+		}
+		return &hit, nil
 	}
-	if hit.user.ID != c.Subject || hit.tenant.ID != c.TID {
-		return nil, nil, no
+	s.mu.Lock()
+	hit, ok := s.cache[c.SID]
+	s.mu.Unlock()
+	age := time.Since(hit.at)
+	if !ok || age > fresh && !early || age > known || hit.user.ID != c.Subject || hit.tenant.ID != c.TID {
+		now, err := read()
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		return &now.user, now.tenant, nil, nil
 	}
-	u := hit.user
-	return &u, hit.tenant, nil
+	if age <= fresh {
+		return &hit.user, hit.tenant, nil, nil
+	}
+	type found struct {
+		hit *cached
+		err error
+	}
+	asked := make(chan found, 1)
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				slog.Error("reading a session", "panic", p)
+				asked <- found{err: errors.New("the session could not be read")}
+			}
+		}()
+		now, err := read()
+		asked <- found{now, err}
+	}()
+	return &hit.user, hit.tenant, func() (*web.User, *store.Tenant, bool, error) {
+		f := <-asked
+		if f.err != nil {
+			return nil, nil, false, f.err
+		}
+		return &f.hit.user, f.hit.tenant, f.hit.user == hit.user && reflect.DeepEqual(f.hit.tenant, hit.tenant), nil
+	}, nil
 }
 
 func (s *Service) load(ctx context.Context, sid string) (*web.User, *store.Tenant, error) {

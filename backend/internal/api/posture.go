@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -86,7 +87,7 @@ func (a *API) trend(c *web.Ctx, s scope, window string) (json.RawMessage, error)
 	t, d := args.Add(c.Tenant.ID), args.Add(v.days)
 	if s.empty() || len(s.Platforms)+len(s.picked.platforms) == 1 && len(s.Connections)+len(s.picked.connections) == 0 {
 		platform := "all"
-		for _, p := range append(s.Platforms, s.picked.platforms...) {
+		for _, p := range slices.Concat(s.Platforms, s.picked.platforms) {
 			platform = p
 		}
 		pick := "captured_at"
@@ -118,6 +119,30 @@ func (a *API) posture(c *web.Ctx) (any, error) {
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
+	parts := map[string]answer{"trend": soon(func() (any, error) { return a.trend(c, s, window) })}
+	ask := func(key string, many bool, sql string, args ...any) {
+		parts[key] = soon(func() (any, error) {
+			if many {
+				return c.List(sql, args...)
+			}
+			return c.One(sql, args...)
+		})
+	}
+	col := windows[window].column
+	for key, side := range map[string]string{"fell": "< 0 ORDER BY " + col, "rose": "> 0 ORDER BY " + col + " DESC"} {
+		args := &store.Args{}
+		w := "tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "platform", "connection_id")
+		ask(key, true, "SELECT subject_id AS id, display_name AS name, platform, principal_type AS type, subject_type, score, band, "+col+" AS change, drop_reasons AS reasons FROM {ispm_subject_posture} WHERE "+w+" AND "+col+" "+side+", display_name LIMIT 8", args.List...)
+	}
+	args := &store.Args{}
+	t := args.Add(c.Tenant.ID)
+	d := args.Add(windows[window].days)
+	flow := func(col string) string {
+		return `(SELECT ` + col + `::date AS date, count(*) AS n FROM {ispm_nhi_findings} f WHERE f.tenant_id = ` + t + s.where(args, "f.platform", "f.connection_id") + ` AND ` + col + ` >= current_date - (` + d + `::int - 1) GROUP BY 1)`
+	}
+	ask("flow", true, `SELECT d::date AS date, coalesce(a.n, 0) AS found, coalesce(b.n, 0) AS fixed FROM generate_series(current_date - (`+d+`::int - 1), current_date, interval '1 day') d
+		LEFT JOIN `+flow("f.first_seen")+` a ON a.date = d::date LEFT JOIN `+flow("f.resolved_at")+` b ON b.date = d::date ORDER BY 1`, args.List...)
+	ask("last_scan", false, `SELECT scan_id, started_at, status, subjects_scanned, rules_evaluated, new_findings, resolved_findings, connections_failed, duration_seconds, requested_by FROM {ispm_scan_history} WHERE tenant_id = $1 AND platform = 'all' ORDER BY started_at DESC`, c.Tenant.ID)
 	out, err := a.current(c, s)
 	if err != nil {
 		return nil, err
@@ -126,31 +151,13 @@ func (a *API) posture(c *web.Ctx) (any, error) {
 	if all, ok := out["connections"].([]any); ok && len(all) > connectionsShown {
 		out["connections"], out["more_connections"] = all[:connectionsShown], len(all)-connectionsShown
 	}
-	if out["trend"], err = a.trend(c, s, window); err != nil {
-		return nil, err
-	}
-	col := windows[window].column
-	for key, side := range map[string]string{"fell": "< 0 ORDER BY " + col, "rose": "> 0 ORDER BY " + col + " DESC"} {
-		args := &store.Args{}
-		w := "tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "platform", "connection_id")
-		if out[key], err = c.List("SELECT subject_id AS id, display_name AS name, platform, principal_type AS type, subject_type, score, band, "+col+" AS change, drop_reasons AS reasons FROM {ispm_subject_posture} WHERE "+w+" AND "+col+" "+side+", display_name LIMIT 8", args.List...); err != nil {
+	for key, f := range parts {
+		if out[key], err = f(); err != nil {
 			return nil, err
 		}
 	}
-	args := &store.Args{}
-	t := args.Add(c.Tenant.ID)
-	d := args.Add(windows[window].days)
-	flow := func(col string) string {
-		return `(SELECT ` + col + `::date AS date, count(*) AS n FROM {ispm_nhi_findings} f WHERE f.tenant_id = ` + t + s.where(args, "f.platform", "f.connection_id") + ` AND ` + col + ` >= current_date - (` + d + `::int - 1) GROUP BY 1)`
-	}
-	out["flow"], err = c.List(`SELECT d::date AS date, coalesce(a.n, 0) AS found, coalesce(b.n, 0) AS fixed FROM generate_series(current_date - (`+d+`::int - 1), current_date, interval '1 day') d
-		LEFT JOIN `+flow("f.first_seen")+` a ON a.date = d::date LEFT JOIN `+flow("f.resolved_at")+` b ON b.date = d::date ORDER BY 1`, args.List...)
-	if err != nil {
-		return nil, err
-	}
-	out["last_scan"], err = c.One(`SELECT scan_id, started_at, status, subjects_scanned, rules_evaluated, new_findings, resolved_findings, connections_failed, duration_seconds, requested_by FROM {ispm_scan_history} WHERE tenant_id = $1 AND platform = 'all' ORDER BY started_at DESC`, c.Tenant.ID)
 	out["window"] = window
-	return out, err
+	return out, nil
 }
 
 func (a *API) subjects(c *web.Ctx) (any, error) {
@@ -225,10 +232,7 @@ func (a *API) checks(c *web.Ctx) (any, error) {
 		LEFT JOIN (SELECT k.rule_id, count(*) FILTER (WHERE status = 'fail') AS failed, count(*) FILTER (WHERE status = 'accepted') AS accepted, count(*) FILTER (WHERE status <> 'no_data') AS evaluated, count(*) FILTER (WHERE status = 'no_data') AS no_data,
 				min(failing_since) FILTER (WHERE status = 'fail') AS since FROM {ispm_subject_checks} k WHERE ` + inner + ` AND k.inherited_key = '' GROUP BY 1) k ON k.rule_id = w.rule_id
 		WHERE w.platforms[1] IN (SELECT n.platform FROM {platform_connection} n WHERE n.tenant_id = ` + t + ` AND n.deleted_at IS NULL` + s.where(args, "n.platform", "n.id") + `)) x WHERE ` + w
-	out, err := list(c, pg, "", "x.*", from, order, args)
-	if err != nil {
-		return nil, err
-	}
+	out := listSoon(c, pg, "", "x.*", from, order, args)
 	args = &store.Args{}
 	t = args.Add(c.Tenant.ID)
 	return a.counted(c, out, `SELECT count(*) AS all, count(*) FILTER (WHERE enabled AND failed > 0) AS failing, count(*) FILTER (WHERE enabled AND failed = 0 AND evaluated > 0) AS passing, count(*) FILTER (WHERE enabled AND evaluated = 0) AS no_data, count(*) FILTER (WHERE NOT enabled) AS off
@@ -323,11 +327,8 @@ func (a *API) findings(c *web.Ctx) (any, error) {
 		w += " AND " + "f.finding_id " + map[bool]string{true: "", false: "NOT "}[*planned] + "IN (SELECT unnest(r.finding_ids) FROM {remediation_plans} r WHERE r.tenant_id = $1 AND r.status NOT IN ('cancelled','rejected','verified','undone'))"
 	}
 	w += isBool(args, quickSQL, quick)
-	out, err := list(c, pg, "f.finding_id", findingCols, "{ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id WHERE "+w,
+	out := listSoon(c, pg, "f.finding_id", findingCols, "{ispm_nhi_findings} f LEFT JOIN {platform_connection} n ON n.id = f.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = f.tenant_id AND sp.subject_id = f.subject_id WHERE "+w,
 		map[string]string{"risk": "f.risk_score", "first_seen": "f.first_seen", "subject": "lower(f.subject_name)", "resolved_at": "f.resolved_at"}[by]+" "+dir+", f.finding_id", args)
-	if err != nil {
-		return nil, err
-	}
 	args = &store.Args{}
 	return a.counted(c, out, `SELECT count(*) FILTER (WHERE f.status = 'open') AS open, count(*) FILTER (WHERE f.status = 'suppressed') AS suppressed, count(*) FILTER (WHERE f.status = 'accepted') AS accepted, count(*) FILTER (WHERE f.status = 'resolved') AS resolved,
 			count(*) FILTER (WHERE f.status = 'open' AND f.severity = 'critical') AS critical, count(*) FILTER (WHERE f.status = 'open' AND f.severity = 'high') AS high, count(*) FILTER (WHERE f.status = 'open' AND f.first_seen > now() - interval '7 days') AS new_last_7d,
@@ -355,16 +356,18 @@ func (a *API) finding(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	rule, subject := out["rule_id"].(string), out["subject_id"].(string)
-	if out["steps"], err = a.guide(c, []string{rule}, subject); err != nil {
+	var steps []catalog.Step
+	var after any
+	if err := web.Together(func() (err error) { steps, err = a.guide(c, []string{rule}, subject); return }, func() (err error) { after, err = a.scoreAfter(c, subject, []string{rule}); return }); err != nil {
 		return nil, err
 	}
+	out["steps"], out["score_after"] = steps, after
 	if r := catalog.RuleByID(rule); r != nil {
 		out["risk_level"] = r.RiskLevel
 	}
 	// there is a change for it, but it is not set up for this connection
 	out["one_click_off"] = out["status"] == "open" && out["one_click"] == false && catalog.QuickFor(rule, text(out["type"])) != nil
-	out["score_after"], err = a.scoreAfter(c, subject, []string{rule})
-	return out, err
+	return out, nil
 }
 
 // scoreAfter is the score a subject gets when these checks pass.
@@ -643,20 +646,17 @@ func (a *API) trusted(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	t := args.Add(c.Tenant.ID)
-	out, err := list(c, pg, "", "r.platform, r.scope_id, r.scope_type, r.scope_name, r.notes, r.enabled, r.updated_at, (SELECT count(*) FROM {ispm_subject_links} l WHERE l.tenant_id = "+t+" AND l.relation = 'can_assume' AND l.platform = r.platform AND l.from_id = r.scope_id) AS used_by",
+	out := listSoon(c, pg, "", "r.platform, r.scope_id, r.scope_type, r.scope_name, r.notes, r.enabled, r.updated_at, (SELECT count(*) FROM {ispm_subject_links} l WHERE l.tenant_id = "+t+" AND l.relation = 'can_assume' AND l.platform = r.platform AND l.from_id = r.scope_id) AS used_by",
 		"{ispm_scope_registry} r WHERE "+t+"::text IS NOT NULL"+search(args, q, "r.scope_name", "r.scope_id", "r.notes")+anyOf(args, "r.platform", platforms)+anyOf(args, "r.scope_type", kinds), "r.platform, lower(r.scope_name), r.scope_id", args)
-	if err != nil {
-		return nil, err
-	}
 	// Accounts that are used and that nobody has said anything about, the most
 	// used first. Each names a few of the identities that trust it.
-	unknown, err := c.List(`SELECT x.platform, x.scope_id, x.used_by, x.last_used_at, x.of, (SELECT json_agg(json_build_object('id', o.id, 'name', o.name) ORDER BY o.name) FROM {object_index} o WHERE o.id = ANY(x.ids[1:5])) AS identities
+	unknown := soon(func() (any, error) {
+		return c.List(`SELECT x.platform, x.scope_id, x.used_by, x.last_used_at, x.of, (SELECT json_agg(json_build_object('id', o.id, 'name', o.name) ORDER BY o.name) FROM {object_index} o WHERE o.id = ANY(x.ids[1:5])) AS identities
 		FROM (SELECT l.platform, l.from_id AS scope_id, count(*) AS used_by, max(l.last_used_at) AS last_used_at, array_agg(l.to_id ORDER BY l.sessions DESC, l.to_id) AS ids, count(*) OVER () AS of FROM {ispm_subject_links} l
 			WHERE l.tenant_id = $1 AND l.relation = 'can_assume' AND l.from_type = 'account' AND l.from_id <> '*' AND NOT EXISTS (SELECT 1 FROM {ispm_scope_registry} r WHERE r.platform = l.platform AND r.scope_id = l.from_id AND r.enabled) GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT 50) x ORDER BY 3 DESC, 2`, c.Tenant.ID)
-	if m, ok := out.(obj); ok {
-		m["unknown"] = unknown
-	}
-	return out, err
+	})
+	v, err := out()
+	return with(v, err, "unknown", unknown)
 }
 
 func (a *API) saveTrusted(c *web.Ctx) (any, error) {

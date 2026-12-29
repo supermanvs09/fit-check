@@ -18,21 +18,22 @@ func (a *API) workspace(c *web.Ctx) (any, error) {
 	}
 	reg := c.DB.Registry
 	var total, active, admins, second, password, quiet, locked int
-	if err := c.DB.Pool.QueryRow(c, reg.SQL(`SELECT count(*), count(*) FILTER (WHERE is_active), count(*) FILTER (WHERE is_active AND role = 'admin'),
+	var conns, bad, part, paused, known, strangers, off, rules, oneClick int
+	if err := web.Together(func() error {
+		return c.DB.Pool.QueryRow(c, reg.SQL(`SELECT count(*), count(*) FILTER (WHERE is_active), count(*) FILTER (WHERE is_active AND role = 'admin'),
 			count(*) FILTER (WHERE is_active AND (mfa_enabled OR auth_method <> 'local_password')), count(*) FILTER (WHERE is_active AND auth_method = 'local_password' AND NOT mfa_enabled),
 			count(*) FILTER (WHERE is_active AND (last_login_at IS NULL OR last_login_at < now() - interval '30 days')), count(*) FILTER (WHERE locked_until > now())
-		FROM {dashboard_user} WHERE tenant_id = $1`), c.Tenant.ID).Scan(&total, &active, &admins, &second, &password, &quiet, &locked); err != nil {
-		return nil, err
-	}
-	var conns, bad, part, paused, known, strangers, off, rules, oneClick int
-	if err := c.DB.Pool.QueryRow(c, c.SQL(`SELECT n.total, n.bad, n.part, n.paused, (SELECT count(*) FROM {ispm_scope_registry} WHERE enabled),
+		FROM {dashboard_user} WHERE tenant_id = $1`), c.Tenant.ID).Scan(&total, &active, &admins, &second, &password, &quiet, &locked)
+	}, func() error {
+		return c.DB.Pool.QueryRow(c, c.SQL(`SELECT n.total, n.bad, n.part, n.paused, (SELECT count(*) FROM {ispm_scope_registry} WHERE enabled),
 			(SELECT count(*) FROM (SELECT DISTINCT l.platform, l.from_id FROM {ispm_subject_links} l WHERE l.tenant_id = $1 AND l.relation = 'can_assume' AND l.from_type = 'account' AND l.from_id <> '*'
 				AND NOT EXISTS (SELECT 1 FROM {ispm_scope_registry} r WHERE r.platform = l.platform AND r.scope_id = l.from_id AND r.enabled)) x),
 			(SELECT count(*) FROM {ispm_rule_weights} w WHERE NOT w.enabled AND w.platforms[1] = ANY(n.platforms)), (SELECT count(*) FROM {ispm_rule_weights} w WHERE w.platforms[1] = ANY(n.platforms)),
 			(SELECT count(*) FROM {ispm_connection_settings} s JOIN {platform_connection} p ON p.id = s.connection_id WHERE s.tenant_id = $1 AND s.one_click_enabled AND p.deleted_at IS NULL)
 		FROM (SELECT count(*) AS total, count(*) FILTER (WHERE status IN ('auth_failed','unreachable','error')) AS bad, count(*) FILTER (WHERE status = 'degraded') AS part, count(*) FILTER (WHERE status = 'suspended') AS paused,
 			coalesce(array_agg(DISTINCT platform::text), '{}') AS platforms FROM {platform_connection} WHERE tenant_id = $1 AND deleted_at IS NULL) n`), c.Tenant.ID).
-		Scan(&conns, &bad, &part, &paused, &known, &strangers, &off, &rules, &oneClick); err != nil {
+			Scan(&conns, &bad, &part, &paused, &known, &strangers, &off, &rules, &oneClick)
+	}); err != nil {
 		return nil, err
 	}
 	var sso any

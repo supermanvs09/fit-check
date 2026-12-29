@@ -16,6 +16,7 @@ import { Gate } from "./gate";
 import { useTheme } from "./theme";
 import { Severity, spoken, usePerson } from "./labels";
 import { Mark } from "./mark";
+import { useWarm } from "@/lib/warm";
 import { itemOf, placeOf, PLACES } from "./places";
 import { ScopePicker } from "./scope";
 import { Side } from "./side";
@@ -58,7 +59,7 @@ function Finder({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [text, setText] = useState(""), [at, setAt] = useState(0), router = useRouter(), q = useDebounced(text.trim(), 180), n = useNames(), can = useCan();
   const hits = useGet<Found>(open && q.length > 1 ? "/search" : null, { q }), low = text.trim().toLowerCase();
   const found = useMemo(() => {
-    const pages = PLACES.flatMap((p) => p.items).filter((i) => (!i.need || can(i.need)) && (!low || `${i.label} ${i.words ?? ""}`.toLowerCase().includes(low))).slice(0, low ? 5 : 24).map((i) => ({ key: i.href, label: i.label, sub: PLACES.find((p) => p.items.includes(i) && p.items.length > 1)?.label ?? "", icon: <i.icon className="size-[18px]" />, to: i.href }));
+    const pages = PLACES.flatMap((p) => p.items.filter((i) => !i.need || can(i.need)).flatMap((i) => [{ ...i, in: p.items.length > 1 ? p.label : "" }, ...(i.views ?? []).map((v) => ({ ...v, in: p.label }))])).filter((i) => (!low || `${i.label} ${i.words ?? ""}`.toLowerCase().includes(low))).slice(0, low ? 5 : 24).map((i) => ({ key: i.href, label: i.label, sub: i.in, icon: <i.icon className="size-[18px]" />, to: i.href }));
     if (low.length < 2) return pages;
     const mark = (p: string) => <PlatformMark name={p} className="size-3.5" />;
     return [
@@ -100,6 +101,7 @@ const PHONE = ["Home", "Alerts", "Inventory", "Remediation"];
 export function Shell({ children }: { children: React.ReactNode }) {
   const me = useMe(), home = useGet<Home>(me.data && !me.data.user.must_change_password ? "/home" : null, undefined, { every: 60_000 }), path = usePathname();
   useFreshAfterRead();
+  useWarm();
   const [find, setFind] = useState(false), [drawer, setDrawer] = useState(false), [theme, setTheme] = useTheme();
   const main = useRef<HTMLElement>(null), seen = useRef<Record<string, number>>({}), back = useRef(false), menu = useRef<HTMLElement>(null), [rail, setRail] = useState(false), [small, setSmall] = useState(false);
   // A tablet or a small laptop has no room for the wide menu beside a page: there it starts narrow, and opened it lies over the page until something is chosen.

@@ -10,7 +10,7 @@ import { usePerson } from "@/components/labels";
 
 /** The list above is the most urgent part. These open each whole list. */
 function All({ h }: { h: Home }) {
-  const w = h.waiting, can = useCan(), all = ([[w.alerts, "alert", "alerts", "/notifications/alerts"], [w.plans_review, "fix to approve", "fixes to approve", "/approvals"], [w.plans_apply, "fix to carry out", "fixes to carry out", "/plans?status=approved"], [w.anomalies, "unusual thing", "unusual things", "/genome/unusual"], [can("exposure") ? w.leaks : 0, "exposed secret", "exposed secrets", "/exposure"]] as const).filter(([n]) => n > 0);
+  const w = h.waiting, can = useCan(), all = ([[w.alerts, "alert", "alerts", "/notifications/alerts"], [w.plans_review, "fix to approve", "fixes to approve", "/approvals"], [w.plans_apply, "fix to carry out", "fixes to carry out", "/plans?status=approved"], [w.anomalies, "unusual thing", "unusual things", "/genome?show=unusual"], [can("exposure") ? w.leaks : 0, "exposed secret", "exposed secrets", "/exposure"]] as const).filter(([n]) => n > 0);
   return <p className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t px-5 py-3.5 text-sm text-ink-2">Everything: {all.map(([n, one, many, to]) => <Link key={to} href={to} className="font-medium text-ink hover:underline">{plural(n, one, many)}</Link>)}</p>;
 }
 /** What was given to this person, and below it what the whole team still has to decide. */

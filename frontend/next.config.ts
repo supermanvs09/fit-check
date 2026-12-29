@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
     return [
       ...["/checks", "/controls"].flatMap((was) => [{ source: was, destination: "/guardrails", permanent: true }, { source: `${was}/:id`, destination: "/guardrails/:id", permanent: true }]),
       { source: "/posture/standards", destination: "/posture", permanent: true },
+      { source: "/genome/unusual", destination: "/genome?show=unusual", permanent: true }, { source: "/genome/sign-ins", destination: "/genome?show=sign-ins", permanent: true },
       { source: "/alerts", destination: "/notifications/alerts", permanent: true }, { source: "/behaviour", destination: "/genome", permanent: true }, { source: "/behaviour/:id", destination: "/genome/:id", permanent: true },
     ];
   },

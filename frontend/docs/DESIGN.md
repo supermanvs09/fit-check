@@ -42,7 +42,7 @@ Messages never say whether an account or a workspace exists. When company sign-i
 | Alerts | All alerts, For you |
 | **Identities**: Inventory | Overview, Non-human, People, Credentials, Roles, Groups, Resources, Changes |
 | Access graph | |
-| Genome | Genomes, Unusual behaviour (one identity at a time), Sign-ins and changes |
+| Genome | No tabs. The number cards at the top choose what the page shows: all genomes, unusual (one identity at a time), learned, still learning, sign-ins |
 | **Risks**: Posture | Overview, Scores, Guardrails |
 | Credential exposure | only for those who may see it |
 | **Response**: Threat investigation | |

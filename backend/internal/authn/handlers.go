@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -316,18 +317,20 @@ func (s *Service) Users(c *web.Ctx) (any, error) {
 	const from = ` FROM {dashboard_user} u WHERE u.tenant_id = $1 AND ($2 = '' OR strpos(lower(u.full_name), lower($2)) > 0 OR strpos(lower(u.email), lower($2)) > 0) AND (cardinality($3::text[]) = 0 OR u.role = ANY($3))
 		AND CASE $4 WHEN 'active' THEN u.is_active WHEN 'off' THEN NOT u.is_active WHEN 'locked' THEN u.locked_until > now() ELSE true END`
 	var n int
-	if err := s.db.Pool.QueryRow(c, s.db.Registry.SQL("SELECT count(*)"+from), c.Tenant.ID, q, role, state).Scan(&n); err != nil {
-		return nil, err
-	}
-	rows, err := registryList(c, `SELECT u.id, u.email, u.full_name, u.role, u.auth_method, u.is_active, u.mfa_enabled, u.created_at, u.created_by,
+	var rows, counts json.RawMessage
+	err := web.Together(func() error {
+		return s.db.Pool.QueryRow(c, s.db.Registry.SQL("SELECT count(*)"+from), c.Tenant.ID, q, role, state).Scan(&n)
+	}, func() (err error) {
+		rows, err = registryList(c, `SELECT u.id, u.email, u.full_name, u.role, u.auth_method, u.is_active, u.mfa_enabled, u.created_at, u.created_by,
 			u.last_login_at, host(u.last_login_ip) AS last_login_ip, u.locked_until > now() AS is_locked,
 			(SELECT count(*) FROM {user_session} s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS sessions`+from+` ORDER BY u.is_active DESC, lower(u.full_name), lower(u.email) LIMIT $5 OFFSET $6`, c.Tenant.ID, q, role, state, pg.Size, pg.Offset())
-	if err != nil {
-		return nil, err
-	}
-	counts, err := registryOne(c, `SELECT count(*) AS total, count(*) FILTER (WHERE is_active) AS active, count(*) FILTER (WHERE is_active AND (mfa_enabled OR auth_method <> 'local_password')) AS second_step, count(*) FILTER (WHERE is_active AND role = 'admin') AS admins,
+		return
+	}, func() (err error) {
+		counts, err = registryOne(c, `SELECT count(*) AS total, count(*) FILTER (WHERE is_active) AS active, count(*) FILTER (WHERE is_active AND (mfa_enabled OR auth_method <> 'local_password')) AS second_step, count(*) FILTER (WHERE is_active AND role = 'admin') AS admins,
 		count(*) FILTER (WHERE is_active AND (last_login_at IS NULL OR last_login_at < now() - interval '30 days')) AS quiet,
 		(SELECT coalesce(json_object_agg(x.role, x.n), '{}') FROM (SELECT role, count(*) AS n FROM {dashboard_user} WHERE tenant_id = $1 AND is_active GROUP BY 1) x) AS roles FROM {dashboard_user} WHERE tenant_id = $1`, c.Tenant.ID)
+		return
+	})
 	return map[string]any{"data": rows, "counts": counts, "pagination": pg.Info(n, false)}, err
 }
 

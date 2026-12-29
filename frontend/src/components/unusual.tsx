@@ -5,23 +5,21 @@ import { cn } from "@/lib/cn";
 import { ago, human, int, plural } from "@/lib/format";
 import { useCan, useGet, useNames, useParam } from "@/lib/hooks";
 import type { Anomaly, Odd, OddCounts, PageOf } from "@/lib/types";
-import { ODD_KINDS, OddCards, useDecide } from "@/components/anomaly";
-import { PlatformTile } from "@/components/brand";
-import { Owner, Score, Severity, SEVS } from "@/components/labels";
-import { FilterBar, useList } from "@/components/lists";
-import { inWords } from "@/components/odd";
-import { Fresh } from "@/components/watch";
-import { Badge, Button, Empty, LinkButton, Load, Loading, Note, Page, Pager, Panel } from "@/components/ui";
+import { ODD_KINDS, OddCards, useDecide } from "./anomaly";
+import { PlatformTile } from "./brand";
+import { Owner, Score, Severity, SEVS } from "./labels";
+import { FilterBar, useList } from "./lists";
+import { inWords } from "./odd";
+import { Badge, Button, Empty, LinkButton, Load, Loading, Note, Pager, Panel } from "./ui";
 
 /** What does not fit, one identity at a time: who it is about on the left, and what exactly on the right. */
-export default function Unusual() {
+export function Unusual() {
   const [who] = useParam("who"), list = useList<Odd, OddCounts>("/anomalies/identities", { size: 12, fixed: { status: "new" }, tally: (c) => ({ state: { "": c.new, suspicious: c.suspicious, expected: c.expected, trial: c.trial } }), fields: [
     { key: "state", param: "status", label: "Status", first: "To look at", options: [["suspicious", "Suspicious"], ["expected", "Expected"], ["trial", "On trial"]], send: (v) => (v === "trial" ? { mode: "trial", status: undefined } : { status: v }) },
     { key: "about", label: "Who", options: [["app", "Apps and machines"], ["user", "People"]] }, { many: true, key: "kind", label: "Kind", options: ODD_KINDS }, { many: true, key: "severity", label: "Severity", options: SEVS.map((s) => [s, human(s)]) }] });
   const setWho = (id: string) => list.set({ who: id, page: list.params.get("page") ?? "" }), rows = list.rows, on = who || rows[0]?.principal_id, trial = list.params.get("state") === "trial", next = rows.find((r) => r.principal_id !== on && r.waiting > 0);
   return (
-    <Page wide title="Unusual behaviour" about="What an identity did that does not fit its genome. Say it was expected, or look into it.">
-      <Fresh />
+    <>
       <FilterBar list={list} placeholder="Identity or action" />
       {trial && <Note icon={FlaskConical} className="mb-4">These identities are on trial: what is normal for them is learned but not proved yet, so nothing here raises an alert or asks for a decision.</Note>}
       <Load q={list.q}>{(d) => {
@@ -44,7 +42,7 @@ export default function Unusual() {
           </div>
         );
       }}</Load>
-    </Page>
+    </>
   );
 }
 /** One identity and everything about it that did not fit. */

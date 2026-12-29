@@ -23,7 +23,7 @@ A person who has to set up the second step while signing in gets no recovery cod
 
 ## Keeping workspaces apart
 
-- Tenant and schema come from the session behind the token, **never** from a header or a parameter of the request. They are read from the registry again within ten seconds, so suspending a workspace or a person works at once.
+- Tenant and schema come from the session behind the token, **never** from a header or a parameter of the request. They are read from the registry again within ten seconds, so suspending a workspace or a person works at once. To save a trip to the database, a request that only reads may start its work from what was known a short time ago, while the registry is asked at the same time. No answer leaves before the registry has answered, and if the session, the role or the view has changed, the work is thrown away and done again or refused. Requests that change something, and downloads, always wait for the registry first.
 - Every query names the schema and also filters by `tenant_id`. A schema name must match `^[a-z_][a-z0-9_]{0,62}$`, in the service and as a check in the table.
 - Values are only ever bound parameters.
 - A test makes two workspaces, fills both with the same kinds of rows, and calls every endpoint of one with the token and the ids of the other.

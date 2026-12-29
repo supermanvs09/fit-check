@@ -151,25 +151,16 @@ func (a *API) renew(c *web.Ctx, key string, f func(*web.Ctx) (any, error)) {
 	}
 }
 
-// together runs independent reads next to each other.
-func together(fs ...func() error) error {
-	errs := make(chan error, len(fs))
-	for _, f := range fs {
-		go func() {
-			defer func() {
-				if p := recover(); p != nil {
-					slog.Error("reading", "panic", p)
-					errs <- context.Canceled
-				}
-			}()
-			errs <- f()
-		}()
+// answer waits for something that was asked before and gives it.
+type answer func() (any, error)
+
+// soon starts f now, so that the caller can ask for something else meanwhile.
+func soon(f func() (any, error)) answer {
+	var v any
+	done := make(chan error, 1)
+	go func() { done <- web.Together(func() (err error) { v, err = f(); return }) }()
+	return func() (any, error) {
+		err := <-done
+		return v, err
 	}
-	var first error
-	for range fs {
-		if err := <-errs; err != nil && first == nil {
-			first = err
-		}
-	}
-	return first
 }

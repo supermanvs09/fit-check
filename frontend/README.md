@@ -21,11 +21,21 @@ npm ci
 npm run dev                    # port 3000
 ```
 
+`npm run dev` is for changing the code. It makes each page the first time that page is opened, so the first visit takes about half a second longer. To judge the speed, or to show the dashboard to somebody, start the finished build, as the Dockerfile does:
+
+```sh
+npm run build && npm start     # port 3000
+```
+
 ## Before a change goes in
 
 ```sh
 npx tsc --noEmit && npx eslint src && npm run build
 ```
+
+## Why a page opens without waiting
+
+`src/lib/warm.ts` lists what each page asks first. The dashboard fetches that when the pointer rests on a link, and, while nothing else happens, for the tabs of the place somebody is in and for the menu. If you change the first request of a page, change its line there too. If you forget, the page still works, it only opens slower. Grey placeholders appear after 140 ms, so a quick answer shows no flash. Somebody who saves data in their browser gets no fetching ahead for the tabs and the menu.
 
 ## Where things are
 

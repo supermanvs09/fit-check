@@ -1,20 +1,22 @@
 "use client";
-import { CheckCircleIcon, ClockIcon, FingerprintIcon, HourglassIcon, LightningIcon, PulseIcon, WarningDiamondIcon, type Icon } from "@phosphor-icons/react";
+import { CheckCircleIcon, ClockIcon, FingerprintIcon, HourglassIcon, LightningIcon, PulseIcon, SignInIcon, WarningDiamondIcon, type Icon } from "@phosphor-icons/react";
 import { Activity, ChevronRight, LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { country, int, plural } from "@/lib/format";
 import { useGet, useNames, useParam } from "@/lib/hooks";
-import type { Behave, Odd, PageOf } from "@/lib/types";
+import type { Behave, PageOf } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { Radar, RadarKey } from "@/components/charts";
 import { misfit, span, spokes } from "@/components/genome";
 import { Status } from "@/components/labels";
 import { FilterBar, ListTable, useList } from "@/components/lists";
-import { OddRows } from "@/components/odd";
-import { Fresh } from "@/components/watch";
-import { StatRow } from "@/components/stats";
-import { Badge, Count, LinkButton, Page, Panel, Segmented } from "@/components/ui";
+import { SignIns, sum } from "@/components/sign-ins";
+import { Unusual } from "@/components/unusual";
+import { Fresh, useWatch } from "@/components/watch";
+import { Choices, type Choice } from "@/components/stats";
+import { Badge, Page, Segmented } from "@/components/ui";
 
 type Counts = { total: number; ready: number; learning: number; trial: number; stale: number; to_review: number; users: number; apps: number };
 const learn = (r: Behave) => (r.days_needed ? `day ${r.days_seen} of ${r.days_needed}` : `${plural(r.days_seen, "day")} so far`);
@@ -36,14 +38,12 @@ function Portrait({ r }: { r: Behave }) {
     </Link>
   );
 }
-export default function Genomes() {
-  const [view, setView] = useParam("view", "cards"), cards = view !== "list", n = useNames(), list = useList<Behave, Counts>("/behaviour", { size: cards ? 24 : 25, fields: [{ many: true, key: "status", label: "State", options: [["ready", "Learned"], ["trial", "On trial"], ["learning", "Still learning"], ["stale", "Quiet lately"]] }, { key: "about", label: "Who", options: [["app", "Apps and machines"], ["user", "People"]] }, { key: "odd", param: "has_anomalies", label: "Unusual lately", options: [["1", "Yes"], ["0", "No"]], send: (v) => ({ has_anomalies: v === "1" }) }] }), c = list.counts, odds = useGet<PageOf<Odd>>("/anomalies/identities", { status: "new", page_size: 4 }), odd = odds.data?.data ?? [];
+/** The genomes themselves, as cards or as a list. */
+function Genomes({ cards }: { cards: boolean }) {
+  const n = useNames(), list = useList<Behave, Counts>("/behaviour", { size: cards ? 24 : 25, fields: [{ many: true, key: "status", label: "State", options: [["ready", "Learned"], ["trial", "On trial"], ["learning", "Still learning"], ["stale", "Quiet lately"]] }, { key: "about", label: "Who", options: [["app", "Apps and machines"], ["user", "People"]] }, { key: "odd", param: "has_anomalies", label: "Unusual lately", options: [["1", "Yes"], ["0", "No"]], send: (v) => ({ has_anomalies: v === "1" }) }] });
   const empty = { title: "Nothing to learn from yet", text: "A genome is learned from the sign-ins and calls of your platforms." };
   return (
-    <Page wide title="Genome" actions={<Segmented label="View" value={cards ? "cards" : "list"} onChange={setView} items={[{ key: "cards", label: <span className="flex items-center gap-1.5"><LayoutGrid className="size-4" />Cards</span> }, { key: "list", label: <span className="flex items-center gap-1.5"><List className="size-4" />List</span> }]} />} about="What is normal for each identity: what it does, from where and when. A stolen identity gives itself away by not fitting its genome.">
-      <Fresh />
-      <StatRow label="Genomes in numbers" items={[{ key: "r", label: "Unusual, to look at", value: c?.to_review ?? "–", icon: WarningDiamondIcon, note: "Nobody has decided yet", href: "/genome/unusual" }, { key: "i", label: "Watched", value: c?.total ?? "–", icon: FingerprintIcon, note: c ? `${int(c.apps)} apps and machines, ${int(c.users)} people` : "", href: "/genome" }, { key: "l", label: "Learned", value: c?.ready ?? "–", icon: CheckCircleIcon, note: "Normal is known", href: "/genome?status=ready" }, { key: "s", label: "Still learning", value: c?.learning ?? "–", icon: HourglassIcon, note: c?.trial ? `${int(c.trial)} more on trial` : "Takes about two weeks", href: "/genome?status=learning" }]} />
-      {!cards && !list.filtered && !list.params.get("page") && odd.length > 0 && <Panel className="mb-6" title={<span className="flex items-center gap-2.5">Does not fit its genome<Count n={odds.data?.pagination.total_count ?? 0} /></span>} about="Say it was expected and it is learned, or look into it" body="p-0" actions={<LinkButton size="sm" look="quiet" href="/genome/unusual">See all</LinkButton>}><OddRows rows={odd} action={(id) => <LinkButton size="sm" href={`/genome/unusual?who=${id}`}>Decide</LinkButton>} /></Panel>}
+    <>
       <FilterBar list={list} placeholder="Identity" />
       {cards && <div className="-mt-1 mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1.5"><p className="text-sm text-ink-2">Each step outside the ring is one more thing it never did before.</p><RadarKey /></div>}
       <ListTable<Behave> card={cards ? (r) => <Portrait r={r} /> : undefined} list={list} id={(r) => r.id} label="Genomes" head={["Identity", { label: "Works", cut: 2 }, { label: "A day", cut: 2 }, { label: "Mostly does", cut: 1 }, { label: "Mostly from", cut: 3 }, "Unusual", { label: "State", cut: 4 }]} empty={{ ...empty, icon: Activity }}
@@ -55,6 +55,26 @@ export default function Genomes() {
             <td className="text-ink-2">{r.countries[0] ? country(r.countries[0].name) : "–"}</td>
             <td>{r.anomalies ? <span className="flex items-start gap-2"><Badge tone="bad">{int(r.anomalies)}</Badge><span className="line-clamp-2 max-w-52 text-sm text-ink-2">{misfit(r.fresh).slice(0, 2).join(", ")}</span></span> : <span className="text-ink-3">Nothing</span>}</td><td>{state(r)}</td>
           </>)} />
+    </>
+  );
+}
+/** The numbers at the top choose what is below them. Everything about the genomes is on this one page. */
+export default function Genome() {
+  const params = useSearchParams(), [view, setView] = useParam("view", "cards"), cards = view !== "list", c = useGet<PageOf<Behave, Counts>>("/behaviour", { page_size: 1 }).data?.counts, w = useWatch().data, status = params.get("status");
+  const show = params.get("show") ?? "", on = show === "unusual" || show === "sign-ins" ? show : status === "ready" ? "ready" : status === "learning" ? "learning" : "all", genomes = on !== "unusual" && on !== "sign-ins";
+  const to = (q: Record<string, string>) => { const p = new URLSearchParams({ ...q, ...(cards ? {} : { view: "list" }) }).toString(); return p ? `/genome?${p}` : "/genome"; };
+  const items: Choice[] = [
+    { key: "all", label: "All genomes", value: c?.total ?? "–", icon: FingerprintIcon, note: c ? `${int(c.apps)} machines, ${int(c.users)} people` : "", href: to({}) },
+    { key: "unusual", label: "Unusual", value: c?.to_review ?? "–", icon: WarningDiamondIcon, note: "Nobody has decided yet", href: to({ show: "unusual" }), hot: Boolean(c?.to_review) },
+    { key: "ready", label: "Learned", value: c?.ready ?? "–", icon: CheckCircleIcon, note: "Normal is known", href: to({ status: "ready" }) },
+    { key: "learning", label: "Still learning", value: c?.learning ?? "–", icon: HourglassIcon, note: c?.trial ? `${int(c.trial)} more on trial` : "Takes about two weeks", href: to({ status: "learning" }) },
+    ...(w?.connections.length || on === "sign-ins" ? [{ key: "sign-ins", label: "Sign-ins", value: w ? int(sum(w.days, "apps", "apps_failed", "users", "users_failed")) : "–", icon: SignInIcon, note: "In 30 days, with changes", href: to({ show: "sign-ins" }) }] : []),
+  ];
+  return (
+    <Page wide title="Genome" actions={genomes && <Segmented label="View" value={cards ? "cards" : "list"} onChange={setView} items={[{ key: "cards", label: <span className="flex items-center gap-1.5"><LayoutGrid className="size-4" />Cards</span> }, { key: "list", label: <span className="flex items-center gap-1.5"><List className="size-4" />List</span> }]} />} about="What is normal for each identity: what it does, from where and when. A stolen identity gives itself away by not fitting its genome.">
+      <Fresh />
+      <Choices label="What to show" items={items} on={on} className={on === "unusual" && params.get("who") ? "max-lg:hidden" : undefined} />
+      {on === "unusual" ? <Unusual /> : on === "sign-ins" ? <SignIns /> : <Genomes key={on} cards={cards} />}
     </Page>
   );
 }

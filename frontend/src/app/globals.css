@@ -184,7 +184,8 @@
   /* The name of a kind: its hue comes from the element. */
   .tag { background: oklch(var(--tag-l) var(--tag-c) var(--h)); color: oklch(var(--tag-il) var(--tag-ic) var(--h)); }
   input[list]::-webkit-calendar-picker-indicator { display: none !important; }
-  .skeleton { background: var(--sunken); animation: breathe 1.4s ease-in-out infinite; border-radius: 8px; }
+  /* Shown only if the answer takes a moment: a grey flash on every press is what makes a page feel slow. */
+  .skeleton { background: var(--sunken); animation: fade-in 160ms 140ms ease-out backwards, breathe 1.4s 300ms ease-in-out infinite; border-radius: 8px; }
   .pop-in { animation: pop-in 160ms var(--ease-out); }
   .sheet-in { animation: sheet-in 260ms var(--ease-out); }
   .fade-in { animation: fade-in 140ms ease-out; }

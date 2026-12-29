@@ -166,13 +166,10 @@ func (a *API) identities(c *web.Ctx) (any, error) {
 		w += " AND p.last_active_at < now() - make_interval(days => " + args.Add(idle) + ")"
 	}
 	sort := map[string]string{"last_seen": "p.last_seen " + dir, "first_seen": "p.first_seen " + dir, "display_name": "lower(p.display_name) " + dir, "last_active_at": "p.last_active_at " + dir + " NULLS LAST", "score": "sp.score " + dir + " NULLS LAST"}[by]
-	out, err := list(c, pg, "p.id", identityCols+`, pc.display_name AS connection_name, sp.score, sp.band, sp.checks_failed, (SELECT count(*) FROM {ispm_nhi_findings} f WHERE f.tenant_id = p.tenant_id AND f.subject_id = p.id AND f.status = 'open') AS open_findings,
+	out := listSoon(c, pg, "p.id", identityCols+`, pc.display_name AS connection_name, sp.score, sp.band, sp.checks_failed, (SELECT count(*) FROM {ispm_nhi_findings} f WHERE f.tenant_id = p.tenant_id AND f.subject_id = p.id AND f.status = 'open') AS open_findings,
 		(SELECT count(*) FROM {credential} k WHERE k.principal_id = p.id AND k.deleted_at IS NULL) AS credential_count, (SELECT count(*) FROM {binding} b WHERE b.principal_id = p.id AND b.deleted_at IS NULL) AS binding_count`,
 		"{principal} p JOIN {platform_connection} pc ON pc.id = p.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = p.tenant_id AND sp.subject_id = p.id WHERE "+w,
 		sort+", p.id", args)
-	if err != nil {
-		return nil, err
-	}
 	args = &store.Args{}
 	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE p.is_privileged) AS privileged, count(*) FILTER (WHERE p.owner_team IS NULL) AS unowned, count(*) FILTER (WHERE p.last_active_at < now() - interval '90 days') AS idle, count(*) FILTER (WHERE NOT p.is_enabled) AS disabled,
 			count(*) FILTER (WHERE p.first_seen > now() - interval '30 days') AS new_last_30d, count(*) FILTER (WHERE p.identity_class = 'human' AND (p.raw_payload->>'mfa')::boolean = false) AS no_mfa
@@ -242,13 +239,10 @@ func (a *API) credentials(c *web.Ctx) (any, error) {
 	case "display_name":
 		sort = "lower(coalesce(c.display_name, c.native_id))"
 	}
-	out, err := list(c, pg, "c.id", credentialCols+`, CASE WHEN p.id IS NOT NULL THEN json_build_object('id', p.id, 'display_name', p.display_name, 'resource_path', p.resource_path) END AS principal,
+	out := listSoon(c, pg, "c.id", credentialCols+`, CASE WHEN p.id IS NOT NULL THEN json_build_object('id', p.id, 'display_name', p.display_name, 'resource_path', p.resource_path) END AS principal,
 		coalesce(c.owner_team, p.owner_team) AS owner_team, c.connection_id, pc.display_name AS connection_name, sp.score, sp.band, sp.checks_failed`,
 		"{credential} c LEFT JOIN {principal} p ON p.id = c.principal_id LEFT JOIN {platform_connection} pc ON pc.id = c.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = c.tenant_id AND sp.subject_id = c.id WHERE "+w,
 		sort+" "+dir+" NULLS LAST, c.id", args)
-	if err != nil {
-		return nil, err
-	}
 	args = &store.Args{}
 	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE c.expires_at BETWEEN now() AND now() + interval '30 days') AS expiring, count(*) FILTER (WHERE c.expires_at <= now()) AS expired, count(*) FILTER (WHERE c.is_exposed) AS exposed, count(*) FILTER (WHERE c.is_plaintext) AS plaintext,
 			count(*) FILTER (WHERE c.is_long_lived) AS long_lived, count(*) FILTER (WHERE c.last_used_at < now() - interval '90 days') AS unused, count(*) FILTER (WHERE c.created_at_source < now() - interval '90 days' AND coalesce(c.last_rotated_at, c.created_at_source) < now() - interval '90 days') AS old
@@ -285,14 +279,11 @@ func (a *API) roles(c *web.Ctx) (any, error) {
 	args := &store.Args{}
 	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + " AND r.deleted_at IS NULL" + s.where(args, "r.platform", "r.connection_id") + search(args, q, "r.display_name", "r.native_id") + anyOf(args, "r.role_type", types) + isBool(args, "r.is_admin", admin) +
 		isBool(args, "(r.holders > 0)", held) + isBool(args, "EXISTS (SELECT 1 FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.subject_id = r.id AND f.status = 'open')", failing)
-	out, err := list(c, pg, "r.id", `r.id, r.display_name, r.platform, r.role_type, r.scope, r.is_builtin, r.is_admin, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen,
+	out := listSoon(c, pg, "r.id", `r.id, r.display_name, r.platform, r.role_type, r.scope, r.is_builtin, r.is_admin, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen,
 		r.holders, r.entitlements,
 		(SELECT count(*) FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.subject_id = r.id AND f.status = 'open') AS open_findings`,
 		"{access_role} r JOIN {platform_connection} pc ON pc.id = r.connection_id WHERE "+w,
 		map[string]string{"holders": "r.holders", "display_name": "lower(r.display_name)", "last_seen": "r.last_seen"}[by]+" "+dir+", r.id", args)
-	if err != nil {
-		return nil, err
-	}
 	args = &store.Args{}
 	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE admin) AS admin, count(*) FILTER (WHERE n = 0) AS unused, count(*) FILTER (WHERE bad) AS failing, coalesce(sum(n) FILTER (WHERE admin), 0) AS admin_holders FROM (
 			SELECT r.is_admin AS admin, r.holders AS n, EXISTS (SELECT 1 FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.subject_id = r.id AND f.status = 'open') AS bad
@@ -331,12 +322,9 @@ func (a *API) resources(c *web.Ctx) (any, error) {
 	args := &store.Args{}
 	w := "r.tenant_id = " + args.Add(c.Tenant.ID) + " AND r.deleted_at IS NULL" + s.where(args, "r.platform", "r.connection_id") + search(args, q, "r.display_name", "r.native_id") + anyOf(args, "r.resource_type", types) + anyOf(args, "r.sensitivity", sens) + isBool(args, "r.is_public", public) +
 		anyOf(args, "r.owner_team", teams) + isBool(args, "(r.owner_team IS NOT NULL)", owned) + isBool(args, "(r.reached_by > 0)", reached)
-	out, err := list(c, pg, "r.id", `r.id, r.display_name, r.platform, r.resource_type, r.sensitivity, r.is_public, r.owner_team, r.region, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen, r.reached_by`,
+	out := listSoon(c, pg, "r.id", `r.id, r.display_name, r.platform, r.resource_type, r.sensitivity, r.is_public, r.owner_team, r.region, r.native_id, r.connection_id, pc.display_name AS connection_name, r.first_seen, r.last_seen, r.reached_by`,
 		"{resource} r JOIN {platform_connection} pc ON pc.id = r.connection_id WHERE "+w,
 		map[string]string{"sensitivity": "array_position(ARRAY['public','internal','confidential','restricted'], r.sensitivity::text)", "display_name": "lower(r.display_name)", "reached_by": "r.reached_by"}[by]+" "+dir+", lower(r.display_name), r.id", args)
-	if err != nil {
-		return nil, err
-	}
 	args = &store.Args{}
 	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE r.sensitivity IN ('restricted', 'confidential')) AS sensitive, count(*) FILTER (WHERE r.is_public) AS public, count(*) FILTER (WHERE r.owner_team IS NULL) AS unowned
 		FROM {resource} r WHERE r.tenant_id = `+args.Add(c.Tenant.ID)+` AND r.deleted_at IS NULL`+s.where(args, "r.platform", "r.connection_id"), args)
@@ -420,15 +408,14 @@ func (a *API) search(c *web.Ctx) (any, error) {
 	if len([]rune(q)) < 2 {
 		return obj{"objects": []any{}, "checks": []any{}}, nil
 	}
+	checks := soon(func() (any, error) {
+		return c.List(`SELECT w.rule_id AS id, w.rule_name AS name, w.severity, w.platforms[1] AS platform, count(f.finding_id) AS open FROM {ispm_rule_weights} w JOIN {ispm_nhi_findings} f ON f.rule_id = w.rule_id AND f.status = 'open' AND f.tenant_id = $1
+		WHERE w.rule_name ILIKE $2 OR w.rule_id ILIKE $2 GROUP BY 1, 2, 3, 4 ORDER BY 5 DESC, 1 LIMIT 5`, c.Tenant.ID, like(q))
+	})
 	objects, err := c.List(`SELECT o.id, o.kind, o.type, o.name, o.platform, o.identity_class, o.owner_team, pc.display_name AS connection_name, sp.score, sp.band FROM {object_index} o JOIN {platform_connection} pc ON pc.id = o.connection_id
 		LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = o.tenant_id AND sp.subject_id = o.id
 		WHERE o.tenant_id = $1 AND o.deleted_at IS NULL AND (o.name ILIKE $2 OR o.native_id ILIKE $2) ORDER BY lower(o.name) <> lower($3), o.name NOT ILIKE $4, length(o.name), o.name, o.id LIMIT 12`, c.Tenant.ID, like(q), q, escape(q)+"%")
-	if err != nil {
-		return nil, err
-	}
-	checks, err := c.List(`SELECT w.rule_id AS id, w.rule_name AS name, w.severity, w.platforms[1] AS platform, count(f.finding_id) AS open FROM {ispm_rule_weights} w JOIN {ispm_nhi_findings} f ON f.rule_id = w.rule_id AND f.status = 'open' AND f.tenant_id = $1
-		WHERE w.rule_name ILIKE $2 OR w.rule_id ILIKE $2 GROUP BY 1, 2, 3, 4 ORDER BY 5 DESC, 1 LIMIT 5`, c.Tenant.ID, like(q))
-	return obj{"objects": objects, "checks": checks}, err
+	return with(obj{"objects": objects}, err, "checks", checks)
 }
 
 func (a *API) changes(c *web.Ctx) (any, error) {
@@ -455,12 +442,9 @@ func (a *API) changes(c *web.Ctx) (any, error) {
 	if days > 0 {
 		w += " AND o.detected_at > now() - make_interval(days => " + args.Add(days) + ")"
 	}
-	out, err := list(c, pg, "o.id", `o.id, o.platform, o.connection_id, pc.display_name AS connection_name, o.object_class, o.object_id, o.principal_id, p.display_name AS principal_name, o.display_name, o.change_type, o.fields, o.actor, o.detected_at, o.sync_run_id,
+	out := listSoon(c, pg, "o.id", `o.id, o.platform, o.connection_id, pc.display_name AS connection_name, o.object_class, o.object_id, o.principal_id, p.display_name AS principal_name, o.display_name, o.change_type, o.fields, o.actor, o.detected_at, o.sync_run_id,
 		(SELECT x.type FROM {object_index} x WHERE x.id = o.object_id LIMIT 1) AS type`,
 		"{object_change} o JOIN {platform_connection} pc ON pc.id = o.connection_id LEFT JOIN {principal} p ON p.id = o.principal_id WHERE "+w, "o.detected_at DESC, o.id DESC", args)
-	if err != nil {
-		return nil, err
-	}
 	args = &store.Args{}
 	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE o.change_type = 'created') AS created, count(*) FILTER (WHERE o.change_type = 'modified') AS modified, count(*) FILTER (WHERE o.change_type = 'deleted') AS deleted, count(*) FILTER (WHERE o.object_class IN ('role_assignment', 'entitlement', 'binding')) AS access
 		FROM {object_change} o WHERE o.tenant_id = `+args.Add(c.Tenant.ID)+` AND o.detected_at > now() - interval '30 days'`+s.where(args, "o.platform", "o.connection_id"), args)

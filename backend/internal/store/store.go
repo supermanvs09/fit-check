@@ -98,6 +98,12 @@ func Open(ctx context.Context, c *config.Config) (*DB, error) {
 	pc.ConnConfig.RuntimeParams["application_name"] = "nhi"
 	// Compiling a query costs more than it saves: ours are short and there are many.
 	pc.ConnConfig.RuntimeParams["jit"] = "off"
+	// The database may be far away, and a new connection costs several trips to it.
+	pc.MinConns = max(pc.MinConns, 6)
+	pc.MinIdleConns = max(pc.MinIdleConns, 3)
+	// The driver would try every connection that rested for a second before it is
+	// used again, which is one more trip for nearly every press of a person.
+	pc.ShouldPing = func(_ context.Context, p pgxpool.ShouldPingParams) bool { return p.IdleDuration > time.Minute }
 	pool, err := pgxpool.NewWithConfig(ctx, pc)
 	if err != nil {
 		return nil, err
@@ -113,6 +119,9 @@ func Open(ctx context.Context, c *config.Config) (*DB, error) {
 	return &DB{Pool: pool, Registry: reg}, nil
 }
 
+// Copy is what was collected until now, for a query that runs while more is added.
+func (a *Args) Copy() *Args { return &Args{List: append([]any{}, a.List...)} }
+
 // Args collects bind parameters. Values never reach the SQL text.
 type Args struct{ List []any }
 
@@ -122,17 +131,30 @@ func (a *Args) Add(v any) string {
 	return fmt.Sprintf("$%d", len(a.List))
 }
 
+// Direct sends a query that only reads together with its values. Preparing it
+// first would cost one more trip to the database, on every connection anew.
+func Direct(args []any) []any { return append([]any{pgx.QueryExecModeExec}, args...) }
+
+// List and One wrap a query so that it answers with one JSON value: all rows
+// as an array, or the first one as an object.
+func List(sql string) string {
+	return "SELECT coalesce(json_agg(row_to_json(t)), '[]'::json) FROM (" + sql + ") t"
+}
+
+// One is List for the first row alone.
+func One(sql string) string { return "SELECT row_to_json(t) FROM (" + sql + ") t LIMIT 1" }
+
 // JSONList runs a query and returns its rows as a JSON array of objects.
 func JSONList(ctx context.Context, q Querier, sql string, args ...any) (json.RawMessage, error) {
 	var out json.RawMessage
-	err := q.QueryRow(ctx, "SELECT coalesce(json_agg(row_to_json(t)), '[]'::json) FROM ("+sql+") t", args...).Scan(&out)
+	err := q.QueryRow(ctx, List(sql), Direct(args)...).Scan(&out)
 	return out, err
 }
 
 // JSONOne runs a query and returns its first row as a JSON object, or nil.
 func JSONOne(ctx context.Context, q Querier, sql string, args ...any) (json.RawMessage, error) {
 	var out json.RawMessage
-	err := q.QueryRow(ctx, "SELECT row_to_json(t) FROM ("+sql+") t LIMIT 1", args...).Scan(&out)
+	err := q.QueryRow(ctx, One(sql), Direct(args)...).Scan(&out)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

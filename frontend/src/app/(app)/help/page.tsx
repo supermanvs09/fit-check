@@ -32,7 +32,7 @@ const QA: [string, [string, React.ReactNode][]][] = [
     ["A connection cannot be read. Is everything gone?", "No. What was read last stays, and nothing counts as removed until a read was complete. The connection says what went wrong, and Test shows at which step."],
   ]],
   ["Genome and threats", [
-    ["How does it know what is unusual?", <>First it learns which actions, networks, countries and hours are normal for an identity, for about 14 days. After that, everything that does not fit is shown under <A href="/genome/unusual">Unusual behaviour</A>. If you say it was expected, it is not shown again.</>],
+    ["How does it know what is unusual?", <>First it learns which actions, networks, countries and hours are normal for an identity, for about 14 days. After that, everything that does not fit is shown under <A href="/genome?show=unusual">Unusual behaviour</A>. If you say it was expected, it is not shown again.</>],
     ["Where do exposed secrets come from?", "From the scanner of your source code. It delivers where a secret was found and whether it still works. Only administrators see this list."],
   ]],
 ];

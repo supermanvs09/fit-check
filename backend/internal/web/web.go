@@ -66,6 +66,9 @@ type Ctx struct {
 	DB     *store.DB
 	Tenant *store.Tenant
 	User   User
+	// Picked says, once, whether what the person looks at is still what the
+	// answer was worked out for. Nil if nothing was assumed.
+	Picked func() bool
 }
 
 // InExample reports whether the caller looks at the example company and not at
@@ -483,4 +486,27 @@ func Log(next http.Handler) http.Handler {
 		}
 		slog.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.status, "ms", time.Since(start).Milliseconds())
 	})
+}
+
+// Together runs independent reads next to each other.
+func Together(fs ...func() error) error {
+	errs := make(chan error, len(fs))
+	for _, f := range fs {
+		go func() {
+			defer func() {
+				if p := recover(); p != nil {
+					slog.Error("reading", "panic", p)
+					errs <- context.Canceled
+				}
+			}()
+			errs <- f()
+		}()
+	}
+	var first error
+	for range fs {
+		if err := <-errs; err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }

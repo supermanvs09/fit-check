@@ -144,7 +144,7 @@ const QUEUES: { kind: Kind; name: string; one: string; icon: Icon; all: string; 
   { kind: "alert", name: "Alerts", one: "alert", icon: SirenIcon, all: "/notifications/alerts", count: "alerts" },
   { kind: "plan_review", name: "To approve", one: "fix to approve", icon: StampIcon, all: "/approvals", count: "plans_review", need: "approve" },
   { kind: "plan_apply", name: "To carry out", one: "fix to carry out", icon: WrenchIcon, all: "/plans?status=approved", count: "plans_apply", need: "write" },
-  { kind: "anomaly", name: "Unusual", one: "unusual thing", icon: DnaIcon, all: "/genome/unusual", count: "anomalies", need: "write" },
+  { kind: "anomaly", name: "Unusual", one: "unusual thing", icon: DnaIcon, all: "/genome?show=unusual", count: "anomalies", need: "write" },
   { kind: "leak", name: "Exposed", one: "exposed secret", icon: KeyIcon, all: "/exposure", count: "leaks", need: "exposure" },
 ];
 

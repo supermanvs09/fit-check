@@ -48,10 +48,7 @@ func (a *API) connections(c *web.Ctx) (any, error) {
 	args := &store.Args{}
 	base := "n.tenant_id = " + args.Add(c.Tenant.ID) + " AND n.deleted_at IS NULL"
 	w := base + search(args, q, "n.display_name", "n.scope_id", "n.environment") + anyOf(args, "n.platform", platforms) + anyOf(args, "n.status", map[string][]string{"bad": cannotRead, "active": {"active"}, "degraded": {"degraded"}, "suspended": {"suspended"}}[status])
-	out, err := list(c, pg, "n.id", connectionCols, "{platform_connection} n WHERE "+w, troubleFirst, args)
-	if err != nil {
-		return nil, err
-	}
+	out := listSoon(c, pg, "n.id", connectionCols, "{platform_connection} n WHERE "+w, troubleFirst, args)
 	args = &store.Args{List: args.List[:1]}
 	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE status IN ('auth_failed','unreachable','error')) AS bad, count(*) FILTER (WHERE status = 'degraded') AS part, count(*) FILTER (WHERE status = 'suspended') AS paused, max(`+lastRead+`) AS last_read,
 		(SELECT json_build_object('all', count(*), 'good', count(*) FILTER (WHERE lower(r.status) IN ('complete','completed','success','succeeded'))) FROM {sync_run} r WHERE r.tenant_id = $1 AND r.finished_at > now() - interval '7 days') AS reads,

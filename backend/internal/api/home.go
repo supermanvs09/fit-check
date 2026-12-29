@@ -27,22 +27,39 @@ func (a *API) home(c *web.Ctx) (any, error) {
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
-	cur, err := a.current(c, s)
-	if err != nil {
-		return nil, err
+	// Nothing here needs the answer of something else, so all of it is asked at once.
+	out := obj{}
+	var mu sync.Mutex
+	var jobs []func() error
+	part := func(key string, f func() (any, error)) {
+		jobs = append(jobs, func() error {
+			v, err := f()
+			mu.Lock()
+			out[key] = v
+			mu.Unlock()
+			return err
+		})
 	}
-	posture := obj{}
-	for _, k := range []string{"score", "grade", "band", "bands", "subjects", "open", "total_findings", "new_last_7d", "resolved_last_7d", "pillars", "computed_at"} {
-		posture[k] = cur[k]
-	}
-	if posture["trend"], err = a.trend(c, s, "30d"); err != nil {
-		return nil, err
-	}
-	weakest, err := a.named(c, cur["weakest"])
-	if err != nil {
-		return nil, err
-	}
-	out := obj{"posture": posture, "wins": cur["wins"], "weakest": weakest}
+	trend := soon(func() (any, error) { return a.trend(c, s, "30d") })
+	jobs = append(jobs, func() error {
+		cur, err := a.current(c, s)
+		if err != nil {
+			return err
+		}
+		posture := obj{}
+		for _, k := range []string{"score", "grade", "band", "bands", "subjects", "open", "total_findings", "new_last_7d", "resolved_last_7d", "pillars", "computed_at"} {
+			posture[k] = cur[k]
+		}
+		weakest, err := a.named(c, cur["weakest"])
+		if err != nil {
+			return err
+		}
+		posture["trend"], err = trend()
+		mu.Lock()
+		defer mu.Unlock()
+		out["posture"], out["wins"], out["weakest"] = posture, cur["wins"], weakest
+		return err
+	})
 
 	args := &store.Args{}
 	t := args.Add(c.Tenant.ID)
@@ -53,15 +70,12 @@ func (a *API) home(c *web.Ctx) (any, error) {
 		}
 		return " AND false"
 	}
-	raw, err := a.sum(c, `SELECT p.*, k.*, (SELECT count(*) FROM {all_activity} e WHERE e.tenant_id = `+t+` AND e.at > now() - interval '24 hours'`+on("e.platform", "e.connection_id")+`) AS events_24h
+	sums, own := `SELECT p.*, k.*, (SELECT count(*) FROM {all_activity} e WHERE e.tenant_id = `+t+` AND e.at > now() - interval '24 hours'`+on("e.platform", "e.connection_id")+`) AS events_24h
 		FROM (SELECT count(*) FILTER (WHERE m) AS identities, count(*) FILTER (WHERE m AND p.first_seen > now() - interval '30 days') AS identities_new, count(*) FILTER (WHERE NOT m) AS people, count(*) FILTER (WHERE m AND p.is_privileged) AS privileged,
 				count(*) FILTER (WHERE m AND p.owner_team IS NULL) AS unowned, count(*) FILTER (WHERE m AND p.last_active_at < now() - interval '90 days') AS idle
 			FROM {principal} p, LATERAL (SELECT p.identity_class <> 'human' AS m) y WHERE p.tenant_id = `+t+` AND p.deleted_at IS NULL`+on("p.platform", "p.connection_id")+`) p,
-			(SELECT count(*) AS credentials, count(*) FILTER (WHERE k.expires_at BETWEEN now() AND now() + interval '30 days') AS expiring FROM {credential} k WHERE k.tenant_id = `+t+` AND k.deleted_at IS NULL`+on("k.platform", "k.connection_id")+`) k`, args)
-	if err != nil {
-		return nil, err
-	}
-	out["counts"] = raw
+			(SELECT count(*) AS credentials, count(*) FILTER (WHERE k.expires_at BETWEEN now() AND now() + interval '30 days') AS expiring FROM {credential} k WHERE k.tenant_id = `+t+` AND k.deleted_at IS NULL`+on("k.platform", "k.connection_id")+`) k`, args.Copy()
+	part("counts", func() (any, error) { return a.sum(c, sums, own) })
 
 	args = &store.Args{}
 	t, me := args.Add(c.Tenant.ID), args.Add(c.User.Email)
@@ -69,19 +83,18 @@ func (a *API) home(c *web.Ctx) (any, error) {
 	// this person comes before what anybody could do. Three of each kind are
 	// always there, however many alerts there are.
 
-	out["todo"], err = c.List(`SELECT kind, id, title, detail, severity, platform, at, rank, type, subject_id, what, ref FROM (SELECT *, row_number() OVER (PARTITION BY kind ORDER BY array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC, id) AS nth FROM (
-			(SELECT 'plan_review' AS kind, r.plan_id AS id, r.title, 'Written by ' || r.created_by AS detail, r.risk_level AS severity, r.platform, r.submitted_at AS at, 0 AS rank, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1) AS type, r.subject_id, '' AS what, '' AS ref FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'in_review' AND r.created_by <> `+me+`
-				AND NOT EXISTS (SELECT 1 FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id AND v.approver = `+me+`)`+see(c.Can(authz.Approve))+on("r.platform", "r.connection_id")+` ORDER BY r.submitted_at LIMIT 8)
-			UNION ALL (SELECT 'plan_apply', r.plan_id, r.title, CASE WHEN r.way = 'one_click' THEN 'The one-click fix stopped' WHEN r.due_at IS NULL THEN 'Approved, not carried out yet' ELSE 'Due ' || to_char(r.due_at, 'FMDD Mon') END, r.risk_level, r.platform, r.updated_at, 1, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1), r.subject_id, '', '' FROM {remediation_plans} r WHERE r.tenant_id = `+t+` AND r.status = 'approved' AND NOT EXISTS (SELECT 1 FROM {remediation_runs} u WHERE u.plan_id = r.plan_id AND u.status IN ('queued','running'))`+see(c.Can(authz.Write))+on("r.platform", "r.connection_id")+` ORDER BY r.due_at NULLS LAST LIMIT 8)
-			UNION ALL (SELECT 'alert', l.id, l.title, l.detail, l.severity, l.platform, l.last_at, 2, (SELECT o.type FROM {object_index} o WHERE o.id = l.subject_id LIMIT 1), l.subject_id, l.kind, l.ref_id FROM {all_alert} l WHERE l.tenant_id = `+t+` AND l.status = 'open'`+on("l.platform", "l.connection_id")+` ORDER BY array_position(ARRAY['critical','high','medium','low'], l.severity::text), l.last_at DESC LIMIT 12)
-			UNION ALL (SELECT 'leak', f.id, f.secret_type || ' in ' || f.repository_path, f.file_path, f.severity, coalesce(f.code_host, ''), f.detected_at, 2, NULL, NULL, 'exposed_secret', '' FROM {secret_finding} f WHERE f.tenant_id = `+t+` AND f.detection_status = 'active' AND f.decision IS NULL
-				AND NOT EXISTS (SELECT 1 FROM {all_alert} l WHERE l.kind = 'exposed_secret' AND l.ref_id = f.id AND l.status = 'open')`+see(c.Can(authz.Exposure) && s.empty())+` ORDER BY f.detected_at DESC LIMIT 4)
-			UNION ALL (SELECT 'anomaly', x.id, x.title, x.observed, x.severity, x.platform, x.last_at, 2, p.principal_type, p.id, x.kind, '' FROM {all_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = `+t+` AND x.status = 'new' AND x.source = 'own'
-				AND NOT EXISTS (SELECT 1 FROM {all_alert} l WHERE l.kind = 'anomaly' AND l.subject_id = x.principal_id AND l.status = 'open')`+see(c.Can(authz.Write))+on("p.platform", "p.connection_id")+` ORDER BY x.last_at DESC LIMIT 4)
-		) x) x ORDER BY (nth > 3 AND severity <> 'critical'), (kind IN ('alert','leak','anomaly') AND severity <> 'critical'), rank, array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC, id LIMIT 20`, args.List...)
-	if err != nil {
-		return nil, err
-	}
+	todo := `SELECT kind, id, title, detail, severity, platform, at, rank, type, subject_id, what, ref FROM (SELECT *, row_number() OVER (PARTITION BY kind ORDER BY array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC, id) AS nth FROM (
+			(SELECT 'plan_review' AS kind, r.plan_id AS id, r.title, 'Written by ' || r.created_by AS detail, r.risk_level AS severity, r.platform, r.submitted_at AS at, 0 AS rank, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1) AS type, r.subject_id, '' AS what, '' AS ref FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status = 'in_review' AND r.created_by <> ` + me + `
+				AND NOT EXISTS (SELECT 1 FROM {remediation_approvals} v WHERE v.plan_id = r.plan_id AND v.approver = ` + me + `)` + see(c.Can(authz.Approve)) + on("r.platform", "r.connection_id") + ` ORDER BY r.submitted_at LIMIT 8)
+			UNION ALL (SELECT 'plan_apply', r.plan_id, r.title, CASE WHEN r.way = 'one_click' THEN 'The one-click fix stopped' WHEN r.due_at IS NULL THEN 'Approved, not carried out yet' ELSE 'Due ' || to_char(r.due_at, 'FMDD Mon') END, r.risk_level, r.platform, r.updated_at, 1, (SELECT o.type FROM {object_index} o WHERE o.id = r.subject_id LIMIT 1), r.subject_id, '', '' FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status = 'approved' AND NOT EXISTS (SELECT 1 FROM {remediation_runs} u WHERE u.plan_id = r.plan_id AND u.status IN ('queued','running'))` + see(c.Can(authz.Write)) + on("r.platform", "r.connection_id") + ` ORDER BY r.due_at NULLS LAST LIMIT 8)
+			UNION ALL (SELECT 'alert', l.id, l.title, l.detail, l.severity, l.platform, l.last_at, 2, (SELECT o.type FROM {object_index} o WHERE o.id = l.subject_id LIMIT 1), l.subject_id, l.kind, l.ref_id FROM {all_alert} l WHERE l.tenant_id = ` + t + ` AND l.status = 'open'` + on("l.platform", "l.connection_id") + ` ORDER BY array_position(ARRAY['critical','high','medium','low'], l.severity::text), l.last_at DESC LIMIT 12)
+			UNION ALL (SELECT 'leak', f.id, f.secret_type || ' in ' || f.repository_path, f.file_path, f.severity, coalesce(f.code_host, ''), f.detected_at, 2, NULL, NULL, 'exposed_secret', '' FROM {secret_finding} f WHERE f.tenant_id = ` + t + ` AND f.detection_status = 'active' AND f.decision IS NULL
+				AND NOT EXISTS (SELECT 1 FROM {all_alert} l WHERE l.kind = 'exposed_secret' AND l.ref_id = f.id AND l.status = 'open')` + see(c.Can(authz.Exposure) && s.empty()) + ` ORDER BY f.detected_at DESC LIMIT 4)
+			UNION ALL (SELECT 'anomaly', x.id, x.title, x.observed, x.severity, x.platform, x.last_at, 2, p.principal_type, p.id, x.kind, '' FROM {all_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = ` + t + ` AND x.status = 'new' AND x.source = 'own'
+				AND NOT EXISTS (SELECT 1 FROM {all_alert} l WHERE l.kind = 'anomaly' AND l.subject_id = x.principal_id AND l.status = 'open')` + see(c.Can(authz.Write)) + on("p.platform", "p.connection_id") + ` ORDER BY x.last_at DESC LIMIT 4)
+		) x) x ORDER BY (nth > 3 AND severity <> 'critical'), (kind IN ('alert','leak','anomaly') AND severity <> 'critical'), rank, array_position(ARRAY['critical','high','medium','low'], severity::text), at DESC, id LIMIT 20`
+	mine := args.Copy()
+	part("todo", func() (any, error) { return c.List(todo, mine.List...) })
 
 	args = &store.Args{}
 	t, me = args.Add(c.Tenant.ID), args.Add(c.User.Email)
@@ -94,9 +107,7 @@ func (a *API) home(c *web.Ctx) (any, error) {
 		(SELECT count(*) FROM {all_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = ` + t + ` AND x.status = 'new'` + on("p.platform", "p.connection_id") + `) AS anomalies,
 		(SELECT count(*) FROM {secret_finding} f WHERE f.tenant_id = ` + t + ` AND f.detection_status = 'active' AND f.decision IS NULL` + see(c.Can(authz.Exposure)) + `) AS leaks,
 		(SELECT count(*) FROM {investigation} i WHERE i.tenant_id = ` + t + ` AND i.status <> 'closed') AS investigations`
-	if out["waiting"], err = c.One(waiting, args.List...); err != nil {
-		return nil, err
-	}
+	part("waiting", func() (any, error) { return c.One(waiting, args.List...) })
 
 	parts := map[string]func(*store.Args) string{
 		"expiring": func(args *store.Args) string {
@@ -116,27 +127,15 @@ func (a *API) home(c *web.Ctx) (any, error) {
 				FROM {object_change} o WHERE o.tenant_id = ` + args.Add(c.Tenant.ID) + s.where(args, "o.platform", "o.connection_id") + ` AND o.object_class IN ('principal','credential','access_role') ORDER BY o.detected_at DESC, o.id DESC LIMIT 7`
 		},
 	}
-	var jobs []func() error
-	var mu sync.Mutex
 	for key, q := range parts {
-		jobs = append(jobs, func() error {
-			args := &store.Args{}
-			q := q(args)
-			rows, err := c.List(q, args.List...)
-			mu.Lock()
-			out[key] = rows
-			mu.Unlock()
-			return err
-		})
+		own := &store.Args{}
+		sql := q(own)
+		part(key, func() (any, error) { return c.List(sql, own.List...) })
 	}
-	jobs = append(jobs, func() error {
-		rows, err := a.keep(c, []any{"apps", s.key()}, func(c *web.Ctx) (any, error) { return a.sideBySide(c, s) })
-		mu.Lock()
-		out["apps"] = rows
-		mu.Unlock()
-		return err
+	part("apps", func() (any, error) {
+		return a.keep(c, []any{"apps", s.key()}, func(c *web.Ctx) (any, error) { return a.sideBySide(c, s) })
 	})
-	return out, together(jobs...)
+	return out, web.Together(jobs...)
 }
 
 // sideBySide is one row per connected platform with the few numbers that tell
@@ -175,7 +174,7 @@ func (a *API) named(c *web.Ctx, list any) (any, error) {
 		}
 	}
 	types := map[string]string{}
-	found, err := c.DB.Pool.Query(c, c.SQL(`SELECT id, type FROM {object_index} WHERE id = ANY($1)`), ids)
+	found, err := c.DB.Pool.Query(c, c.SQL(`SELECT id, type FROM {object_index} WHERE id = ANY($1)`), pgx.QueryExecModeExec, ids)
 	if err != nil {
 		return nil, err
 	}
