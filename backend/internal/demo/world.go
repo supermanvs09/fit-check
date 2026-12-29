@@ -59,6 +59,7 @@ type world struct {
 	conns []*conn
 	by    map[string]*conn
 	debts map[int][]debt
+	turns map[int][]func()  // what becomes on a day as it is now, see before()
 	who   map[string]string // native id -> person who changed it, today
 }
 

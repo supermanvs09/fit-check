@@ -55,7 +55,8 @@ type debt struct {
 // an owner, most credentials never rotated. Each piece is dealt with in one
 // of the waves.
 func (w *world) backlog() {
-	w.debts = map[int][]debt{}
+	w.debts, w.turns = map[int][]debt{}, map[int][]func(){}
+	w.before()
 	for _, c := range w.conns {
 		for _, n := range c.order {
 			if x := c.idents[n]; !x.Human && x.OwnerTeam != "" && num(n+"o")%10 < 7 {
@@ -74,6 +75,53 @@ func (w *world) backlog() {
 	}
 }
 
+// before puts a few rights back to how they were at the start, and keeps for
+// which day, and by whom, they became what they are now.
+func (w *world) before() {
+	people := func(name string) string { return name + "@aster.example" }
+	rights := func(day int, who, on, key string, was ...string) {
+		c := w.by[on]
+		e, ok := c.ents[key]
+		if !ok {
+			panic("demo: no right " + key + " on " + on)
+		}
+		now := e.Actions
+		e.Actions = was
+		c.ents[key] = e
+		w.turns[day] = append(w.turns[day], func() {
+			e := c.ents[key]
+			e.Actions = now
+			c.ents[key] = e
+			w.who[e.Ref] = people(who)
+		})
+	}
+	rights(-21, "marcus.bell", "aws-prod", arn(prod, "role", "github-actions-deploy")+"deploy", "ecs:UpdateService", "ecr:PutImage")
+	rights(-14, "aisha.khan", "okta", "0oa3old"+"okta.apps.manage", "okta.apps.manage")
+	rights(-10, "priya.nair", "postgres", "orders_app"+"Grants of orders_app", "ALL")
+	rights(-6, "viktor.novak", "github", "github_app/code-review-assistant"+"code-review-assistant", "contents:read", "pull_requests:write")
+	rights(-1, "viktor.novak", "aws-prod", arn(prod, "user", "svc-jenkins-deploy")+"release", "s3:PutObject", "ecs:UpdateService")
+
+	a := w.by["aws-prod"]
+	b := a.res["aster-releases"]
+	b.Public = true
+	a.res["aster-releases"] = b
+	w.turns[-27] = append(w.turns[-27], func() { // a bucket that was open is closed
+		b := a.res["aster-releases"]
+		b.Public = false
+		a.res["aster-releases"] = b
+		w.who[b.Native] = people("priya.nair")
+	})
+	mailer := arn(prod, "user", "svc-report-mailer")
+	w.turns[-18] = append(w.turns[-18], func() { // "just for tonight"
+		w.can(a, mailer, "aws_managed_policy", "AdministratorAccess", -1, l("*"), l("*"))
+		w.who["AdministratorAccess"] = people("marcus.bell")
+	})
+	w.turns[-17] = append(w.turns[-17], func() {
+		delete(a.ents, mailer+"AdministratorAccess")
+		w.who["AdministratorAccess"] = people("priya.nair")
+	})
+}
+
 // steps is what happened at the company, by day.
 func (w *world) step() {
 	if w.day == -90 {
@@ -87,6 +135,9 @@ func (w *world) step() {
 			d.k.Rotated = w.ago(0)
 			w.who[d.k.Native] = "viktor.novak@aster.example"
 		}
+	}
+	for _, turn := range w.turns[w.day] {
+		turn()
 	}
 	a, k := w.by["aws-prod"], w.by["k8s"]
 	r := func(n string) string { return arn(prod, "role", n) }

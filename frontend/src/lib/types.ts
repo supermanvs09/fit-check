@@ -42,7 +42,7 @@ export type Home = {
   todo: Todo[]; waiting: Record<"alerts" | "incidents" | "critical_alerts" | "plans_review" | "plans_apply" | "plans_open" | "anomalies" | "leaks" | "investigations", number>;
   expiring: { id: string; name: string; platform: string; type: string; expires_at: string; holder_id: string | null; holder: string | null; owner_team: string | null }[];
   connections: { id: string; name: string; platform: string; status: string; last_full_sync: string | null; last_error: string | null; score: number | null; identities: number; of: number; trouble: number }[];
-  changes: { id: number; change_type: string; object_class: string; object_id: string; name: string; platform: string; actor: string | null; at: string; type: string | null; fields: string[] | null }[];
+  changes: ChangeSet[];
 };
 export type Run = { id: string; status: string; run_type: string; started_at: string | null; finished_at: string | null; objects_seen: number; objects_written: number; objects_deleted: number; error: string | null; requested_by: string };
 /** A connection as every choice in the console knows it. */
@@ -69,7 +69,22 @@ export type Rec = {
   behaviour?: null | { status: string; days_seen: number; days_needed: number; events: number; daily_mean: number; error_rate: number; updated_at: string; anomalies: number };
 };
 export type Link = { relation: string; scope: string | null; sessions: number; last_used_at: string | null; attributes: Record<string, unknown>; platform: string; type: string; id: string; kind: string; name: string; native_type: string; identity_class: string; known: boolean; score: number | null; band: Band | null };
-export type Change = { id: number; platform: string; connection_name: string; object_class: string; object_id: string; principal_id: string | null; principal_name: string | null; display_name: string; change_type: string; fields: { field: string; before: unknown; after: unknown }[]; actor: string | null; detected_at: string; type: string | null };
+export type Effect = "more" | "less" | "object" | "care";
+export type Field = { field: string; before: unknown; after: unknown };
+export type Change = { id: number; platform: string; connection_name: string; object_class: string; object_id: string; principal_id: string | null; principal_name: string | null; display_name: string; change_type: string; effect: Effect; fields: Field[]; actor: string | null; detected_at: string; type: string | null };
+/** One object of a set of changes: the same change, by the same person, on the same day. */
+export type Touched = { id: number; object_id: string; principal_id: string | null; name: string | null; right: string | null; platform: string; connection_name: string; owner_team: string | null; type: string | null; person: boolean; fields: Field[]; detected_at: string };
+export type ChangeSet = { id: number; at: string; effect: Effect; object_class: string; change_type: string; actor: string | null; n: number; platforms: string[]; items: Touched[] };
+export type ChangeDays = { days: ({ date: string } & Record<Effect, number>)[]; counts: Record<Effect | "total", number>; actors: { name: string; n: number }[] };
+export type Went = { id: string; name: string; severity: string; status: string };
+export type ChangeFull = Omit<ChangeSet, "platforms"> & {
+  platform: string; connection_id: string; seen_before: string | null; subject_id?: string;
+  rule: { role: string | null; role_id: string | null; source: string; actions: string[]; targets: string[]; conditions: Record<string, unknown> | null; admin: boolean; deny: boolean } | null;
+  given: { role: string; role_id: string; admin: boolean; scope: string | null; eligible: boolean; group: string | null; actions: string[] } | null;
+  bound: { kind: string; workload: string | null; issuer: string | null; subject: string | null; network: string | null; trust: Record<string, unknown> | null } | null;
+  resource: { public: boolean; sensitivity: string | null; owner_team: string | null } | null;
+  after: { score_before: number | null; score_after: number | null; score_now: number | null; there: boolean | null; opened: Went[]; closed: Went[]; plan: { id: string; number: number; title: string; status: string } | null; with: { id: number; object_class: string; change_type: string; effect: Effect; name: string | null; holder: string | null; fields: Field[] }[] } | null;
+};
 export type Event = { id: string; at: string; platform: string; connection_name: string; principal_id: string | null; actor: string; type: string | null; service: string; action: string; resource: string | null; result: string; error_code: string | null; is_write: boolean; ip: string | null; country: string | null; user_agent: string | null; about?: string; details?: Record<string, unknown> | null };
 export type Step = { title: string; detail?: string | null; command?: string | null; done?: boolean; done_by?: string; done_at?: string };
 export type Finding = { id: string; rule_id: string; rule_name: string; category: string; severity: Sev; platform: string; connection_id: string; connection_name: string; subject_id: string; subject_type: string; subject_name: string; type: string; affected_count: number; detail: string | null; fix: string; status: string; first_seen: string; last_seen: string; resolved_at: string | null; assigned_to: string | null; accepted_reason: string | null; suppressed_until: string | null; risk_score: number; owner_team: string | null; score: number | null; band: Band | null; one_click: boolean; plan: { id: string; number: number; status: string } | null };

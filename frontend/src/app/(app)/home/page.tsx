@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { Apps } from "@/components/apps";
 import { PlatformTile } from "@/components/brand";
+import { SetLine } from "@/components/changes";
 import { Deck } from "@/components/deck";
 import { Gauge } from "@/components/gauge";
 import { Ongoing } from "@/components/incident";
@@ -17,7 +18,7 @@ import { useTrends } from "@/components/trends";
 import { Button, LinkButton, Load, Loading, Page, Panel } from "@/components/ui";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { ago, human, int, plural } from "@/lib/format";
+import { ago, dayMonth, int, plural, within } from "@/lib/format";
 import { useAct, useCan, useConnections, useHome, useMe, useNames, useScope } from "@/lib/hooks";
 import type { Home } from "@/lib/types";
 
@@ -71,11 +72,10 @@ function Connected({ h }: { h: Home }) {
     </Panel>
   );
 }
-const DID: Record<string, string> = { created: "Added", modified: "Changed", deleted: "Removed", renamed: "Renamed" };
 function Changes({ h }: { h: Home }) {
   return (
     <Panel title="Latest changes" actions={<LinkButton size="sm" look="quiet" href="/changes">All</LinkButton>} body="pt-3 pb-3 px-3">
-      {!h.changes.length ? <p className="px-2 pb-2 text-ink-2">Nothing has changed since the first read.</p> : <ul>{h.changes.slice(0, 5).map((c) => <li key={c.id}><Link href={`/records/${c.object_id}`} className="item flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><PlatformTile name={c.platform} type={c.type} /><span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{c.name}</span><span className="shrink-0 text-sm text-ink-3">{ago(c.at)}</span></span><span className="block truncate text-sm text-ink-2">{DID[c.change_type] ?? human(c.change_type)}{c.fields?.length ? `: ${c.fields.map((f) => human(f).toLowerCase()).join(", ")}` : ""}{c.actor && `, by ${c.actor}`}</span></span></Link></li>)}</ul>}
+      {!h.changes.length ? <p className="px-2 pb-2 text-ink-2">Nothing has changed since the first read.</p> : <ul>{h.changes.slice(0, 5).map((c) => <li key={c.id}><Link href={`/changes?open=${c.id}`} className="item flex items-center gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-sunken"><SetLine r={c} when={within(c.at, 1) ? ago(c.at) : dayMonth(c.at)} /></Link></li>)}</ul>}
     </Panel>
   );
 }

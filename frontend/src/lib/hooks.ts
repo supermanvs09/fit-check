@@ -2,7 +2,7 @@
 import { ended } from "./outcome";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { api, ApiError, forget, type Query } from "./api";
 import type { Can, Place, Filters, Home, Me, Meta, Sample, Settings } from "./types";
@@ -119,7 +119,13 @@ export function useFor<T>(key: string, start: T): [T, (v: T) => void] {
   const [s, set] = useState({ key, v: start });
   return [s.key === key ? s.v : start, (v) => set({ key, v })];
 }
+/** Whether the window fits a media query, for parts that are a pane when there is room and a drawer when there is not. */
+export function useFits(media: string): boolean {
+  return useSyncExternalStore((told) => { const m = matchMedia(media); m.addEventListener("change", told); return () => m.removeEventListener("change", told); }, () => matchMedia(media).matches, () => true);
+}
 /** Copies and says so, or says why not. */
 export function copyText(text: string, what = "Copied") {
   navigator.clipboard.writeText(text).then(() => toast.success(what), () => toast.error("The browser did not allow copying"));
 }
+/** Where this browser is, so that the server cuts the days where the reader does. */
+export const zone = typeof Intl === "undefined" ? "UTC" : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";

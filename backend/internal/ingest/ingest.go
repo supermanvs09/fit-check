@@ -626,6 +626,9 @@ func (w *writer) class(name string, rows []row) error {
 				b.Queue(w.s.SQL("UPDATE {principal_version} SET valid_to = $2 WHERE principal_id = $1 AND valid_to IS NULL"), id, w.run.At)
 			}
 			native, _ := v["native_id"].(string)
+			if native == "" { // a right has no number of its own; it goes by where it is written
+				native, _ = v["source_ref"].(string)
+			}
 			w.change(b, name, id, principal, label(v), "deleted", nil, w.actors[native])
 		}
 	}

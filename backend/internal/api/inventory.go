@@ -417,35 +417,3 @@ func (a *API) search(c *web.Ctx) (any, error) {
 		WHERE o.tenant_id = $1 AND o.deleted_at IS NULL AND (o.name ILIKE $2 OR o.native_id ILIKE $2) ORDER BY lower(o.name) <> lower($3), o.name NOT ILIKE $4, length(o.name), o.name, o.id LIMIT 12`, c.Tenant.ID, like(q), q, escape(q)+"%")
 	return with(obj{"objects": objects}, err, "checks", checks)
 }
-
-func (a *API) changes(c *web.Ctx) (any, error) {
-	p := c.Params()
-	s, err := a.scope(c, p)
-	if err != nil {
-		return nil, err
-	}
-	pg, q := p.Page(), p.Text("search")
-	class, kind := p.CSVOf("object_class", "principal", "credential", "access_role", "directory_group", "role_assignment", "entitlement", "binding", "resource"), p.CSVOf("change_type", "created", "modified", "deleted")
-	object, run, days := p.Text("object_id"), p.Text("sync_run_id"), p.Int("days", 0, 3650)
-	if err := p.Err(); err != nil {
-		return nil, err
-	}
-	args := &store.Args{}
-	w := "o.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "o.platform", "o.connection_id") + searchVia(args, q, "{object_change}", "o.id", "display_name", "actor") + anyOf(args, "o.object_class", class) + anyOf(args, "o.change_type", kind)
-	if object != "" {
-		id := args.Add(object)
-		w += " AND (o.object_id = " + id + " OR o.principal_id = " + id + ")"
-	}
-	if run != "" {
-		w += " AND o.sync_run_id = " + args.Add(run)
-	}
-	if days > 0 {
-		w += " AND o.detected_at > now() - make_interval(days => " + args.Add(days) + ")"
-	}
-	out := listSoon(c, pg, "o.id", `o.id, o.platform, o.connection_id, pc.display_name AS connection_name, o.object_class, o.object_id, o.principal_id, p.display_name AS principal_name, o.display_name, o.change_type, o.fields, o.actor, o.detected_at, o.sync_run_id,
-		(SELECT x.type FROM {object_index} x WHERE x.id = o.object_id LIMIT 1) AS type`,
-		"{object_change} o JOIN {platform_connection} pc ON pc.id = o.connection_id LEFT JOIN {principal} p ON p.id = o.principal_id WHERE "+w, "o.detected_at DESC, o.id DESC", args)
-	args = &store.Args{}
-	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE o.change_type = 'created') AS created, count(*) FILTER (WHERE o.change_type = 'modified') AS modified, count(*) FILTER (WHERE o.change_type = 'deleted') AS deleted, count(*) FILTER (WHERE o.object_class IN ('role_assignment', 'entitlement', 'binding')) AS access
-		FROM {object_change} o WHERE o.tenant_id = `+args.Add(c.Tenant.ID)+` AND o.detected_at > now() - interval '30 days'`+s.where(args, "o.platform", "o.connection_id"), args)
-}

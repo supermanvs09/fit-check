@@ -134,8 +134,7 @@ func (a *API) home(c *web.Ctx) (any, error) {
 				ORDER BY array_position(ARRAY['auth_failed','unreachable','error'], n.status::text), s.score NULLS LAST, n.platform, lower(n.display_name) LIMIT 12) x ORDER BY array_position(ARRAY['auth_failed','unreachable','error'], x.status::text), x.score NULLS LAST, x.platform, lower(x.name)`
 		},
 		"changes": func(args *store.Args) string {
-			return `SELECT o.id, o.change_type, o.object_class, o.object_id, o.display_name AS name, o.platform, o.actor, o.detected_at AS at, (SELECT i.type FROM {object_index} i WHERE i.id = o.object_id LIMIT 1) AS type, (SELECT json_agg(f->>'field') FROM jsonb_array_elements(o.fields) f) AS fields
-				FROM {object_change} o WHERE o.tenant_id = ` + args.Add(c.Tenant.ID) + s.where(args, "o.platform", "o.connection_id") + ` AND o.object_class IN ('principal','credential','access_role') ORDER BY o.detected_at DESC, o.id DESC LIMIT 7`
+			return latestSets(changeFilter{zone: "UTC", days: 90}.where(c, s, args)+echoes, args, 6)
 		},
 	}
 	for key, q := range parts {

@@ -108,6 +108,9 @@ func (a *API) Handler() http.Handler {
 	on("PUT /records/{id}/owner", authz.Write, "OWNER_SAVE_FAILED", a.setOwner)
 	on("GET /graph", authz.Read, "GRAPH_LOAD_FAILED", a.graph)
 	on("GET /changes", authz.Read, "CHANGES_LOAD_FAILED", a.changes)
+	on("GET /changes/days", authz.Read, "CHANGES_LOAD_FAILED", a.changeDays)
+	on("GET /changes/sets", authz.Read, "CHANGES_LOAD_FAILED", a.changeSets)
+	on("GET /changes/sets/{id}", authz.Read, "CHANGE_LOAD_FAILED", a.changeSet)
 	on("GET /search", authz.Read, "SEARCH_FAILED", a.search)
 
 	// posture

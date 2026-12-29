@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { api, type Query } from "./api";
 import type { Can } from "./types";
-import { useCan, useMe } from "./hooks";
+import { useCan, useMe, zone } from "./hooks";
 import { placeOf, PLACES, type Item } from "@/components/places";
 
 /**
@@ -23,7 +23,7 @@ const ASKS: Record<string, [path: string, query?: Query][]> = {
   "/roles": [["/roles", { page, page_size, sort_by: "holders" }], ROOM],
   "/groups": [["/groups", { page, page_size, sort_by: "members" }]],
   "/resources": [["/resources", { page, page_size, sort_by: "sensitivity" }], ROOM],
-  "/changes": [["/changes", { page, page_size }]],
+  "/changes": [["/changes/sets", { days: 30, tz: zone, page, page_size }], ["/changes/days", { days: 30, tz: zone }], ["/changes/days", { days: 90, tz: zone }]],
   "/graph": [["/graph"]],
   "/genome": [["/behaviour", { page_size: 1 }], ["/behaviour", { page, page_size: 24 }], ["/monitor", { days: 30 }]],
   "/genome?show=unusual": [["/anomalies/identities", { status: "new", page, page_size: 12 }]],

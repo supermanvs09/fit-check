@@ -1,12 +1,12 @@
 "use client";
 import { ArrowsLeftRightIcon, CalendarBlankIcon, CalendarCheckIcon, CertificateIcon, ClockIcon, CrownIcon, EyeIcon, FingerprintIcon, FlagIcon, FolderSimpleIcon, GlobeSimpleIcon, IdentificationBadgeIcon, KeyIcon, LightningIcon, LockKeyIcon, MapPinIcon, PlugsConnectedIcon, SpinnerIcon, UsersIcon, WarningOctagonIcon } from "@phosphor-icons/react";
-import { ArrowRight, Check, CircleDashed, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import { Check, CircleDashed, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { ago, country, date, dateTime, days, human, int, plural, within } from "@/lib/format";
 import { useGet, useNames } from "@/lib/hooks";
-import type { Binding, Change, Check as CheckRow, Credential, Entitlement, Event, Link as LinkRow, PageOf, Rec } from "@/lib/types";
+import type { Binding, Check as CheckRow, Credential, Entitlement, Event, Link as LinkRow, PageOf, Rec } from "@/lib/types";
 import { FindingDrawer } from "./finding";
 import { PlatformTile } from "./brand";
 import { Meter } from "./charts";
@@ -17,9 +17,9 @@ import { Badge, Button, Empty, Load, Pager, Rows, Table, Tag, Tip, type Row } fr
 export const RELATION: Record<string, [from: string, to: string]> = { uses_role: ["Runs as", "Runs"], can_assume: ["Can become", "Can be taken on by"], holds_role: ["Holds the role", "Held by"], member_of: ["Is in the group", "Has the member"], owns_credential: ["Signs in with", "Belongs to"], reads_secret: ["Reads the secret", "Read by"], uses_certificate: ["Uses the certificate", "Certificate of"], federates_from: ["Trusts sign-ins from", "Trusted by"], owned_by: ["Belongs to", "Owns"], can_reach: ["Can reach", "Can be reached by"], involved: ["Involves", "Part of"], went_to: ["Signed in to", "Signed in by"], acted_on: ["Changed or read", "Changed or read by"], came_from: ["Used by", "Came from"] };
 
 /** Facts a platform gives about an object, in words people use. */
-const FACT: Record<string, string> = { mfa: "Second step at sign-in", console_access: "Can sign in to the console", imds_v2_required: "Metadata needs a token (IMDSv2)", instance_id: "Instance", namespace: "Namespace", automount_token: "Token mounted into every pod", kind: "Runs as", app_id: "Application id", sign_in_audience: "Who can sign in", auth_plugins: "Sign-in required by", network_limited: "Only from known networks", max_session_hours: "Longest session", runtime: "Runtime", password_hash: "Password stored as", policies: "Policies", auto_renew: "Renews by itself", person: "Made by", email: "Email", title: "Job" };
+export const FACT: Record<string, string> = { mfa: "Second step at sign-in", console_access: "Can sign in to the console", imds_v2_required: "Metadata needs a token (IMDSv2)", instance_id: "Instance", namespace: "Namespace", automount_token: "Token mounted into every pod", kind: "Runs as", app_id: "Application id", sign_in_audience: "Who can sign in", auth_plugins: "Sign-in required by", network_limited: "Only from known networks", max_session_hours: "Longest session", runtime: "Runtime", password_hash: "Password stored as", policies: "Policies", auto_renew: "Renews by itself", person: "Made by", email: "Email", title: "Job" };
 const AUDIENCE: Record<string, string> = { AzureADMyOrg: "This organisation only", AzureADMultipleOrgs: "Any organisation", AzureADandPersonalMicrosoftAccount: "Any organisation or personal account", PersonalMicrosoftAccount: "Personal accounts" };
-const fact = (k: string, v: unknown): React.ReactNode => typeof v === "boolean" ? (v ? "Yes" : "No") : Array.isArray(v) ? (v.length ? v.join(", ") : "None") : k === "sign_in_audience" ? AUDIENCE[String(v)] ?? String(v) : k === "max_session_hours" ? plural(Number(v), "hour") : typeof v === "object" && v ? JSON.stringify(v) : String(v ?? "–");
+export const fact = (k: string, v: unknown): React.ReactNode => typeof v === "boolean" ? (v ? "Yes" : "No") : Array.isArray(v) ? (v.length ? v.join(", ") : "None") : k === "sign_in_audience" ? AUDIENCE[String(v)] ?? String(v) : k === "max_session_hours" ? plural(Number(v), "hour") : typeof v === "object" && v ? JSON.stringify(v) : String(v ?? "–");
 export const STORE: Record<string, string> = { aws_iam: "AWS IAM", aws_secrets_manager: "AWS Secrets Manager", k8s_secret: "Kubernetes secret", entra: "Microsoft Entra ID", okta: "Okta", vault: "HashiCorp Vault", jenkins: "Jenkins credentials store", github: "GitHub", database: "In the database", kong: "Kong" };
 export const SENSE: Record<string, [string, number]> = { restricted: ["Restricted", 25], confidential: ["Confidential", 62], internal: ["Internal", 220], public: ["Public", 165] };
 
@@ -105,19 +105,6 @@ export function Links({ id, compact }: { id: string; compact?: boolean }) {
   );
 }
 
-const words = (v: unknown): string => v === null || v === undefined || v === "" ? "nothing" : typeof v === "boolean" ? (v ? "yes" : "no") : Array.isArray(v) ? v.map(words).join(", ") || "nothing" : typeof v === "object" ? JSON.stringify(v) : /^\d{4}-\d\d-\d\dT/.test(String(v)) ? dateTime(String(v)) : String(v);
-const HOW: Record<string, [string, "good" | "bad" | "neutral", typeof Plus]> = { created: ["Added", "good", Plus], modified: ["Changed", "neutral", Pencil], deleted: ["Removed", "bad", Trash2] };
-export const ChangeKind = ({ value }: { value: string }) => { const [t, tone, I] = HOW[value] ?? HOW.modified; return <Badge tone={tone}><I aria-hidden />{t}</Badge>; };
-/** Before and after, one line for each property. */
-export function Diff({ c }: { c: Change }) {
-  if (!c.fields?.length) return <span className="text-ink-2">{c.change_type === "created" ? "Seen for the first time" : c.change_type === "deleted" ? "No longer on the platform" : "–"}</span>;
-  return <ul className="space-y-1">{c.fields.map((f) => <li key={f.field} className="flex flex-wrap items-baseline gap-x-1.5"><span className="text-ink-3">{human(f.field)}:</span><span className="max-w-[16rem] truncate text-ink-2" title={words(f.before)}>{words(f.before)}</span><ArrowRight aria-label="now" className="size-3 self-center text-ink-3" /><span className="max-w-[20rem] truncate font-medium" title={words(f.after)}>{words(f.after)}</span></li>)}</ul>;
-}
-export function ChangeList({ id }: { id: string }) {
-  const [page, setPage] = useState(1), q = useGet<PageOf<Change>>("/changes", { object_id: id, page, page_size: 20 });
-  return <Load q={q}>{(d) => d.data.length === 0 ? <Empty title="No changes yet" className="py-8">Every complete read compares this with the one before and writes the differences here.</Empty> : <><ol className="space-y-5">{d.data.map((c) => <li key={c.id} className="flex flex-wrap items-start gap-x-4 gap-y-1.5"><span className="w-24 shrink-0"><ChangeKind value={c.change_type} /></span><div className="min-w-0 flex-1 basis-64"><Diff c={c} /></div><span className="shrink-0 text-sm text-ink-3">{c.actor && `${c.actor}, `}{dateTime(c.detected_at)}</span></li>)}</ol><Pager at={d.pagination} onChange={setPage} className="-mx-5 -mb-5 mt-5" /></>}</Load>;
-}
-
 const RESULT: Record<string, [string, "good" | "bad" | "wait"]> = { success: ["Allowed", "good"], denied: ["Refused", "bad"], error: ["Failed", "wait"], unknown: ["Not known", "wait"] };
 /** What was done, in the words of the platform where the monitor kept them. */
 export const changed = (e: Event) => (typeof e.details?.native_action === "string" && e.details.native_action ? e.details.native_action : /^[a-z_]+$/.test(e.action) ? human(e.action) : e.action);
@@ -148,7 +135,7 @@ export function Calls({ rows }: { rows: Event[] }) {
   return <ul className="space-y-3.5">{rows.map((e) => <li key={e.id} className="flex items-start gap-3"><ClockIcon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" /><div className="min-w-0 flex-1"><p className="truncate font-medium" title={changed(e)}>{changed(e)}</p><p className="truncate text-sm text-ink-2">{[e.resource, e.ip, country(e.country)].filter(Boolean).join(", ")}</p></div><span className="shrink-0 text-right text-sm text-ink-2"><Result value={e.result} code={e.error_code} /><br /><time dateTime={e.at} title={dateTime(e.at)}>{ago(e.at)}</time></span></li>)}</ul>;
 }
 
-const SOURCE: Record<string, string> = { aws_managed_policy: "Policy by AWS", aws_customer_policy: "Your policy", aws_inline_policy: "Written on it directly", role: "Role", grant: "Grant" };
+export const SOURCE: Record<string, string> = { aws_managed_policy: "Policy by AWS", aws_customer_policy: "Your policy", aws_inline_policy: "Written on it directly", role: "Role", grant: "Grant" };
 /** What it is allowed to do, rule by rule. Everything that is a star is pointed at. */
 export function Rules({ items }: { items: Entitlement[] }) {
   const [all, setAll] = useState(false), shown = all ? items : items.slice(0, 12);
@@ -170,7 +157,7 @@ export function Rules({ items }: { items: Entitlement[] }) {
     </>
   );
 }
-const BIND: Record<string, string> = { aws_trust: "Another account or service can take it on", aws_workload_role: "A workload runs with it", entra_federated_identity: "Sign-ins from outside are accepted", entra_managed_identity_attach: "Attached to an application", k8s_pod_sa_mount: "Mounted into a workload", k8s_irsa: "Kubernetes account linked to a cloud role", jenkins_job_credential: "Used by a job", vault_auth: "Signs in to Vault", kafka_client: "Used by a client", kong_consumer: "Used by a caller" };
+export const BIND: Record<string, string> = { aws_trust: "Another account or service can take it on", aws_workload_role: "A workload runs with it", entra_federated_identity: "Sign-ins from outside are accepted", entra_managed_identity_attach: "Attached to an application", k8s_pod_sa_mount: "Mounted into a workload", k8s_irsa: "Kubernetes account linked to a cloud role", jenkins_job_credential: "Used by a job", vault_auth: "Signs in to Vault", kafka_client: "Used by a client", kong_consumer: "Used by a caller" };
 export function Bindings({ items }: { items: Binding[] }) {
   return <ul className="divide-y">{items.map((b) => { const who = (b as Binding & { workload_name?: string; workload_id?: string }).workload_name ?? b.workload_ref, wid = (b as Binding & { workload_id?: string }).workload_id; return <li key={b.id} className="py-3.5 first:pt-0 last:pb-0"><p className="font-medium">{BIND[b.binding_type] ?? human(b.binding_type)}</p><p className="break-all text-ink-2">{who && (wid ? <Link href={`/records/${wid}`} className="underline">{who}</Link> : who)}{b.issuer_uri && <>From {b.issuer_uri.replace(/^https:\/\//, "")}</>}{b.subject_claim && <>, for {b.subject_claim}</>}{b.bound_network_cidr && <>, only from {b.bound_network_cidr}</>}</p>{b.is_wildcard_subject && <Badge tone="bad" className="mt-1.5">Matches more than one caller</Badge>}</li>; })}</ul>;
 }
