@@ -29,7 +29,7 @@ func (a *API) monitor(c *web.Ctx) (any, error) {
 	args := &store.Args{}
 	on := "c.tenant_id = " + args.Add(c.Tenant.ID) + " AND c.deleted_at IS NULL" + s.where(args, "c.platform", "c.id")
 	late := args.Add(quiet)
-	conns, err := c.List(`SELECT c.id, c.display_name AS name, c.platform, m.at AS checked_at, m.at > now() - `+late+`::interval AS running, s.stored_to AS stored_at, (SELECT max(e.time) FROM {events} e WHERE e.connection_id = c.id AND e.time > now() - interval '7 days') AS newest_at
+	conns, err := c.List(`SELECT c.id, c.display_name AS name, c.platform, least(m.at, now()) AS checked_at, m.at > now() - `+late+`::interval AS running, s.stored_to AS stored_at, (SELECT max(e.time) FROM {events} e WHERE e.connection_id = c.id AND e.time > now() - interval '7 days') AS newest_at
 		FROM {platform_connection} c JOIN (SELECT connection_id, max(updated_at) AS at FROM {monitor_state} GROUP BY 1) m ON m.connection_id = c.id LEFT JOIN {monitor_seen} s ON s.connection_id = c.id WHERE `+on+` ORDER BY lower(c.display_name)`, args.List...)
 	if err != nil {
 		return nil, err

@@ -172,10 +172,14 @@ func (a *API) behaviours(c *web.Ctx) (any, error) {
 	if odd != nil {
 		w += " AND (x.n IS NOT NULL) = " + args.Add(*odd)
 	}
+	devices := "0" // only the monitor tells which devices a person uses
+	if c.Tenant.Schema.Monitored() {
+		devices = "(SELECT count(*) FROM {baseline_values} v WHERE v.principal_id = p.id AND v.signal = 'device_os' AND v.status = 'learned')"
+	}
 	out, err := list(c, pg, "p.id", `p.id, p.display_name AS name, p.platform, p.principal_type AS type, `+aboutCol+`, p.owner_team, n.display_name AS connection_name, b.source, b.status, b.status_since, b.days_seen, b.days_needed, b.events, b.daily_mean, b.daily_stddev, b.error_rate, b.updated_at, p.last_active_at,
 		coalesce(x.n, 0) AS anomalies, (SELECT coalesce(json_agg(x->>'name'), '[]') FROM (SELECT x FROM jsonb_array_elements(b.actions) WITH ORDINALITY t(x, o) ORDER BY o LIMIT 3) y) AS top_actions, jsonb_path_query_array(b.actions, '$[0]') AS actions, jsonb_path_query_array(b.resources, '$[0]') AS resources, jsonb_path_query_array(b.networks, '$[0]') AS networks, jsonb_path_query_array(b.countries, '$[0 to 2]') AS countries,
 		(SELECT coalesce(json_object_agg(z.kind, json_build_object('count', z.n, 'names', z.names)), '{}') FROM (SELECT y.kind, count(*) AS n, (array_agg(y.observed ORDER BY y.last_at DESC))[1:3] AS names FROM {all_anomaly} y WHERE x.n IS NOT NULL AND y.principal_id = p.id AND y.status IN ('new','suspicious') AND y.last_at > now() - interval '30 days' GROUP BY 1) z) AS fresh,
-		json_build_object('actions', jsonb_array_length(b.actions), 'resources', jsonb_array_length(b.resources), 'networks', jsonb_array_length(b.networks), 'countries', jsonb_array_length(b.countries)) AS seen,
+		json_build_object('actions', jsonb_array_length(b.actions), 'resources', jsonb_array_length(b.resources), 'networks', jsonb_array_length(b.networks), 'countries', jsonb_array_length(b.countries), 'devices', `+devices+`) AS seen,
 		(SELECT json_build_object('peak', coalesce(max(e.total), 0), 'calls', coalesce(sum(e.total), 0), 'failed', coalesce(sum(e.denied + e.errors), 0)) FROM generate_series((now() AT TIME ZONE 'UTC')::date - 6, (now() AT TIME ZONE 'UTC')::date, interval '1 day') d JOIN {activity_daily} e ON e.tenant_id = p.tenant_id AND e.kind = 'identity' AND e.day = d::date AND e.connection_id = p.connection_id AND e.name = p.id) AS week,
 		(SELECT json_agg(n ORDER BY h) FROM (SELECT (o - 1) % 24 AS h, sum(v::int) AS n FROM jsonb_array_elements_text(b.hours) WITH ORDINALITY t(v, o) GROUP BY 1) z) AS by_hour`,
 		from+" LEFT JOIN {platform_connection} n ON n.id = p.connection_id WHERE "+w, "coalesce(x.n, 0) DESC, b.events DESC, p.id", args)

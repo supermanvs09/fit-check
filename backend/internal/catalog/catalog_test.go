@@ -33,7 +33,7 @@ func TestCatalogueHoldsTogether(t *testing.T) {
 				t.Errorf("%s belongs to two types", v)
 			}
 			values[v] = true
-			if p.Types[v] == "" {
+			if p.Types[Own(p.Key, v)] == "" {
 				t.Errorf("%s has no name", v)
 			}
 		}

@@ -105,6 +105,16 @@ func Check(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer) er
 			lost = append(lost, fmt.Sprintf(q.say, n))
 		}
 	}
+	if t.Schema.Scanned() {
+		var known, unknown int
+		if err := db.Pool.QueryRow(ctx, t.Schema.SQL(`SELECT count(*) FILTER (WHERE c.id IS NOT NULL), count(*) FILTER (WHERE c.id IS NULL) FROM {scanner_ispm_subject_posture} p LEFT JOIN {platform_connection} c ON c.id = p.connection_id AND c.tenant_id = p.tenant_id WHERE p.tenant_id = $1`), t.ID).Scan(&known, &unknown); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "\nYour own posture scanner scored %d identities. They are shown as it scored them; everything else is scored here.\n", known)
+		if unknown > 0 {
+			lost = append(lost, fmt.Sprintf("%d identities scored by your posture scanner belong to connections that discovery does not list, and are not shown", unknown))
+		}
+	}
 	rows, err := db.Pool.Query(ctx, t.Schema.SQL("SELECT platform, count(*) FROM {platform_connection} WHERE tenant_id = $1 GROUP BY 1 ORDER BY 1"), t.ID)
 	if err != nil {
 		return err

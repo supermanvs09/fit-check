@@ -30,12 +30,20 @@ type tally struct {
 	rules                        map[string]*ruleTally
 	open                         map[string]int
 	newWeek, resolvedWeek, total int
+	theirs                       map[string]*catalog.Rule // guardrails of the company's own scanner
 	frame                        map[string][2]int
 }
 
 type ruleTally struct {
 	failed, evaluated int
 	subjects          map[string]float64 // subject -> points lost
+}
+
+func (t *tally) rule(id string) *catalog.Rule {
+	if d := t.theirs[id]; d != nil {
+		return d
+	}
+	return catalog.RuleByID(id)
 }
 
 func mean(sum float64, n int) any {
@@ -67,6 +75,18 @@ func tallies(ctx context.Context, tx pgx.Tx, s store.Schema, tenant string, conn
 	}
 	for _, t := range by {
 		t.rules, t.open, t.frame = map[string]*ruleTally{}, map[string]int{}, map[string][2]int{}
+	}
+	theirs := map[string]*catalog.Rule{}
+	if err := each(ctx, tx, s.SQL("SELECT rule_id, rule_name, severity, category_code, fix_label, coalesce(platforms[1], '') FROM {ispm_rule_weights} WHERE source = 'scanner'"), nil, func(x pgx.Rows) error {
+		d := &catalog.Rule{RiskLevel: "medium", Tags: []string{}}
+		err := x.Scan(&d.ID, &d.Name, &d.Severity, &d.Category, &d.Fix, &d.Platform)
+		theirs[d.ID] = d
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	for _, t := range by {
+		t.theirs = theirs
 	}
 	into := func(platform string, f func(*tally)) {
 		f(all)
@@ -103,7 +123,7 @@ func tallies(ctx context.Context, tx pgx.Tx, s store.Schema, tenant string, conn
 				if status == fail {
 					rt.failed++
 				}
-				if def := catalog.RuleByID(rule); def != nil {
+				if def := t.rule(rule); def != nil {
 					for _, tag := range def.Tags {
 						f := Framework(tag)
 						n := t.frame[f]
@@ -340,7 +360,7 @@ func summarize(t *tally, now time.Time) obj {
 		score[s.id] = s
 	}
 	for id, rt := range t.rules {
-		def := catalog.RuleByID(id)
+		def := t.rule(id)
 		if def == nil {
 			continue
 		}

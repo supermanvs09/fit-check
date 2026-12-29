@@ -66,7 +66,7 @@ func (s Schema) SQL(q string) string {
 				}
 				b.WriteString(s.name)
 				b.WriteByte('.')
-				b.WriteString(q[i+1 : i+j])
+				b.WriteString(s.Table(q[i+1 : i+j]))
 				i += j
 				continue
 			}
@@ -174,6 +174,17 @@ func (d *DB) migrate(ctx context.Context, dir, scope string, s Schema) ([]string
 	}
 	sort.Strings(files)
 	var done []string
+	names := []string{"{{registry}}", d.Registry.name}
+	if dir == "tenant" {
+		if err := d.LookNow(ctx, s); err != nil {
+			return nil, err
+		}
+		names = append(names, "{{foreign}}", fmt.Sprint(s.Scanned()))
+		if s.Scanned() {
+			names = append(names, "ispm_", ownPosture+"ispm_") // tables and indexes, see posture.go
+		}
+	}
+	names = append(names, "{{schema}}", s.name)
 	err = d.Tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = 0"); err != nil {
 			return err
@@ -217,7 +228,7 @@ func (d *DB) migrate(ctx context.Context, dir, scope string, s Schema) ([]string
 			if applied[f] == sum {
 				continue
 			}
-			sql := strings.NewReplacer("{{registry}}", d.Registry.name, "{{schema}}", s.name).Replace(string(raw))
+			sql := strings.NewReplacer(names...).Replace(string(raw))
 			if _, err := tx.Exec(ctx, sql); err != nil {
 				return fmt.Errorf("%s: %w", f, err)
 			}
@@ -270,7 +281,8 @@ type SSOSettings struct {
 	SecretRef string `json:"secret_ref"`
 }
 
-const tenantCols = "tenant_id, slug, name, status, db_name, settings, created_at"
+// Another service may have made the registry, and left empty what it did not need.
+const tenantCols = "tenant_id, slug, name, coalesce(status, 'active'), coalesce(db_name, ''), coalesce(settings, '{}'::jsonb), created_at"
 
 func scanTenant(row pgx.Row) (*Tenant, error) {
 	var t Tenant
@@ -300,9 +312,24 @@ func (d *DB) TenantByID(ctx context.Context, id string) (*Tenant, error) {
 	return d.looked(ctx)(scanTenant(d.Pool.QueryRow(ctx, d.Registry.SQL("SELECT "+tenantCols+" FROM {tenant} WHERE tenant_id = $1"), id)))
 }
 
+// AddTenant writes a new row into the registry. Some registries count their
+// rows with a column of their own, id, which then holds the same id.
+func (d *DB) AddTenant(ctx context.Context, id, slug, name, schema string, set TenantSettings) error {
+	var own bool
+	if err := d.Pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'tenant' AND column_name = 'id')", d.Registry.name).Scan(&own); err != nil {
+		return err
+	}
+	q := "INSERT INTO {tenant} (tenant_id, slug, name, db_name, settings) VALUES ($1,$2,$3,$4,$5)"
+	if own {
+		q = "INSERT INTO {tenant} (id, tenant_id, slug, name, db_name, settings) VALUES ($1,$1,$2,$3,$4,$5)"
+	}
+	_, err := d.Pool.Exec(ctx, d.Registry.SQL(q), id, slug, name, schema, set)
+	return err
+}
+
 // Tenants lists every tenant that is in use.
 func (d *DB) Tenants(ctx context.Context) ([]*Tenant, error) {
-	rows, err := d.Pool.Query(ctx, d.Registry.SQL("SELECT "+tenantCols+" FROM {tenant} WHERE status = 'active' ORDER BY slug"))
+	rows, err := d.Pool.Query(ctx, d.Registry.SQL("SELECT "+tenantCols+" FROM {tenant} WHERE coalesce(status, 'active') = 'active' AND db_name IS NOT NULL ORDER BY slug"))
 	if err != nil {
 		return nil, err
 	}

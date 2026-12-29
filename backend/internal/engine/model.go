@@ -21,6 +21,7 @@ type connection struct {
 	RunID, RunStatus            string
 	RunAt                       *time.Time
 	Evaluate                    bool // its last run was complete, so its picture can be trusted
+	Scanner                     bool // the scanner of the company scores it, see scanner.go
 }
 
 type principal struct {
@@ -140,6 +141,16 @@ func object(raw []byte) map[string]any {
 	return m
 }
 
+// Complete reports whether a sync read everything, in the words of whichever
+// service carried it out.
+func Complete(status string) bool {
+	switch strings.ToLower(status) {
+	case "complete", "completed", "success", "succeeded":
+		return true
+	}
+	return false
+}
+
 // load reads the discovery tables of one tenant.
 func load(ctx context.Context, tx pgx.Tx, s store.Schema, tenant string, now time.Time) (*world, error) {
 	w := &world{now: now, conns: map[string]*connection{}, principals: map[string]*principal{}, byNative: map[string][]*principal{}, credentials: map[string]*credential{},
@@ -153,7 +164,7 @@ func load(ctx context.Context, tx pgx.Tx, s store.Schema, tenant string, now tim
 		if err := r.Scan(&c.ID, &c.Platform, &c.ScopeID, &c.Name, &c.RunID, &c.RunStatus, &c.RunAt); err != nil {
 			return err
 		}
-		c.Evaluate = c.RunStatus == "complete"
+		c.Evaluate = Complete(c.RunStatus)
 		w.conns[c.ID] = &c
 		w.scopes[c.Platform+"/"+c.ScopeID] = "own"
 		return nil

@@ -50,7 +50,7 @@ func (a *API) connections(c *web.Ctx) (any, error) {
 	}
 	args = &store.Args{List: args.List[:1]}
 	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE status IN ('auth_failed','unreachable','error')) AS bad, count(*) FILTER (WHERE status = 'degraded') AS part, count(*) FILTER (WHERE status = 'suspended') AS paused, max(last_full_sync) AS last_read,
-		(SELECT json_build_object('all', count(*), 'good', count(*) FILTER (WHERE r.status = 'complete')) FROM {sync_run} r WHERE r.tenant_id = $1 AND r.finished_at > now() - interval '7 days') AS reads,
+		(SELECT json_build_object('all', count(*), 'good', count(*) FILTER (WHERE lower(r.status) IN ('complete','completed','success','succeeded'))) FROM {sync_run} r WHERE r.tenant_id = $1 AND r.finished_at > now() - interval '7 days') AS reads,
 		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = $1 AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities,
 		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT platform AS type, count(*) AS count FROM {platform_connection} n WHERE `+base+` GROUP BY 1 ORDER BY 2 DESC, 1) x) AS platforms FROM {platform_connection} n WHERE `+base, args)
 }
@@ -263,6 +263,9 @@ func (a *API) changeConnection(c *web.Ctx) (any, error) {
 	if in.Platform != "" || in.Scope != "" {
 		return nil, web.Bad("The platform and its %s cannot be changed. Connect it again instead.", "ID")
 	}
+	if s.Elsewhere && (in.Paused != nil || in.Endpoint != nil || in.Secret != nil || in.Interval != nil || in.Settings != nil) {
+		return nil, errElsewhere
+	}
 	if err := a.checkConnectionInput(c, catalog.ByKey(s.Platform), &in); err != nil {
 		return nil, err
 	}
@@ -305,6 +308,9 @@ func (a *API) dropConnection(c *web.Ctx) (any, error) {
 	id, s, err := a.saved(c)
 	if err != nil {
 		return nil, err
+	}
+	if s.Elsewhere {
+		return nil, errElsewhere
 	}
 	err = change(c, "connection.removed", "connection", id, s.Name, obj{"platform": s.Platform, "scope": s.Scope}, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(c, c.SQL("UPDATE {platform_connection} SET deleted_at = now(), status = 'suspended', updated_at = now() WHERE id = $1"), id); err != nil {

@@ -126,6 +126,9 @@ func (w *Worker) tenant(ctx context.Context, t *store.Tenant) error {
 	if err := w.watch(ctx, t); err != nil && ctx.Err() == nil {
 		slog.Error("monitor", "workspace", t.Slug, "err", err)
 	}
+	if err := w.adopt(ctx, t); err != nil {
+		return fmt.Errorf("rows of the discovery service: %w", err)
+	}
 	if err := w.schedule(ctx, t); err != nil {
 		return fmt.Errorf("schedule: %w", err)
 	}
@@ -145,6 +148,26 @@ func (w *Worker) tenant(ctx context.Context, t *store.Tenant) error {
 		return fmt.Errorf("posture: %w", err)
 	}
 	return w.behaviour(ctx, t)
+}
+
+// adopt fills the columns this service added to the tables of a discovery
+// service, for rows that came since the last round. Its own columns stay as
+// they are.
+func (w *Worker) adopt(ctx context.Context, t *store.Tenant) error {
+	for _, q := range []string{
+		"UPDATE {sync_run} r SET tenant_id = c.tenant_id FROM {platform_connection} c WHERE c.id = r.connection_id AND r.tenant_id IS NULL AND c.tenant_id = $1",
+		"UPDATE {credential} k SET connection_id = p.connection_id, platform = p.platform FROM {principal} p WHERE p.id = k.principal_id AND k.tenant_id = $1 AND (k.connection_id IS NULL OR k.platform IS NULL)",
+	} {
+		if _, err := w.db.Pool.Exec(ctx, t.Schema.SQL(q), t.ID); err != nil {
+			return err
+		}
+	}
+	var known bool // the name of the account, which some discovery services keep under another name
+	if err := w.db.Pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'platform_connection' AND column_name = 'external_account_id')", t.Schema.String()).Scan(&known); err != nil || !known {
+		return err
+	}
+	_, err := w.db.Pool.Exec(ctx, t.Schema.SQL("UPDATE {platform_connection} SET scope_id = external_account_id WHERE tenant_id = $1 AND scope_id = '' AND coalesce(external_account_id, '') <> ''"), t.ID)
+	return err
 }
 
 // schedule queues what is due and gives up on runs whose reader has died.
@@ -255,7 +278,7 @@ func (w *Worker) report(ctx context.Context, t *store.Tenant) error {
 	rows, err := w.db.Pool.Query(ctx, t.Schema.SQL(`SELECT c.id, c.platform, c.display_name, r.id, r.status, coalesce(r.message, ''), r.finished_at FROM {platform_connection} c JOIN LATERAL `+last+` r ON true
 		WHERE c.tenant_id = $1 AND c.deleted_at IS NULL AND r.status IN ('failed','partial') AND NOT EXISTS (SELECT 1 FROM {alert} a WHERE a.tenant_id = c.tenant_id AND a.kind = 'sync_failed' AND a.connection_id = c.id AND a.status <> 'closed')
 			AND NOT EXISTS (SELECT 1 FROM {alert} a WHERE a.tenant_id = c.tenant_id AND a.kind = 'sync_failed' AND a.connection_id = c.id AND a.closed_by <> 'worker'
-				AND a.created_at > coalesce((SELECT max(g.finished_at) FROM {sync_run} g WHERE g.connection_id = c.id AND g.status = 'complete'), '-infinity'))`), t.ID)
+				AND a.created_at > coalesce((SELECT max(g.finished_at) FROM {sync_run} g WHERE g.connection_id = c.id AND lower(g.status) IN ('complete','completed','success','succeeded')), '-infinity'))`), t.ID)
 	if err != nil {
 		return err
 	}
@@ -278,7 +301,7 @@ func (w *Worker) report(ctx context.Context, t *store.Tenant) error {
 		}
 	}
 	_, err = w.db.Pool.Exec(ctx, t.Schema.SQL(`UPDATE {alert} a SET status = 'closed', closed_by = 'worker', closed_at = now(), updated_at = now() WHERE a.tenant_id = $1 AND a.kind = 'sync_failed' AND a.status <> 'closed'
-		AND coalesce((SELECT r.status FROM {sync_run} r WHERE r.connection_id = a.connection_id AND r.finished_at IS NOT NULL ORDER BY r.finished_at DESC, r.id DESC LIMIT 1) = 'complete'
+		AND coalesce((SELECT r.status FROM {sync_run} r WHERE r.connection_id = a.connection_id AND r.finished_at IS NOT NULL ORDER BY r.finished_at DESC, r.id DESC LIMIT 1) IN ('complete','completed','COMPLETED','success','SUCCESS','succeeded')
 			OR (SELECT c.deleted_at IS NOT NULL FROM {platform_connection} c WHERE c.id = a.connection_id), true)`), t.ID)
 	return err
 }
@@ -296,7 +319,13 @@ func (w *Worker) score(ctx context.Context, t *store.Tenant) error {
 			FROM (SELECT max(started_at) AS at FROM {ispm_scan_history} WHERE tenant_id = $1) s`), t.ID).Scan(&last, &fresh, &any); err != nil {
 			return err
 		}
+		scanned, err := engine.ScannerNews(ctx, w.db.Pool, t.Schema, t.ID)
+		if err != nil {
+			return err
+		}
 		switch {
+		case scanned:
+			why = "a scan of the company's own scanner"
 		case fresh:
 			why = "a finished sync"
 		case any && (last == nil || time.Since(*last) > 24*time.Hour):

@@ -67,7 +67,7 @@ func TenantAs(ctx context.Context, db *store.DB, id, slug, name, schema string, 
 	if id == "" {
 		id = ids.New("ten")
 	}
-	if _, err := db.Pool.Exec(ctx, db.Registry.SQL("INSERT INTO {tenant} (tenant_id, slug, name, db_name, settings) VALUES ($1,$2,$3,$4,$5)"), id, slug, name, schema, set); err != nil {
+	if err := db.AddTenant(ctx, id, slug, name, schema, set); err != nil {
 		if store.Unique(err) {
 			return nil, fmt.Errorf("the workspace %s or the schema %s exists already", slug, schema)
 		}

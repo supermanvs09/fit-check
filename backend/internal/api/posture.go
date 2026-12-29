@@ -266,7 +266,7 @@ func (a *API) changeCheck(c *web.Ctx) (any, error) {
 	}
 	rule := catalog.RuleByID(c.R.PathValue("id"))
 	if rule == nil {
-		return nil, web.Missing("CHECK_NOT_FOUND", "There is no such guardrail")
+		return nil, web.Missing("CHECK_NOT_FOUND", "There is no such guardrail here. Guardrails of your own scanner are switched on and off there")
 	}
 	if in.Enabled == nil {
 		return nil, web.Bad("enabled is needed")
@@ -534,6 +534,9 @@ func (a *API) actOnFindings(c *web.Ctx) (any, error) {
 			if err != nil {
 				return err
 			}
+			if err := tellScanner(c, tx, f.ID, in.Action, f.Status, status, in.Reason, in.AssignedTo, in.Until); err != nil {
+				return err
+			}
 			n++
 			d := obj{}
 			for k, v := range map[string]string{"reason": in.Reason, "assigned_to": in.AssignedTo} {
@@ -554,6 +557,37 @@ func (a *API) actOnFindings(c *web.Ctx) (any, error) {
 		a.rescore(c)
 	}
 	return obj{"changed": n}, err
+}
+
+var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+
+// tellScanner writes a decision into the finding of the company's own scanner,
+// in its words. The scanner then leaves the finding alone, and takes the
+// points off its score.
+func tellScanner(c *web.Ctx, tx pgx.Tx, id, action, was, status, reason, person string, until *time.Time) error {
+	if !c.Tenant.Schema.Scanned() || !uuidShape.MatchString(id) { // the findings of this service have other ids
+		return nil
+	}
+	set, note, args := "", "", []any{id}
+	switch {
+	case status != "":
+		set, args = "status = $2::text, accepted_reason = CASE WHEN $2::text = 'ACCEPTED' THEN $3::text END, suppressed_until = CASE WHEN $2::text = 'SUPPRESSED' THEN $4::timestamptz END", append(args, strings.ToUpper(status), reason, until)
+		note = map[string]string{"accepted": "ACCEPTED", "suppressed": "SUPPRESSED", "open": "REOPENED"}[status]
+	case action == "assign":
+		set, note, args = "assigned_to = nullif($2, '')", "ASSIGNED", append(args, person)
+	default:
+		set, note, args = "notes = nullif($2, '')", "NOTE_ADDED", append(args, reason)
+	}
+	tag, err := tx.Exec(c, c.SQL("UPDATE {scanner_ispm_nhi_findings} SET "+set+", updated_at = now() WHERE finding_id = $1::uuid"), args...)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	from, to := "", person
+	if status != "" {
+		from, to = strings.ToUpper(was), strings.ToUpper(status)
+	}
+	_, err = tx.Exec(c, c.SQL("INSERT INTO {scanner_ispm_finding_history} (id, finding_id, action, old_value, new_value, actor, reason) VALUES (gen_random_uuid(), $1::uuid, $2, $3, $4, $5, $6)"), id, note, from, to, c.User.Email, reason)
+	return err
 }
 
 func (a *API) isPerson(c *web.Ctx, email string) error {

@@ -44,6 +44,6 @@ func Seed(ctx context.Context, db *store.DB, s store.Schema) error {
 			r.ID, r.Platform, r.Fix, r.Risk, r.RiskLevel, r.Steps)
 	}
 	// a check that no longer exists must not be offered; its old findings stay readable
-	q("UPDATE {ispm_rule_weights} SET enabled = false WHERE NOT rule_id = ANY($1)", ids)
+	q("UPDATE {ispm_rule_weights} SET enabled = false WHERE source = 'own' AND NOT rule_id = ANY($1)", ids)
 	return db.Pool.SendBatch(ctx, b).Close()
 }

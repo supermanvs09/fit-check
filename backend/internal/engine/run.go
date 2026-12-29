@@ -119,7 +119,7 @@ func (r *runner) copy(table string, cols []string, rows [][]any) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	_, err := r.tx.CopyFrom(r.ctx, pgx.Identifier{r.s.String(), table}, cols, pgx.CopyFromRows(rows))
+	_, err := r.tx.CopyFrom(r.ctx, pgx.Identifier{r.s.String(), r.s.Table(table)}, cols, pgx.CopyFromRows(rows))
 	if err != nil {
 		return fmt.Errorf("%s: %w", table, err)
 	}
@@ -137,6 +137,9 @@ func (r *runner) stats(platform string) *platStats {
 
 func (r *runner) do(started time.Time) error {
 	r.sum.ScanID = r.scan
+	if err := r.takeOver(); err != nil {
+		return err
+	}
 	enabled := map[string]bool{}
 	if err := each(r.ctx, r.tx, r.sql("SELECT rule_id FROM {ispm_rule_weights} WHERE enabled"), nil, func(x pgx.Rows) error {
 		var id string
@@ -152,6 +155,8 @@ func (r *runner) do(started time.Time) error {
 			p.conns++
 			p.runs = append(p.runs, c.RunID)
 			r.conns = append(r.conns, c.ID)
+		} else if c.Scanner {
+			p.conns++
 		} else {
 			p.failed++
 			r.sum.Skipped++
@@ -200,7 +205,7 @@ func (r *runner) provePlans() error {
 	return r.exec(`WITH p AS (
 			SELECT r.plan_id, r.status, NOT EXISTS (SELECT 1 FROM {ispm_nhi_findings} f WHERE f.tenant_id = r.tenant_id AND f.finding_id = ANY(r.finding_ids) AND f.status <> 'resolved') AS fixed
 			FROM {remediation_plans} r LEFT JOIN {platform_connection} n ON n.id = r.connection_id
-				LEFT JOIN LATERAL (SELECT max(started_at) AS at FROM {sync_run} s WHERE s.connection_id = r.connection_id AND s.status = 'complete') s ON true
+				LEFT JOIN LATERAL (SELECT max(started_at) AS at FROM {sync_run} s WHERE s.connection_id = r.connection_id AND lower(s.status) IN ('complete','completed','success','succeeded')) s ON true
 			WHERE r.tenant_id = $1 AND (r.status = 'approved' OR r.status = 'applied' AND (s.at > r.applied_at OR n.deleted_at IS NOT NULL OR n.id IS NULL))
 		), u AS (
 			UPDATE {remediation_plans} r SET status = CASE WHEN p.fixed THEN 'verified' ELSE 'not_fixed' END, verified_at = CASE WHEN p.fixed THEN $2::timestamptz END, verify_scan_id = $3, updated_at = $2
@@ -564,6 +569,7 @@ func (r *runner) partition(table string, day time.Time) error {
 
 // Partition creates the monthly partition of a table when it is missing.
 func Partition(ctx context.Context, tx pgx.Tx, s store.Schema, table string, day time.Time) error {
+	table = s.Table(table)
 	from := time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, time.UTC)
 	name := fmt.Sprintf("%s_%s", table, from.Format("2006_01"))
 	var there bool

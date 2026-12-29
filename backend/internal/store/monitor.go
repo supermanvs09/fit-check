@@ -147,9 +147,10 @@ func (s Schema) combine(name string) (string, bool) {
 // seen remembers for which schemas the monitor's tables were found.
 var seen = struct {
 	sync.RWMutex
-	at map[string]time.Time
-	is map[string]bool
-}{at: map[string]time.Time{}, is: map[string]bool{}}
+	at      map[string]time.Time
+	is      map[string]bool
+	scanned map[string]bool // see posture.go
+}{at: map[string]time.Time{}, is: map[string]bool{}, scanned: map[string]bool{}}
 
 // Monitored reports whether the monitor's tables are in this schema.
 func (s Schema) Monitored() bool {
@@ -176,8 +177,12 @@ func (d *DB) LookNow(ctx context.Context, s Schema) error {
 	if err := d.Pool.QueryRow(ctx, "SELECT count(*) FROM unnest($1::text[]) t WHERE to_regclass($2 || '.' || t) IS NOT NULL", MonitorTables, s.name).Scan(&n); err != nil {
 		return err
 	}
+	var scanned bool
+	if err := d.Pool.QueryRow(ctx, scannedSQL, s.name).Scan(&scanned); err != nil {
+		return err
+	}
 	seen.Lock()
-	seen.at[s.name], seen.is[s.name] = time.Now(), n == len(MonitorTables)
+	seen.at[s.name], seen.is[s.name], seen.scanned[s.name] = time.Now(), n == len(MonitorTables), scanned
 	seen.Unlock()
 	return nil
 }

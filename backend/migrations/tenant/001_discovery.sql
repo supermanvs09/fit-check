@@ -267,10 +267,14 @@ ALTER TABLE {{schema}}.entitlement
     ADD COLUMN IF NOT EXISTS last_sync_run_id varchar(64),
     ADD COLUMN IF NOT EXISTS last_used_at     timestamptz;   -- newest use of any of its actions, for unused-access advice
 DO $$ BEGIN
-    ALTER TABLE {{schema}}.entitlement ADD CONSTRAINT entitlement_holder_chk CHECK (num_nonnulls(principal_id, role_id) = 1);
+    IF NOT {{foreign}} THEN  -- a rule on the tables of another service could stop it from writing
+        ALTER TABLE {{schema}}.entitlement ADD CONSTRAINT entitlement_holder_chk CHECK (num_nonnulls(principal_id, role_id) = 1);
+    END IF;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN
-    ALTER TABLE {{schema}}.entitlement ADD CONSTRAINT entitlement_effect_chk CHECK (effect IN ('allow','deny'));
+    IF NOT {{foreign}} THEN  -- a rule on the tables of another service could stop it from writing
+        ALTER TABLE {{schema}}.entitlement ADD CONSTRAINT entitlement_effect_chk CHECK (effect IN ('allow','deny'));
+    END IF;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 CREATE INDEX IF NOT EXISTS idx_entitlement_principal ON {{schema}}.entitlement (principal_id);
 CREATE INDEX IF NOT EXISTS idx_entitlement_role      ON {{schema}}.entitlement (role_id);
