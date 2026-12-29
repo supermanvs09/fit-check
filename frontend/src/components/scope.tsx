@@ -39,7 +39,7 @@ function Pick({ all, s, onDone }: { all: Place[]; s: ReturnType<typeof useScope>
       <ul className="min-h-0 flex-1 overflow-y-auto border-t p-1.5">
         {rows.map((r) => { const on = picked.includes(r.id); return (
           <li key={r.id}><button type="button" role="checkbox" aria-checked={on} onClick={() => flip(r.id)} className={cn("item flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-sunken", on && "bg-sunken")}>
-            <span className="grid size-8 shrink-0 place-items-center rounded-md border bg-white text-[#111318]"><PlatformMark name={r.platform} className="size-[18px]" /></span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-md border plate"><PlatformMark name={r.platform} className="size-[18px]" /></span>
             <span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.name}</span><span className="block truncate text-sm text-ink-2">{r.sub}</span></span><span className="num text-sm text-ink-2" title="Non-human identities">{int(r.count)}</span>
             <span className={cn("grid size-[18px] shrink-0 place-items-center rounded-[4px] border", on ? "border-brand bg-brand text-on-brand" : "border-line-strong")}>{on && <CheckIcon weight="bold" className="size-3" />}</span>
           </button></li>); })}

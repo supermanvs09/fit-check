@@ -5,6 +5,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @custom-variant film { @media (width >= 64rem) or ((width >= 48rem) and (height >= 60rem)) { @slot; } }
+@custom-variant tight { @media (width >= 48rem) and (pointer: fine) and ((width < 90rem) or (height < 47rem)) { @slot; } }
 @custom-variant rail (&:where([data-rail] *));
 
 /*
@@ -22,8 +23,9 @@
   --surface: #ffffff;
   --sunken: #f4f4f4;
   --soft: #fafafa;
-  --line: #ebebeb;
-  --line-strong: #dcdcdc;
+  --line: #e0e0e0;
+  --edge: #cbcbcb;
+  --line-strong: #aeaeae;
   --ink: #171717;
   --ink-2: #565654;
   --ink-3: #6c6c6a;
@@ -59,8 +61,9 @@
   --surface: #1c1c1c;
   --sunken: #262626;
   --soft: #212121;
-  --line: #2d2d2d;
-  --line-strong: #3f3f3f;
+  --line: #343434;
+  --edge: #474747;
+  --line-strong: #656565;
   --ink: #f3f3f3;
   --ink-2: #b6b6b4;
   --ink-3: #979795;
@@ -104,6 +107,7 @@
   --color-surface: var(--surface);
   --color-sunken: var(--sunken);
   --color-line: var(--line);
+  --color-edge: var(--edge);
   --color-line-strong: var(--line-strong);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
@@ -122,6 +126,11 @@
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
   --color-bad-ink: var(--bad-ink);
+  /* everything stands a little firmer than the plain cut of the font */
+  --font-weight-normal: 450;
+  --font-weight-medium: 570;
+  --font-weight-semibold: 660;
+  --font-weight-bold: 720;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.1rem;
   --text-sm: 0.8125rem;
@@ -150,12 +159,14 @@
 }
 
 @layer base {
+  /* a box has a firm edge, a line inside it a lighter one */
   * { border-color: var(--line); }
+  :where([class~="border"]) { border-color: var(--edge); }
   html { -webkit-text-size-adjust: 100%; }
-  body { background: var(--frame); color: var(--ink); font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.375rem; font-feature-settings: "kern", "liga"; -webkit-font-smoothing: antialiased; }
-  h1, h2, h3 { text-wrap: balance; font-weight: 540; letter-spacing: -0.008em; }
-  h1 { font-weight: 500; letter-spacing: -0.016em; }
-  svg.lucide:not([stroke-width="3"]) { stroke-width: 1.6; }
+  body { background: var(--frame); color: var(--ink); font-family: var(--font-sans); font-size: 0.875rem; font-weight: 450; line-height: 1.375rem; font-feature-settings: "kern", "liga"; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; font-weight: 610; letter-spacing: -0.008em; }
+  h1 { font-weight: 580; letter-spacing: -0.018em; }
+  svg.lucide:not([stroke-width="3"]) { stroke-width: 1.8; }
   p { text-wrap: pretty; }
   ::selection { background: color-mix(in oklab, var(--brand) 26%, transparent); }
   :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
@@ -169,7 +180,7 @@
 @layer utilities {
   .num { font-variant-numeric: lining-nums; }
   /* A number that is read first: large and light. */
-  .figure { font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: lining-nums; }
+  .figure { font-weight: 580; letter-spacing: -0.02em; font-variant-numeric: lining-nums; }
   /* The name of a kind: its hue comes from the element. */
   .tag { background: oklch(var(--tag-l) var(--tag-c) var(--h)); color: oklch(var(--tag-il) var(--tag-ic) var(--h)); }
   input[list]::-webkit-calendar-picker-indicator { display: none !important; }
@@ -193,6 +204,13 @@ summary:not(.list-none)::before { content: ""; display: inline-block; width: 0.8
 details[open] > summary:not(.list-none)::before { rotate: 90deg; }
 /* a filled-in password keeps the colours of the page */
 input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60px var(--surface); caret-color: var(--ink); }
+/* The ground of a logo: white by day, dark by night, where black logos take their white version. */
+.plate { background: #fff; color: #111318; }
+[data-theme="dark"] .plate { --plate-ink: #f4f4f4; background: #2a2b2d; color: #f4f4f4; }
+/* A laptop: 14 inches at 125 or 150 % leaves a window of about 1280 to 1536 by 600 to 740. Letters and gaps step down together, so that as much stands on it as on a desk screen. */
+@media (width >= 48rem) and (pointer: fine) and ((width < 90rem) or (height < 47rem)) {
+  html:not(:has(.door)) { --spacing: 0.235rem; --text-2xl: 1.5rem; font-size: 93.75%; }
+}
 /* ---- hover: everything answers the pointer ---------------------------------------------------
    What can be pressed rises a little and its icon moves the way the action goes. What only informs
    gets a firmer edge, never a lift, so the two stay apart. On a touch screen none of this applies. */
@@ -203,7 +221,7 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 /* The way in: one card, letters of one width for the buttons, labels that sit in the line of the field. */
 /* Here everything takes the two blues of the logo, #0068ac and #00aeef. */
 html:has(.door) { --frame: #f2f7fb; --deep: #052139; --brand: #0068ac; --brand-hover: #00568f; --brand-soft: #e0f1fb; --brand-ink: #00609f; }
-html[data-theme="dark"]:has(.door) { --frame: #06111b; --surface: #0c1b29; --soft: #102335; --line: #1c3448; --line-strong: #2b4a63; --deep: #08233a; --brand: #0077c2; --brand-hover: #0068ac; --brand-soft: #0e2f49; --brand-ink: #5fcbf6; }
+html[data-theme="dark"]:has(.door) { --frame: #06111b; --surface: #0c1b29; --soft: #102335; --line: #1c3448; --edge: #2b4a63; --line-strong: #44688a; --deep: #08233a; --brand: #0077c2; --brand-hover: #0068ac; --brand-soft: #0e2f49; --brand-ink: #5fcbf6; }
 .door { font-family: "Geist Variable", var(--font-sans); }
 .door .btn:not(.h-8) { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; }
 .door .btn:not(.h-8) { width: 100%; height: 2.625rem; border-radius: 99px; font-weight: 600; }
@@ -249,7 +267,8 @@ html[data-theme="dark"]:has(.door) { --frame: #06111b; --surface: #0c1b29; --sof
 }
 @media print { body { background: #fff; } }
 /* A large screen shows the way in larger, not lost in the middle. */
-@media (width >= 112rem) and (height >= 58rem) { html:has(.door) { font-size: 112.5%; } }
+@media (width >= 112rem) and (height >= 54rem) { html:has(.door) { font-size: 112.5%; } }
+@media (width >= 150rem) and (height >= 72rem) { html:has(.door) { font-size: 137.5%; } }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
@@ -257,7 +276,7 @@ html[data-theme="dark"]:has(.door) { --frame: #06111b; --surface: #0c1b29; --sof
 /* Text written in Markdown: reports, articles, documents. */
 .prose { max-width: 70ch; font-size: 0.9375rem; line-height: 1.6rem; }
 .prose > * + * { margin-top: 0.85rem; }
-.prose h1, .prose h2, .prose h3 { font-weight: 540; line-height: 1.35; }
+.prose h1, .prose h2, .prose h3 { font-weight: 610; line-height: 1.35; }
 .prose h1 { font-size: 1.3125rem; } .prose h2 { font-size: 1.0625rem; margin-top: 1.6rem; } .prose h3 { font-size: 0.9375rem; margin-top: 1.3rem; }
 .prose ul, .prose ol { padding-left: 1.25rem; } .prose ul { list-style: disc; } .prose ol { list-style: decimal; }
 .prose li + li { margin-top: 0.3rem; } .prose li::marker { color: var(--ink-3); }

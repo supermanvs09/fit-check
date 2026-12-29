@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
 
-/** Light, dark or the same as the device. The choice stays in this browser. */
+/** Light or dark. Until somebody chooses, the device decides. The choice stays in this browser. */
 export function useTheme(): [string, (t: string) => void] {
-  const [theme, set] = useState("system");
+  const [theme, set] = useState("");
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved choice exists only in the browser
-  useEffect(() => set(localStorage.getItem("theme") ?? "system"), []);
+  useEffect(() => set(document.documentElement.dataset.theme ?? "light"), []);
   return [theme, (t) => {
     set(t);
     localStorage.setItem("theme", t);
-    document.documentElement.dataset.theme = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
   }];
 }

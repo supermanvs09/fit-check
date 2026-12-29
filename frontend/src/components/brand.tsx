@@ -40,7 +40,7 @@ export function Emblem({ name, type, className, said = { "aria-hidden": true } }
   const kind = type && (!own || key === "iam") ? kindOf(type) : null;
   const Sign = kind?.[2];
   return (
-    <span {...said} className={cn("face relative grid size-9 shrink-0 place-items-center rounded-md", own ? "text-white" : "border bg-white text-[#111318] shadow-btn", className)} style={own ? { background: own[0] } : undefined}>
+    <span {...said} className={cn("face relative grid size-9 shrink-0 place-items-center rounded-md", own ? "text-white" : "border plate shadow-btn", className)} style={own ? { background: own[0] } : undefined}>
       {own ? <svg viewBox="0 0 256 256" aria-hidden className="size-full" dangerouslySetInnerHTML={{ __html: own[1] }} /> : flow ? <svg viewBox={ACTIONS[0]} aria-hidden className="size-[58%]" dangerouslySetInnerHTML={{ __html: ACTIONS[1] }} /> : <PlatformMark name={name} className="size-[58%]" />}
       {Sign && <span className="absolute -bottom-[3px] -right-[3px] grid size-[44%] place-items-center rounded-[5px] text-white ring-2 ring-surface" style={{ background: kind[1] }}><Sign weight="fill" className="size-[72%]" /></span>}
     </span>
@@ -54,9 +54,9 @@ export function PlatformTile({ name, type, className, tip }: { name: string; typ
 /** Another company: its own mark when we have it, otherwise its first letter, with the platform it comes from in the corner. */
 export function VendorTile({ name, platform }: { name: string; platform: string }) {
   const m = VENDORS[Object.keys(VENDORS).find((k) => name.toLowerCase().startsWith(k)) ?? ""];
-  return <span aria-hidden className="relative shrink-0">{m ? <span className="grid size-9 place-items-center rounded-md border bg-white shadow-btn"><svg viewBox={m[0]} className="size-[58%]" dangerouslySetInnerHTML={{ __html: m[1] }} /></span> : <span className="tag grid size-9 place-items-center rounded-md font-semibold" style={{ "--h": hueOf(name) } as React.CSSProperties}>{name.trim()[0]?.toUpperCase()}</span>}<PlatformTile name={platform} className="absolute -bottom-1 -right-1.5 size-[18px] rounded-[5px] shadow-none" /></span>;
+  return <span aria-hidden className="relative shrink-0">{m ? <span className="grid size-9 plate place-items-center rounded-md border shadow-btn"><svg viewBox={m[0]} className="size-[58%]" dangerouslySetInnerHTML={{ __html: m[1] }} /></span> : <span className="tag grid size-9 place-items-center rounded-md font-semibold" style={{ "--h": hueOf(name) } as React.CSSProperties}>{name.trim()[0]?.toUpperCase()}</span>}<PlatformTile name={platform} className="absolute -bottom-1 -right-1.5 size-[18px] rounded-[5px] shadow-none" /></span>;
 }
 /** Several platforms in one small row, the first ones laid over each other. */
 export function PlatformStack({ names, max = 4 }: { names: string[]; max?: number }) {
-  return <span aria-hidden className="flex items-center">{names.slice(0, max).map((n, i) => <span key={n} className={cn("grid size-6 place-items-center rounded-full border bg-white text-[#111318] ring-2 ring-surface", i && "-ml-1.5")}><PlatformMark name={n} className="size-3.5" /></span>)}{names.length > max && <span className="num ml-1 text-sm text-ink-2">+{names.length - max}</span>}</span>;
+  return <span aria-hidden className="flex items-center">{names.slice(0, max).map((n, i) => <span key={n} className={cn("grid size-6 place-items-center rounded-full border plate ring-2 ring-surface", i && "-ml-1.5")}><PlatformMark name={n} className="size-3.5" /></span>)}{names.length > max && <span className="num ml-1 text-sm text-ink-2">+{names.length - max}</span>}</span>;
 }

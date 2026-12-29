@@ -47,7 +47,7 @@ SCENES.forEach(([, from, to], i) => {
 const frames = (name: string, keys: Key[]): Keyframe[] => { const all = keys.map(([at, look]) => ({ ...look, offset: Math.min(1, at / ROUND), easing: /^(signal|line)/.test(name) ? "linear" : "cubic-bezier(0.22,0.8,0.2,1)" })), end = all[all.length - 1]; return end.offset < 1 ? [...all, { ...end, offset: 1 }] : all; };
 
 const layer = (name: string) => ({ backgroundImage: `url(/brand/lock/${name}.webp)`, backgroundSize: "100% 100%" });
-const Logo = ({ name, className }: { name: string; className?: string }) => <span className={cn("grid shrink-0 place-items-center rounded-[0.7em] border border-line bg-white text-[#232f3e]", className)}><PlatformMark name={name} className="size-[66%]" /></span>;
+const Logo = ({ name, className }: { name: string; className?: string }) => <span className={cn("grid shrink-0 place-items-center rounded-[0.7em] plate border border-line", className)}><PlatformMark name={name} className="size-[66%]" /></span>;
 const card = "rounded-[1em] bg-surface text-ink shadow-[0_1.4em_3em_-1em_rgb(0_10_22/0.55)] ring-1 ring-black/5 dark:ring-white/10";
 
 /** A small film of what the product does, only on screens that have room for it. The names in it are made up, not live data. It plays three rounds and then rests on the closed lock, where it also stays for who asked for less motion. */

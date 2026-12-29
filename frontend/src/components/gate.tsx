@@ -3,12 +3,12 @@ import { spoken } from "./labels";
 import { Marks, Pitch } from "./pitch";
 import { Avatar } from "./ui";
 
-/** Every step outside the workspace: one deep card on a quiet page, a single picture from edge to edge. The step lies on it as a white sheet, so there is no line where two halves meet. `who` is the account the step is about, `foot` a line under the form. */
+/** Every step outside the workspace: one deep picture over the whole window, whatever its size, with what the product does on the left. The step lies on it as a white sheet on the right, so there is no line where two halves meet. `who` is the account the step is about, `foot` a line under the form. */
 export function Gate({ title, about, who, onOther, foot, children }: { title: string; about?: React.ReactNode; who?: string; onOther?: () => void; foot?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main className="door mx-auto grid min-h-dvh w-full max-w-[96rem] px-[4.4vw] py-[clamp(1rem,4dvh,4rem)] max-lg:max-w-[52rem] max-lg:px-6 max-sm:p-3 sm:content-center">
-      <div className="relative grid overflow-hidden rounded-[1.625rem] shadow-card dark:ring-1 dark:ring-line sm:bg-[var(--deep)] sm:p-3.5 lg:grid-cols-[minmax(0,47fr)_minmax(0,53fr)] lg:grid-rows-[minmax(min-content,clamp(38rem,80dvh,48rem))]">
-      <section className="relative z-20 flex min-w-0 flex-col items-center rounded-[1rem] bg-surface px-6 pb-6 pt-[clamp(1.25rem,4.2dvh,3.5rem)] max-sm:rounded-none max-sm:px-4 lg:pt-6">
+    <main className="door grid min-h-dvh w-full sm:bg-[var(--deep)]">
+      <div className="relative grid min-w-0 overflow-hidden sm:p-3.5 sm:max-lg:grid-rows-[1fr_auto] lg:grid-cols-[minmax(0,54fr)_minmax(0,46fr)]">
+      <section className="relative z-20 flex min-w-0 flex-col items-center rounded-[1.25rem] bg-surface px-6 pb-6 pt-[clamp(1.25rem,4.2dvh,3.5rem)] max-sm:rounded-none max-sm:px-4 lg:order-2 lg:pt-6">
         <img src="/brand/logo.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="mt-auto h-13 w-auto max-sm:h-11 dark:hidden" />
         <img src="/brand/logo-dark.webp" alt="Deep Algorithms" width={721} height={160} draggable={false} className="mt-auto hidden h-13 w-auto max-sm:h-11 dark:block" />
         <div key={title} className="step-in mb-auto w-full max-w-[27rem] pb-6 pt-[clamp(1.25rem,3.6dvh,2.25rem)]">

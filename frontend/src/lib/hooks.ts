@@ -93,12 +93,16 @@ export function useParam(name: string, fallback = ""): [string, (v: string) => v
 export function useSetParams(): (v: Record<string, string>) => void {
   const params = useSearchParams(), router = useRouter(), path = usePathname();
   return useCallback((v) => {
-    const q = new URLSearchParams(Array.from(params.entries()));
+    // Two changes in one press: the second starts from the first, not from the address that is still shown.
+    const from = `${path}?${params}`, q = new URLSearchParams(asked?.from === from ? asked.to : params.toString());
     for (const [k, x] of Object.entries(v)) if (x) q.set(k, x); else q.delete(k);
     if (!("page" in v)) q.delete("page");
+    const mine = asked = { from, to: q.toString() };
+    queueMicrotask(() => { if (asked === mine) asked = null; });
     router.replace(`${path}${q.size ? `?${q}` : ""}`, { scroll: false });
   }, [params, router, path]);
 }
+let asked: { from: string; to: string } | null = null;
 
 export function useDebounced<T>(value: T, ms = 250): T {
   const [v, set] = useState(value);

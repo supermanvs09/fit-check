@@ -1,5 +1,5 @@
 "use client";
-import { BinocularsIcon, FileTextIcon, InfoIcon, PlugsConnectedIcon, PlusCircleIcon, PlusSquareIcon, UserPlusIcon, WrenchIcon } from "@phosphor-icons/react";
+import { BinocularsIcon, FileTextIcon, PlugsConnectedIcon, PlusCircleIcon, PlusSquareIcon, UserPlusIcon, WrenchIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { Logo, Mark } from "./mark";
 import { placeOf, PLACES, type Badges, type Place } from "./places";
 import { Menu, Tip } from "./ui";
 
-const ROW = "nav flex h-10 [@media(max-height:960px)]:md:h-9 items-center gap-3 rounded-md border px-3 text-md font-medium transition-colors max-md:h-11 rail:justify-center rail:px-0";
+const ROW = "nav flex h-10 [@media(max-height:960px)]:md:h-9 tight:h-[2.125rem] items-center gap-3 rounded-md border px-3 text-md tight:text-[0.9rem] tight:gap-2.5 font-medium transition-colors max-md:h-11 rail:justify-center rail:px-0";
 const IDLE = "border-transparent text-ink/85 hover:bg-sunken hover:text-ink", ON = "border-line-strong bg-active text-ink";
 const Cap = ({ children }: { children: React.ReactNode }) => <h2 className="text-xs font-medium uppercase tracking-[0.06em] text-ink-3 rail:sr-only">{children}</h2>;
 const Hr = () => <hr className="mx-3 my-4 border-line rail:mx-1" />;
@@ -77,7 +77,7 @@ function Platforms({ list, rail, all: whole }: { list: Connected[]; rail: boolea
         <ul className="space-y-0.5">
           {(top.length ? top : all.slice(0, 1)).map(([k, x]) => { const on = only === k; return (
             <li key={k}><Named rail={rail} text={on ? "Show all platforms" : `Show only ${n.platform(k)}`}><button type="button" aria-pressed={on} disabled={scope.busy} title={rail ? undefined : on ? "Show all platforms" : `Show only ${n.platform(k)}`} onClick={() => scope.set({ platforms: on ? [] : [k] })} className={cn(ROW, "w-full text-left text-base", on ? ON : IDLE)}>
-              <span className="face relative grid size-6 shrink-0 place-items-center rounded-[6px] border bg-white text-[#111318]"><PlatformMark name={k} className="size-3.5" />{x.bad && <span className="absolute -bottom-1 -right-1 size-2.5 rounded-full border-2 border-side bg-bad" title="Cannot be read right now" />}</span>
+              <span className="face relative grid size-6 shrink-0 place-items-center rounded-[6px] border plate"><PlatformMark name={k} className="size-3.5" />{x.bad && <span className="absolute -bottom-1 -right-1 size-2.5 rounded-full border-2 border-side bg-bad" title="Cannot be read right now" />}</span>
               <span className="min-w-0 flex-1 truncate rail:sr-only">{n.short(k)}</span>
               <span className="num text-ink-2 rail:hidden">{int(x.n)}</span>
             </button></Named></li>); })}
@@ -87,24 +87,24 @@ function Platforms({ list, rail, all: whole }: { list: Connected[]; rail: boolea
   );
 }
 
-/** Everything on the left: the logo, shortcuts, the places, the platforms, help and settings. */
+const PARTS = ["Today", "Identities", "Risks", "Response"] as const;
+/** Everything on the left: the logo, shortcuts, the places in the order of the work, the platforms, integrations and settings. */
 export function Side({ badges, onGo, onPick, rail = false }: { badges?: Badges; onGo?: () => void; onPick?: () => void; rail?: boolean }) {
-  const can = useCan(), path = usePathname(), help = path === "/help", list = useConnections().data, spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} rail={rail} onGo={onGo ?? onPick} />;
+  const can = useCan(), list = useConnections().data, spot = (p: Place) => <Spot key={p.label} p={p} badges={badges} rail={rail} onGo={onGo ?? onPick} />;
   return (
     <>
-      <div className="space-y-3.5 px-3 pb-1 pt-4">
+      <div className="space-y-3.5 px-3 pb-1 pt-4 tight:space-y-2.5 tight:pt-3">
         <Link href="/home" onClick={onGo} aria-label="Deep Algorithms, home" className="flex h-11 items-center rounded-md px-3 transition-opacity hover:opacity-80 rail:justify-center rail:px-0">{rail ? <Mark className="size-9" /> : <Logo />}</Link>
         <QuickActions rail={rail} />
       </div>
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col max-md:overflow-y-auto">
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-4 [scrollbar-width:none] max-md:flex-none max-md:overflow-visible">
-          <ul className="shrink-0 space-y-0.5">{PLACES.filter((p) => p.part === "Work" && (!p.need || can(p.need))).map(spot)}</ul>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-4 tight:pt-3 [scrollbar-width:none] max-md:flex-none max-md:overflow-visible">
+          {PARTS.map((part, i) => <ul key={part} aria-label={part} className={cn("shrink-0 space-y-0.5", i > 0 && "mt-1.5 border-t pt-1.5 [@media(min-height:900px)]:mt-2.5 [@media(min-height:900px)]:pt-2.5")}>{PLACES.filter((p) => p.part === part && (!p.need || can(p.need))).map(spot)}</ul>)}
           {list && <Platforms list={list} rail={rail} all={Boolean(onGo)} />}
         </div>
         <div className="px-3 pb-3">
           <hr className="mx-3 mb-2 border-line rail:mx-1" />
           <ul className="space-y-0.5">
-            <li><Named rail={rail} text="Get help"><Link href="/help" onClick={onGo} aria-current={help ? "page" : undefined} className={cn(ROW, help ? ON : IDLE)}><InfoIcon className="size-5 shrink-0" /><span className="rail:sr-only">Get help</span></Link></Named></li>
             {PLACES.filter((p) => p.part === "Low").map(spot)}
           </ul>
         </div>

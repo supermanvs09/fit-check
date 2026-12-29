@@ -1,5 +1,5 @@
 "use client";
-import { BellIcon, BookOpenTextIcon, CaretDoubleLeftIcon, DesktopIcon, FingerprintIcon, ListChecksIcon, ListIcon, MagnifyingGlassIcon, MoonIcon, SignOutIcon, SunIcon, XIcon } from "@phosphor-icons/react";
+import { BellIcon, BookOpenTextIcon, CaretDoubleLeftIcon, FingerprintIcon, ListChecksIcon, ListIcon, MagnifyingGlassIcon, MoonIcon, SignOutIcon, SunIcon, XIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog as RDialog } from "radix-ui";
@@ -83,7 +83,7 @@ function Finder({ open, onClose }: { open: boolean; onClose: () => void }) {
           <ul id="find" role="listbox" aria-label="Results" className="max-h-[55vh] overflow-y-auto p-2">
             {found.map((f, i) => (
               <li key={f.key} role="option" aria-selected={i === at} ref={i === at ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} onClick={() => pick(i)} onPointerMove={() => setAt(i)} className={cn("flex cursor-pointer items-center gap-3 rounded-md px-3 py-2", i === at && "bg-sunken")}>
-                <span className={cn("grid size-6 shrink-0 place-items-center text-ink-2", "tile" in f && "rounded-[6px] border bg-white text-[#111318]")}>{f.icon}</span>
+                <span className={cn("grid size-6 shrink-0 place-items-center text-ink-2", "tile" in f && "plate rounded-[6px] border")}>{f.icon}</span>
                 <span className="truncate font-medium">{f.label}</span>
                 <span className="ml-auto max-w-[45%] shrink-0 truncate pl-3 text-sm text-ink-2">{f.sub}</span>
               </li>
@@ -96,7 +96,7 @@ function Finder({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-const PHONE = ["Home", "Inventory", "Posture", "Remediation"];
+const PHONE = ["Home", "Alerts", "Inventory", "Remediation"];
 export function Shell({ children }: { children: React.ReactNode }) {
   const me = useMe(), home = useGet<Home>(me.data && !me.data.user.must_change_password ? "/home" : null, undefined, { every: 60_000 }), path = usePathname();
   useFreshAfterRead();
@@ -137,8 +137,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh max-md:bg-surface md:flex md:h-dvh md:gap-3 md:overflow-hidden md:p-2.5 print:block print:h-auto print:overflow-visible print:p-0">
       <title>{`${waiting ? `(${waiting}) ` : ""}${here ? itemOf(path)!.label : workspace.name} · Deep Algorithms`}</title>
       <a href="#main" className="sr-only z-[80] rounded-md bg-brand px-3 py-2 text-on-brand focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
-      <div className={cn("hidden shrink-0 md:flex print:hidden", small && "relative z-40 w-[76px]")}>
-      <aside ref={menu} aria-label="Main menu" data-rail={rail || undefined} className={cn("relative flex shrink-0 flex-col rounded-2xl border bg-side transition-[width] duration-200", rail ? "w-[76px]" : "w-[268px]", over && "shadow-pop")}>
+      <div className={cn("hidden shrink-0 md:flex print:hidden", small && "relative z-40 w-[4.75rem]")}>
+      <aside ref={menu} aria-label="Main menu" data-rail={rail || undefined} className={cn("relative flex shrink-0 flex-col rounded-2xl border bg-side transition-[width] duration-200", rail ? "w-[4.75rem]" : "w-[16.75rem] tight:w-[15.25rem]", over && "shadow-pop")}>
         <Side badges={b} rail={rail} onPick={over ? () => setRail(true) : undefined} />
         <Tip side="right" text={rail ? "Wider menu" : "Narrow menu"}><button type="button" aria-label={rail ? "Wider menu" : "Narrow menu"} aria-expanded={!rail} onClick={fold} className="absolute -right-3.5 top-[24px] z-30 grid size-7 place-items-center rounded-full border bg-surface text-ink-2 shadow-btn transition-colors hover:border-line-strong hover:text-ink"><CaretDoubleLeftIcon className={cn("size-3.5 transition-transform", rail && "rotate-180")} /></button></Tip>
       </aside>
@@ -158,13 +158,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
               items={[
                 { label: <span className="min-w-0"><span className="block truncate font-medium">{user.full_name}</span><span className="block truncate text-sm text-ink-2">{user.email}</span><span className="block truncate text-sm text-ink-2">{workspace.name}</span></span>, href: "/account" },
                 null,
-                { label: "Light", icon: <SunIcon />, disabled: theme === "light", onSelect: () => setTheme("light") }, { label: "Dark", icon: <MoonIcon />, disabled: theme === "dark", onSelect: () => setTheme("dark") }, { label: "Same as this device", icon: <DesktopIcon />, disabled: theme === "system", onSelect: () => setTheme("system") },
+                { label: "Light", icon: <SunIcon />, disabled: theme === "light", onSelect: () => setTheme("light") }, { label: "Dark", icon: <MoonIcon />, disabled: theme === "dark", onSelect: () => setTheme("dark") },
                 null,
                 { label: "How this works", icon: <BookOpenTextIcon />, href: "/help" }, { label: "Sign out", icon: <SignOutIcon />, onSelect: out },
               ]} />
           </div>
         </header>
-        <main id="main" ref={main} tabIndex={-1} onScroll={(e) => { seen.current[path] = e.currentTarget.scrollTop; }} className="outline-none md:min-h-0 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:bg-surface print:overflow-visible print:border-0"><Filled>{children}</Filled></main>
+        <main id="main" ref={main} tabIndex={-1} onScroll={(e) => { seen.current[path] = e.currentTarget.scrollTop; }} className="relative outline-none md:min-h-0 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:bg-surface print:overflow-visible print:border-0"><Filled>{children}</Filled></main>
       </div>
       <nav aria-label="Main, mobile" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-surface px-1 pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
         {PHONE.map((name) => PLACES.find((p) => p.label === name)!).map((p) => {
