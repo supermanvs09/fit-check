@@ -124,6 +124,7 @@ func (a *API) Handler() http.Handler {
 
 	// what needs a decision
 	on("GET /alerts", authz.Read, "ALERTS_LOAD_FAILED", a.alerts)
+	on("GET /alerts/{id}", authz.Read, "ALERT_LOAD_FAILED", a.alert)
 	on("POST /alerts/actions", authz.Write, "ALERT_SAVE_FAILED", a.actOnAlerts)
 	on("POST /alerts/seen", authz.Read, "ALERT_SAVE_FAILED", a.alertsSeen)
 	on("GET /plans", authz.Read, "PLANS_LOAD_FAILED", a.plans)
@@ -143,6 +144,8 @@ func (a *API) Handler() http.Handler {
 	on("GET /behaviour", authz.Read, "BEHAVIOUR_LOAD_FAILED", a.behaviours)
 	on("GET /behaviour/{id}", authz.Read, "BEHAVIOUR_LOAD_FAILED", a.behaviour)
 	on("GET /anomalies", authz.Read, "ANOMALIES_LOAD_FAILED", a.anomalies)
+	on("GET /anomalies/identities", authz.Read, "ANOMALIES_LOAD_FAILED", a.anomalous)
+	on("GET /monitor", authz.Read, "MONITOR_LOAD_FAILED", a.monitor)
 	on("POST /anomalies/actions", authz.Write, "ANOMALY_SAVE_FAILED", a.actOnAnomalies)
 	on("GET /investigations", authz.Read, "INVESTIGATIONS_LOAD_FAILED", a.investigations)
 	on("POST /investigations", authz.Write, "INVESTIGATION_SAVE_FAILED", a.addInvestigation)

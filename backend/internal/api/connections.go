@@ -18,7 +18,7 @@ import (
 )
 
 const connectionCols = `n.id, n.platform, n.scope_type, n.scope_id, n.display_name, n.datacenter_location AS region, n.endpoint_url, n.credential_ref, n.capabilities, n.status, n.environment, n.settings, n.sync_interval_minutes, n.last_full_sync, n.last_error, n.last_checked_at, n.check_result, n.created_by, n.created_at,
-	coalesce((n.settings->>'example')::boolean, false) AS is_example,
+	coalesce((n.settings->>'example')::boolean, false) AS is_example, n.created_by IS NULL AS read_elsewhere,
 	(SELECT count(*) FROM {principal} p WHERE p.connection_id = n.id AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities, (SELECT count(*) FROM {principal} p WHERE p.connection_id = n.id AND p.deleted_at IS NULL AND p.identity_class = 'human') AS people,
 	(SELECT count(*) FROM {credential} k WHERE k.connection_id = n.id AND k.deleted_at IS NULL) AS credentials,
 	(SELECT count(*) FROM {ispm_nhi_findings} f WHERE f.tenant_id = n.tenant_id AND f.connection_id = n.id AND f.status = 'open') AS open_findings,
@@ -26,7 +26,7 @@ const connectionCols = `n.id, n.platform, n.scope_type, n.scope_id, n.display_na
 	(SELECT row_to_json(x) FROM (SELECT r.id, r.status, r.run_type, r.started_at, r.finished_at, r.objects_seen, r.objects_written, r.objects_deleted, r.error_detail->>'message' AS error, r.requested_by FROM {sync_run} r WHERE r.connection_id = n.id ORDER BY r.started_at DESC LIMIT 1) x) AS last_run,
 	(SELECT coalesce(json_agg(json_build_object('id', x.id, 'status', x.status, 'at', x.started_at) ORDER BY x.started_at), '[]') FROM (SELECT r.id, r.status, r.started_at FROM {sync_run} r WHERE r.connection_id = n.id ORDER BY r.started_at DESC LIMIT 14) x) AS recent,
 	coalesce((SELECT s.one_click_enabled FROM {ispm_connection_settings} s WHERE s.tenant_id = n.tenant_id AND s.connection_id = n.id), false) AS one_click,
-	CASE WHEN n.status <> 'suspended' THEN (SELECT greatest(now(), max(r.started_at) + n.sync_interval_minutes * interval '1 minute') FROM {sync_run} r WHERE r.connection_id = n.id) END AS next_read`
+	CASE WHEN n.status <> 'suspended' AND n.created_by IS NOT NULL THEN (SELECT greatest(now(), max(r.started_at) + n.sync_interval_minutes * interval '1 minute') FROM {sync_run} r WHERE r.connection_id = n.id) END AS next_read`
 
 // troubleFirst puts what needs somebody at the top.
 const troubleFirst = "array_position(ARRAY['auth_failed','unreachable','error','degraded','active','suspended'], n.status::text), n.platform, lower(n.display_name), n.id"
@@ -232,17 +232,22 @@ func queue(c *web.Ctx, tx pgx.Tx, connection string) error {
 type savedConnection struct {
 	Platform, Scope, Name, Endpoint, Ref, Status string
 	Settings                                     map[string]any
+	Elsewhere                                    bool // another service keeps it
 }
 
 func (a *API) saved(c *web.Ctx) (string, *savedConnection, error) {
 	var s savedConnection
 	id := c.R.PathValue("id")
-	err := c.DB.Pool.QueryRow(c, c.SQL("SELECT platform, scope_id, display_name, endpoint_url, credential_ref, status, settings FROM {platform_connection} WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL"), c.Tenant.ID, id).Scan(&s.Platform, &s.Scope, &s.Name, &s.Endpoint, &s.Ref, &s.Status, &s.Settings)
+	err := c.DB.Pool.QueryRow(c, c.SQL("SELECT platform, scope_id, display_name, endpoint_url, credential_ref, status, settings, created_by IS NULL FROM {platform_connection} WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL"), c.Tenant.ID, id).Scan(&s.Platform, &s.Scope, &s.Name, &s.Endpoint, &s.Ref, &s.Status, &s.Settings, &s.Elsewhere)
 	if err == pgx.ErrNoRows {
 		return id, nil, web.Missing("CONNECTION_NOT_FOUND", "This connection does not exist any more")
 	}
 	return id, &s, err
 }
+
+// errElsewhere is for a connection that was not added here. The service that
+// keeps it reads it too, and two readers would delete each other's rows.
+var errElsewhere = web.Refuse(409, "READ_ELSEWHERE", "Your discovery service keeps this connection and reads it. Change it there.")
 
 var errExample = web.Refuse(409, "EXAMPLE_DATA", "This is example data. There is no real platform behind it, so there is nothing to read.")
 
@@ -377,6 +382,9 @@ func (a *API) syncNow(c *web.Ctx) (any, error) {
 	}
 	if s.Settings["example"] == true {
 		return nil, errExample
+	}
+	if s.Elsewhere {
+		return nil, errElsewhere
 	}
 	if s.Status == "suspended" {
 		return nil, web.Refuse(409, "CONNECTION_PAUSED", "This connection is paused. Resume it first.")

@@ -201,7 +201,7 @@ func Learn(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time) er
 
 func events(ctx context.Context, tx pgx.Tx, t *store.Tenant, from, to time.Time, principal string, f func(event)) error {
 	sql := `SELECT e.id, e.principal_id, e.platform, p.display_name, e.action, e.result, e.at, coalesce(e.resource,''), coalesce(e.country,''), e.source_ip
-		FROM {activity_event} e JOIN {principal} p ON p.id = e.principal_id WHERE e.tenant_id = $1 AND e.at >= $2 AND e.at < $3`
+		FROM {activity_event} e JOIN {principal} p ON p.id = e.principal_id WHERE e.tenant_id = $1 AND e.at >= $2 AND e.at < $3` + t.Schema.NotWatched("e.connection_id")
 	args := []any{t.ID, from, to}
 	if principal != "" {
 		sql += " AND e.principal_id = $4"

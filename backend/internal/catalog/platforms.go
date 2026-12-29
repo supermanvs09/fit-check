@@ -3,6 +3,8 @@
 // apply to them. The database gets a copy, so that every reader sees the same.
 package catalog
 
+import "strings"
+
 // Platform describes one kind of system that can be connected.
 type Platform struct {
 	Key        string            `json:"key"`
@@ -162,14 +164,14 @@ var SubjectTypes = func() []SubjectType {
 		st("aws", "secret", "Secrets", "credential", true, 3, "aws_secretsmanager_secret", "aws_ssm_securestring"),
 		st("aws", "certificate", "Certificates", "credential", true, 3, "aws_acm_certificate", "aws_iam_server_certificate", "aws_rolesanywhere_cert"),
 
-		st("entra", "service_principal", "Service principals", "principal", true, 1, "entra_service_principal"),
-		st("entra", "managed_identity", "Managed identities", "principal", true, 1, "entra_managed_identity"),
-		st("entra", "application", "App registrations", "principal", true, 2, "entra_app_registration"),
+		st("entra", "service_principal", "Service principals", "principal", true, 1, "entra_service_principal", "service_principal"),
+		st("entra", "managed_identity", "Managed identities", "principal", true, 1, "entra_managed_identity", "managed_identity"),
+		st("entra", "application", "App registrations", "principal", true, 2, "entra_app_registration", "app_registration"),
 		st("entra", "secret", "Secrets", "credential", true, 3, "entra_client_secret", "keyvault_secret"),
 		st("entra", "certificate", "Certificates", "credential", true, 3, "entra_certificate", "keyvault_certificate"),
 		st("entra", "token", "Federated credentials", "credential", true, 3, "entra_federated_credential"),
 
-		st("entra", "person", "People", "principal", false, 6, "entra_user"),
+		st("entra", "person", "People", "principal", false, 6, "entra_user", "user"),
 		st("okta", "person", "People", "principal", false, 6, "okta_user"),
 		st("okta", "application", "Service apps", "principal", true, 2, "okta_service_app", "okta_api_service_integration"),
 		st("okta", "service_account", "Service users", "principal", true, 1, "okta_service_user"),
@@ -230,6 +232,15 @@ var SubjectTypes = func() []SubjectType {
 	}
 	return out
 }()
+
+// Own is this service's name for a type that the NHI monitor wrote. It leaves
+// out the platform: service_principal instead of entra_service_principal.
+func Own(platform, native string) string {
+	if platform == "entra" && !strings.HasPrefix(native, "entra_") && !strings.HasPrefix(native, "keyvault_") && TypeOf(platform, native) != "" {
+		return "entra_" + native
+	}
+	return native
+}
 
 // TypeOf finds the subject type of a platform's own type.
 func TypeOf(platform, native string) string {

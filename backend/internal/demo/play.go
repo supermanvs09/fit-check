@@ -224,6 +224,9 @@ func (w *world) events(from, to time.Time) []behaviour.Event {
 	var out []behaviour.Event
 	weekend := from.Weekday() == time.Saturday || from.Weekday() == time.Sunday
 	for _, c := range w.conns {
+		if c.key == "entra" {
+			continue // the NHI monitor watches it, see monitor.go
+		}
 		for _, n := range c.order {
 			x := c.idents[n]
 			if x == nil || x.profile == nil || len(x.profile.actions) == 0 {
@@ -431,6 +434,11 @@ func Play(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time, tol
 				if _, err := behaviour.Detect(ctx, db, t, to.Add(-time.Second)); err != nil {
 					return err
 				}
+			}
+		}
+		if w.day == 0 {
+			if err := w.watch(ctx, db, t); err != nil {
+				return fmt.Errorf("monitor: %w", err)
 			}
 		}
 		sum, err := engine.Run(ctx, db, t, "schedule", w.now)

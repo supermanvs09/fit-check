@@ -31,9 +31,11 @@ const usage = `nhi: non-human identity security for every platform
   nhi serve                                   run the API and the worker
   nhi migrate                                 create or update all schemas
   nhi tenant add  -slug acme -name "Acme"     add a workspace (-schema for an existing one)
+                                              (-tenant when the data there names more than one company)
   nhi tenant list
   nhi user add    -workspace acme -email a@b.c -role admin   (password from NHI_PASSWORD or the terminal)
   nhi scan        -workspace acme             run the posture engine now
+  nhi check       -workspace acme             which page has its data, and what is missing
   nhi demo                                    add two workspaces with example data
   nhi health                                  ask the running service whether it is well
 
@@ -80,6 +82,7 @@ func run(args []string) error {
 	slug := f.String("slug", "", "short name in the address, for example acme")
 	name := f.String("name", "", "name of the company or person")
 	schema := f.String("schema", "", "data schema, made from the slug when empty")
+	company := f.String("tenant", "", "id of the company in the data that is there already")
 	work := f.String("workspace", "", "slug of the workspace")
 	email := f.String("email", "", "email address")
 	role := f.String("role", "viewer", "admin, operator, analyst or viewer")
@@ -95,7 +98,7 @@ func run(args []string) error {
 		if _, err := db.MigrateRegistry(ctx); err != nil {
 			return err
 		}
-		t, err := setup.Tenant(ctx, db, *slug, *name, *schema, store.TenantSettings{})
+		t, err := setup.TenantAs(ctx, db, *company, *slug, *name, *schema, store.TenantSettings{})
 		if err == nil {
 			fmt.Printf("workspace %s is ready, its data is in the schema %s\n", t.Slug, t.Schema)
 		}
@@ -119,6 +122,15 @@ func run(args []string) error {
 		}
 		fmt.Printf("%s can sign in to %s as %s\n", *email, *work, *role)
 		return nil
+	case "check":
+		t, err := db.TenantBySlug(ctx, *work)
+		if err != nil {
+			return err
+		}
+		if t == nil {
+			return fmt.Errorf("no workspace %q", *work)
+		}
+		return setup.Check(ctx, db, t, os.Stdout)
 	case "scan":
 		t, err := db.TenantBySlug(ctx, *work)
 		if err != nil {

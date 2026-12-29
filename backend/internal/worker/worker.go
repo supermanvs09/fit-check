@@ -23,6 +23,7 @@ import (
 	"github.com/deepalgorithms/nhi/internal/engine"
 	"github.com/deepalgorithms/nhi/internal/ids"
 	"github.com/deepalgorithms/nhi/internal/ingest"
+	"github.com/deepalgorithms/nhi/internal/monitor"
 	"github.com/deepalgorithms/nhi/internal/store"
 )
 
@@ -121,6 +122,10 @@ func (w *Worker) Round(ctx context.Context) error {
 }
 
 func (w *Worker) tenant(ctx context.Context, t *store.Tenant) error {
+	// the tables are another service's: a change there must not stop the rest
+	if err := w.watch(ctx, t); err != nil && ctx.Err() == nil {
+		slog.Error("monitor", "workspace", t.Slug, "err", err)
+	}
 	if err := w.schedule(ctx, t); err != nil {
 		return fmt.Errorf("schedule: %w", err)
 	}
@@ -148,8 +153,11 @@ func (w *Worker) schedule(ctx context.Context, t *store.Tenant) error {
 		WHERE tenant_id = $1 AND status = 'running' AND locked_until < now()`), t.ID); err != nil {
 		return err
 	}
+	// A connection without created_by was not added here: the discovery service
+	// of the company keeps it and reads it. Reading it here too would mark as
+	// deleted whatever only the other one knows.
 	rows, err := w.db.Pool.Query(ctx, t.Schema.SQL(`SELECT c.id, c.platform FROM {platform_connection} c LEFT JOIN LATERAL (SELECT max(started_at) AS at FROM {sync_run} r WHERE r.connection_id = c.id) r ON true
-		WHERE c.tenant_id = $1 AND c.deleted_at IS NULL AND c.status <> 'suspended' AND NOT coalesce((c.settings->>'example')::boolean, false)
+		WHERE c.tenant_id = $1 AND c.deleted_at IS NULL AND c.created_by IS NOT NULL AND c.status <> 'suspended' AND NOT coalesce((c.settings->>'example')::boolean, false)
 			AND (r.at IS NULL OR r.at < now() - make_interval(mins => c.sync_interval_minutes) OR EXISTS (SELECT 1 FROM {remediation_plans} p WHERE p.tenant_id = c.tenant_id AND p.connection_id = c.id AND p.way = 'one_click' AND p.status = 'applied' AND p.applied_at > r.at)) AND NOT EXISTS (SELECT 1 FROM {sync_run} o WHERE o.connection_id = c.id AND o.status IN ('queued','running'))`), t.ID)
 	if err != nil {
 		return err
@@ -185,7 +193,7 @@ func (w *Worker) readOne(ctx context.Context, t *store.Tenant) (bool, error) {
 	var at time.Time
 	err := w.db.Pool.QueryRow(ctx, t.Schema.SQL(`UPDATE {sync_run} r SET status = 'running', started_at = now(), locked_until = now() + interval '30 minutes' FROM {platform_connection} c
 		WHERE c.id = r.connection_id AND r.id = (SELECT q.id FROM {sync_run} q JOIN {platform_connection} k ON k.id = q.connection_id
-			WHERE q.tenant_id = $1 AND q.status = 'queued' AND k.deleted_at IS NULL AND k.platform = ANY($2) ORDER BY q.started_at LIMIT 1 FOR UPDATE OF q SKIP LOCKED)
+			WHERE q.tenant_id = $1 AND q.status = 'queued' AND k.deleted_at IS NULL AND k.created_by IS NOT NULL AND k.platform = ANY($2) ORDER BY q.started_at LIMIT 1 FOR UPDATE OF q SKIP LOCKED)
 		RETURNING r.id, c.id, c.platform, c.endpoint_url, c.scope_id, c.credential_ref, c.settings, r.started_at`), t.ID, own()).Scan(&run, &conn, &platform, &endpoint, &scope, &ref, &settings, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -284,14 +292,14 @@ func (w *Worker) score(ctx context.Context, t *store.Tenant) error {
 	if why == "" {
 		var last *time.Time
 		var fresh, any bool
-		if err := w.db.Pool.QueryRow(ctx, t.Schema.SQL(`SELECT s.at, EXISTS (SELECT 1 FROM {sync_run} r WHERE r.tenant_id = $1 AND r.finished_at > coalesce(s.at, '-infinity')), EXISTS (SELECT 1 FROM {platform_connection} WHERE tenant_id = $1)
+		if err := w.db.Pool.QueryRow(ctx, t.Schema.SQL(`SELECT s.at, EXISTS (SELECT 1 FROM {sync_run} r WHERE r.tenant_id = $1 AND r.finished_at > coalesce(s.at, '-infinity')), EXISTS (SELECT 1 FROM {principal} WHERE tenant_id = $1)
 			FROM (SELECT max(started_at) AS at FROM {ispm_scan_history} WHERE tenant_id = $1) s`), t.ID).Scan(&last, &fresh, &any); err != nil {
 			return err
 		}
 		switch {
 		case fresh:
 			why = "a finished sync"
-		case any && last != nil && time.Since(*last) > 24*time.Hour:
+		case any && (last == nil || time.Since(*last) > 24*time.Hour):
 			why = "schedule"
 		default:
 			return nil
@@ -307,6 +315,15 @@ func (w *Worker) score(ctx context.Context, t *store.Tenant) error {
 	if err == nil {
 		w.Changed(t.ID)
 		slog.Info("posture", "workspace", t.Slug, "score", sum.Score, "open", sum.Open, "why", why)
+	}
+	return err
+}
+
+// watch adds up what the monitor stored since the last time.
+func (w *Worker) watch(ctx context.Context, t *store.Tenant) error {
+	news, err := monitor.Count(ctx, w.db, t)
+	if news {
+		w.Changed(t.ID)
 	}
 	return err
 }

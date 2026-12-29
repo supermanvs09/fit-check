@@ -21,6 +21,10 @@ import (
 
 // ── alerts ──────────────────────────────────────────────────────────────
 
+// alertKinds are the kinds of the posture engine and the worker, and two of the
+// monitor: anomaly is something new for the identity, activity anything else.
+var alertKinds = []string{"score_drop", "critical_finding", "exposed_secret", "anomaly", "activity", "expiring", "sync_failed"}
+
 func (a *API) alerts(c *web.Ctx) (any, error) {
 	p := c.Params()
 	s, err := a.scope(c, p)
@@ -28,21 +32,31 @@ func (a *API) alerts(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	pg, q := p.Page(), p.Text("search")
-	status, kind, severity := p.CSVOf("status", "open", "acknowledged", "closed"), p.CSVOf("kind", "score_drop", "critical_finding", "exposed_secret", "anomaly", "expiring", "sync_failed"), p.CSVOf("severity", "critical", "high", "medium", "low")
-	assigned, subject := p.Text("assigned_to"), p.Text("subject_id")
+	status, kind, severity := p.CSVOf("status", "open", "acknowledged", "closed"), p.CSVOf("kind", alertKinds...), p.CSVOf("severity", "critical", "high", "medium", "low", "info")
+	assigned, subject, about, rule, mode := p.Text("assigned_to"), p.Text("subject_id"), p.CSVOf("about", "app", "user"), p.CSV("rule_id"), p.Enum("mode", "live", "trial")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
+	// an alert on trial comes from a picture that is not trusted yet, so it is
+	// never mixed with the others
+	table := "{all_alert} a"
+	if mode == "trial" {
+		table = "{trial_alert} a"
+	}
 	args := &store.Args{}
 	base := "a.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "a.platform", "a.connection_id")
+	const app = "coalesce(p.identity_class, 'non_human') <> 'human'"
 	counts, err := a.sum(c, `SELECT count(*) FILTER (WHERE status = 'open') AS open, count(*) FILTER (WHERE status = 'acknowledged') AS acknowledged, count(*) FILTER (WHERE status = 'closed') AS closed,
 		count(*) FILTER (WHERE status <> 'closed' AND severity = 'critical') AS critical, count(*) FILTER (WHERE status <> 'closed' AND severity = 'high') AS high,
-		(SELECT coalesce(json_object_agg(kind, n), '{}') FROM (SELECT kind, count(*) AS n FROM {alert} a WHERE `+base+` AND status <> 'closed' GROUP BY 1) k) AS kinds,
-		count(*) FILTER (WHERE created_at > now() - interval '7 days') AS last_7d FROM {alert} a WHERE `+base, args)
+		(SELECT coalesce(json_object_agg(kind, n), '{}') FROM (SELECT kind, count(*) AS n FROM `+table+` WHERE `+base+` AND status <> 'closed' GROUP BY 1) k) AS kinds,
+		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT a.rule_id AS id, min(a.rule_title) AS title, count(*) AS n FROM `+table+` WHERE `+base+` AND a.rule_id IS NOT NULL AND a.status <> 'closed' GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 60) x) AS rules,
+		(SELECT json_build_object(`+bySeverity("app", app)+`, `+bySeverity("user", "p.identity_class = 'human'")+`) FROM `+table+` LEFT JOIN {principal} p ON p.id = a.subject_id WHERE `+base+` AND a.status = 'open' AND a.subject_id <> '') AS open_by,
+		(SELECT count(*) FROM {trial_alert} a WHERE `+base+` AND a.status <> 'closed') AS trial,
+		count(*) FILTER (WHERE last_at > now() - interval '7 days') AS last_7d FROM `+table+` WHERE `+base, args)
 	if err != nil {
 		return nil, err
 	}
-	w := base + search(args, q, "a.title", "a.detail", "a.subject_name") + anyOf(args, "a.status", status) + anyOf(args, "a.kind", kind) + anyOf(args, "a.severity", severity)
+	w := base + search(args, q, "a.title", "a.detail", "a.subject_name", "a.rule_title") + anyOf(args, "a.status", status) + anyOf(args, "a.kind", kind) + anyOf(args, "a.severity", severity) + anyOf(args, "a.rule_id", rule)
 	if assigned == "me" {
 		assigned = c.User.Email
 	}
@@ -52,14 +66,62 @@ func (a *API) alerts(c *web.Ctx) (any, error) {
 	if subject != "" {
 		w += " AND a.subject_id = " + args.Add(subject)
 	}
-	out, err := list(c, pg, "a.id", `a.id, a.kind, a.severity, a.platform, a.connection_id, n.display_name AS connection_name, a.subject_type, nullif(a.subject_id, '') AS subject_id, a.subject_name, a.title, a.detail, a.ref_type, a.ref_id, a.status, a.assigned_to, a.created_at, a.closed_by, a.closed_at,
-		(SELECT o.type FROM {object_index} o WHERE o.id = a.subject_id LIMIT 1) AS type, sp.score, sp.band, sp.owner_team`,
-		"{alert} a LEFT JOIN {platform_connection} n ON n.id = a.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = a.tenant_id AND sp.subject_id = a.subject_id WHERE "+w,
-		"(a.status = 'closed'), a.created_at DESC, a.id", args)
+	if len(about) == 1 {
+		w += " AND a.subject_id <> '' AND " + map[bool]string{true: "", false: "NOT "}[about[0] == "user"] + "EXISTS (SELECT 1 FROM {principal} h WHERE h.id = a.subject_id AND h.identity_class = 'human')"
+	}
+	out, err := list(c, pg, "a.id", `a.id, a.kind, a.severity, a.platform, a.connection_id, n.display_name AS connection_name, a.subject_type, nullif(a.subject_id, '') AS subject_id, a.subject_name, a.title, a.detail, a.ref_type, a.ref_id, a.status, a.assigned_to, a.created_at, a.last_at, a.event_count, a.closed_by, a.closed_at,
+		a.source, a.rule_id, a.rule_title, CASE WHEN a.subject_id <> '' THEN CASE WHEN o.identity_class = 'human' THEN 'user' ELSE 'app' END END AS about, o.type, sp.score, sp.band, coalesce(sp.owner_team, o.owner_team) AS owner_team`,
+		table+` LEFT JOIN {platform_connection} n ON n.id = a.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = a.tenant_id AND sp.subject_id = a.subject_id
+			LEFT JOIN LATERAL (SELECT i.type, i.identity_class, i.owner_team FROM {object_index} i WHERE i.id = a.subject_id LIMIT 1) o ON true WHERE `+w,
+		"(a.status = 'closed'), a.last_at DESC, a.id", args)
 	if m, ok := out.(obj); ok {
 		m["counts"] = counts
 	}
 	return out, err
+}
+
+func bySeverity(name, cond string) string {
+	out := "'" + name + "', json_build_object("
+	for i, s := range []string{"critical", "high", "medium", "low", "info"} {
+		if i > 0 {
+			out += ", "
+		}
+		out += "'" + s + "', count(*) FILTER (WHERE a.severity = '" + s + "' AND " + cond + ")"
+	}
+	return out + ")"
+}
+
+// alert is one alert with the reason for it and the events behind it.
+func (a *API) alert(c *web.Ctx) (any, error) {
+	if err := noParams(c); err != nil {
+		return nil, err
+	}
+	const cols = `SELECT a.id, a.kind, a.severity, a.platform, a.connection_id, n.display_name AS connection_name, nullif(a.subject_id, '') AS subject_id, a.subject_name, a.title, a.detail, a.ref_type, a.ref_id, a.status, a.assigned_to, a.created_at, a.last_at, a.event_count, a.closed_by, a.closed_at,
+			a.source, a.rule_id, a.rule_title, a.about AS rule_about, a.evidence, a.note, CASE WHEN a.subject_id <> '' THEN CASE WHEN o.identity_class = 'human' THEN 'user' ELSE 'app' END END AS about, o.type, sp.score, sp.band, coalesce(sp.owner_team, o.owner_team) AS owner_team, `
+	const from = ` a LEFT JOIN {platform_connection} n ON n.id = a.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = a.tenant_id AND sp.subject_id = a.subject_id
+			LEFT JOIN LATERAL (SELECT i.type, i.identity_class, i.owner_team FROM {object_index} i WHERE i.id = a.subject_id LIMIT 1) o ON true WHERE a.tenant_id = $1 AND a.id = $2`
+	raw, err := c.One(cols+"'live' AS mode FROM {all_alert}"+from+" UNION ALL "+cols+"'trial' AS mode FROM {trial_alert}"+from, c.Tenant.ID, c.R.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, web.Missing("ALERT_NOT_FOUND", "This alert does not exist any more")
+	}
+	out := obj{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	out["events"], err = a.eventsBehind(c, out["source"], c.R.PathValue("id"))
+	return out, err
+}
+
+// eventsBehind are the newest events that belong to an alert of the monitor.
+func (a *API) eventsBehind(c *web.Ctx, source any, id string) (any, error) {
+	if source != "monitor" || !c.Tenant.Schema.Monitored() {
+		return []any{}, nil
+	}
+	return c.List(`SELECT e.id, e.at, e.platform, e.principal_id, e.actor, e.service, e.action, e.resource, e.result, e.error_code, e.is_write, host(e.source_ip) AS ip, e.country, e.user_agent, e.details
+		FROM {all_activity} e WHERE e.tenant_id = $1 AND e.id = ANY(ARRAY(SELECT v.event_id::text FROM {alert_events} v WHERE v.alert_id = $2)) ORDER BY e.at DESC, e.id LIMIT 100`, c.Tenant.ID, id)
 }
 
 func (a *API) alertsSeen(c *web.Ctx) (any, error) {
@@ -127,6 +189,13 @@ func (a *API) actOnAlerts(c *web.Ctx) (any, error) {
 		if err != nil {
 			return err
 		}
+		more, err := decide(c, tx, in, who)
+		if err != nil {
+			return err
+		}
+		for _, r := range more {
+			done = append(done, row{r.ID, r.Title, r.Principal})
+		}
 		n = len(done)
 		word := map[string]string{"acknowledge": "acknowledged", "close": "closed", "reopen": "reopened", "assign": "assigned"}[in.Action]
 		for _, r := range done {
@@ -140,13 +209,41 @@ func (a *API) actOnAlerts(c *web.Ctx) (any, error) {
 			if err := audit.Write(c, tx, c.DB.Registry, audit.By(c, "alert."+word, "alert", r.ID, r.Title, d)); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(c, c.SQL("UPDATE {ispm_subject_posture} p SET open_alerts = (SELECT count(*) FROM {alert} x WHERE x.tenant_id = p.tenant_id AND x.subject_id = p.subject_id AND x.status = 'open') WHERE p.tenant_id = $1 AND p.subject_id = $2"), c.Tenant.ID, r.Subject); err != nil {
+			if _, err := tx.Exec(c, c.SQL("UPDATE {ispm_subject_posture} p SET open_alerts = (SELECT count(*) FROM {all_alert} x WHERE x.tenant_id = p.tenant_id AND x.subject_id = p.subject_id AND x.status = 'open') WHERE p.tenant_id = $1 AND p.subject_id = $2"), c.Tenant.ID, r.Subject); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
 	return obj{"changed": n}, err
+}
+
+type decided struct{ ID, Title, Principal string }
+
+// decide keeps what somebody decided about alerts of the monitor. The rows of
+// the monitor stay as they are: ours lies over them.
+func decide(c *web.Ctx, tx pgx.Tx, in act, who string) ([]decided, error) {
+	if !c.Tenant.Schema.Monitored() {
+		return nil, nil
+	}
+	set := map[string]string{ // status, verdict, assigned_to
+		"acknowledge": "'acknowledged', d.verdict, coalesce(d.assigned_to, a.assigned_to, $3)",
+		"close":       "'closed', d.verdict, d.assigned_to",
+		"reopen":      "'open', NULL, d.assigned_to",
+		"assign":      "coalesce(d.status, CASE WHEN a.status = 'open' THEN 'open' ELSE 'closed' END), d.verdict, nullif($3, '')",
+		"expected":    "'closed', 'expected', d.assigned_to",
+		"suspicious":  "CASE WHEN d.status = 'acknowledged' THEN 'acknowledged' ELSE 'open' END, 'suspicious', d.assigned_to",
+		"new":         "'open', NULL, d.assigned_to",
+	}[in.Action]
+	rows, err := tx.Query(c, c.SQL(`WITH w AS (INSERT INTO {alert_decision} (alert_id, tenant_id, status, verdict, assigned_to, note, decided_by)
+			SELECT a.alert_id, $1, `+set+`, coalesce(nullif($4, ''), d.note, ''), $5 FROM {alerts} a JOIN {platform_connection} c ON c.id = a.connection_id AND c.tenant_id = $1 LEFT JOIN {alert_decision} d ON d.alert_id = a.alert_id
+			WHERE a.alert_id = ANY($2) AND a.mode = 'live' AND $3::text IS NOT NULL
+			ON CONFLICT (alert_id) DO UPDATE SET status = excluded.status, verdict = excluded.verdict, assigned_to = excluded.assigned_to, note = excluded.note, decided_by = excluded.decided_by, decided_at = now() RETURNING alert_id)
+		SELECT a.alert_id::text, a.title::text, coalesce(a.principal_id::text, '') FROM w JOIN {alerts} a USING (alert_id)`), c.Tenant.ID, in.IDs, who, in.Note, c.User.Email)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[decided])
 }
 
 // ── plans ───────────────────────────────────────────────────────────────

@@ -71,8 +71,8 @@ func (a *API) record(c *web.Ctx) (any, error) {
 		WHERE k.tenant_id = $1 AND k.subject_id = $2 ORDER BY array_position(ARRAY['fail','accepted','no_data','pass'], k.status::text), k.points_lost DESC, array_position(ARRAY['critical','high','medium','low'], k.severity::text), k.rule_id`, t, f.id)
 	many("trend", "SELECT snapshot_date AS date, score, band, checks_failed FROM {ispm_subject_posture_daily} WHERE tenant_id = $1 AND subject_id = $2 AND snapshot_date > current_date - 91 ORDER BY 1", t, f.id)
 	many("plans", "SELECT plan_id AS id, number, title, status, created_by, created_at, score_after FROM {remediation_plans} WHERE tenant_id = $1 AND subject_id = $2 ORDER BY created_at DESC LIMIT 20", t, f.id)
-	many("alerts", "SELECT id, kind, severity, title, detail, status, created_at FROM {alert} WHERE tenant_id = $1 AND subject_id = $2 ORDER BY status = 'closed', created_at DESC LIMIT 20", t, f.id)
-	one("counts", `SELECT (SELECT count(*) FROM {object_change} WHERE object_id = $1 OR principal_id = $1) AS changes, (SELECT count(*) FROM {activity_event} WHERE tenant_id = $2 AND principal_id = $1 AND at > now() - interval '30 days') AS activity,
+	many("alerts", "SELECT id, kind, severity, title, detail, status, last_at AS created_at FROM {all_alert} a WHERE tenant_id = $1 AND subject_id = $2 ORDER BY status = 'closed', last_at DESC LIMIT 20", t, f.id)
+	one("counts", `SELECT (SELECT count(*) FROM {object_change} WHERE object_id = $1 OR principal_id = $1) AS changes, (SELECT count(*) FROM {all_activity} e WHERE tenant_id = $2 AND principal_id = $1 AND at > now() - interval '30 days') AS activity,
 		(SELECT count(*) FROM {ispm_subject_links} WHERE tenant_id = $2 AND to_id = $1) AS used_by, (SELECT count(*) FROM {ispm_subject_links} WHERE tenant_id = $2 AND from_id = $1) AS uses`, f.id, t)
 	entitlement := `SELECT e.id, e.source_type, e.source_ref, e.effect, e.actions, e.target_resources, e.conditions, e.is_admin_grant, e.last_used_at`
 	switch f.kind {
@@ -84,7 +84,7 @@ func (a *API) record(c *web.Ctx) (any, error) {
 			WHERE l.tenant_id = $1 AND l.from_id = $2 AND l.relation = 'holds_role' ORDER BY r.is_admin DESC, 2`, t, f.id)
 		many("bindings", `SELECT b.id, b.binding_type, b.workload_ref, b.workload_kind, w.id AS workload_id, coalesce(w.display_name, b.workload_ref) AS workload_name, b.issuer_uri, b.subject_claim, b.is_wildcard_subject, b.bound_network_cidr::text AS bound_network_cidr, b.trust_condition, b.last_used_at, b.sessions
 			FROM {binding} b LEFT JOIN {principal} w ON w.connection_id = $2 AND w.native_id = b.workload_ref AND w.deleted_at IS NULL WHERE b.principal_id = $1 AND b.deleted_at IS NULL ORDER BY b.is_wildcard_subject DESC NULLS LAST, b.sessions DESC LIMIT 200`, f.id, f.conn)
-		one("behaviour", "SELECT status, days_seen, days_needed, events, daily_mean, error_rate, updated_at, (SELECT count(*) FROM {behaviour_anomaly} a WHERE a.principal_id = b.principal_id AND a.status <> 'expected') AS anomalies FROM {behaviour_baseline} b WHERE tenant_id = $1 AND principal_id = $2", t, f.id)
+		one("behaviour", "SELECT status, days_seen, days_needed, events, daily_mean, error_rate, updated_at, (SELECT count(*) FROM {all_anomaly} a WHERE a.principal_id = b.principal_id AND a.status IN ('new','suspicious')) AS anomalies FROM {all_baseline} b WHERE tenant_id = $1 AND principal_id = $2", t, f.id)
 	case "credential":
 		many("leaks", `SELECT f.id, f.code_host, f.repository_path, f.file_path, f.line_number, f.branch, f.commit_hash, f.detection_status, f.verification, f.decision, f.detected_at, f.remediated_at FROM {secret_finding} f JOIN {credential} c ON c.fingerprint = f.fingerprint AND c.tenant_id = f.tenant_id
 			WHERE c.id = $1 ORDER BY f.detected_at DESC LIMIT 50`, f.id)

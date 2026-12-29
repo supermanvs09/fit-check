@@ -35,7 +35,7 @@ func (a *API) activityWhere(c *web.Ctx, p *web.Params, args *store.Args) (string
 		from, window = ptr(time.Now().Add(-short).Truncate(time.Minute)), "24h"
 	}
 	q, principal, ip, action := p.Text("search"), p.Text("principal_id"), p.Text("ip"), p.CSV("action")
-	service, result, country, write := p.CSV("service"), p.CSVOf("result", "success", "denied", "error"), p.CSV("country"), p.Bool("is_write")
+	service, result, country, write := p.CSV("service"), p.CSVOf("result", "success", "denied", "error", "unknown"), p.CSV("country"), p.Bool("is_write")
 	if err := p.Err(); err != nil {
 		return "", nil, err
 	}
@@ -81,13 +81,13 @@ func (a *API) activity(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	from := "{activity_event} e WHERE " + w
+	from := "{all_activity} e WHERE " + w
 	var n int
 	var more bool
 	var rows json.RawMessage
 	own := &store.Args{List: append([]any{}, args.List...)}
 	err = together(func() (err error) { n, more, err = total(c, from, args); return }, func() (err error) {
-		rows, err = c.List(`SELECT e.id, e.at, e.platform, e.connection_id, n.display_name AS connection_name, e.principal_id, e.actor, p.principal_type AS type, e.service, e.action, e.resource, e.result, e.error_code, e.is_write, host(e.source_ip) AS ip, e.country, e.user_agent
+		rows, err = c.List(`SELECT e.id, e.at, e.platform, e.connection_id, n.display_name AS connection_name, e.principal_id, e.actor, p.principal_type AS type, e.service, e.action, e.resource, e.result, e.error_code, e.is_write, host(e.source_ip) AS ip, e.country, e.user_agent, e.details, CASE WHEN p.identity_class = 'human' THEN 'user' ELSE 'app' END AS about
 			FROM (SELECT * FROM `+from+" ORDER BY e.at DESC, e.id LIMIT "+own.Add(pg.Size)+" OFFSET "+own.Add(min(pg.Offset(), countUpTo))+`) e LEFT JOIN {platform_connection} n ON n.id = e.connection_id LEFT JOIN {principal} p ON p.id = e.principal_id ORDER BY e.at DESC, e.id`, own.List...)
 		return
 	})
@@ -117,7 +117,7 @@ func (a *API) activitySummary(c *web.Ctx) (any, error) {
 }
 
 func (a *API) activityExact(c *web.Ctx, w, step string, top func(cols, by, n string) string, args *store.Args) (any, error) {
-	return c.One(`WITH e AS MATERIALIZED (SELECT at, platform, principal_id, actor, service, action, result, is_write, source_ip, country FROM {activity_event} e WHERE `+w+`)
+	return c.One(`WITH e AS MATERIALIZED (SELECT at, platform, principal_id, actor, service, action, result, is_write, source_ip, country FROM {all_activity} e WHERE `+w+`)
 		SELECT count(*) AS total, count(*) FILTER (WHERE result = 'denied') AS denied, count(*) FILTER (WHERE result = 'error') AS errors, count(*) FILTER (WHERE is_write) AS writes, count(DISTINCT principal_id) AS identities, count(DISTINCT source_ip) AS addresses,
 		'`+step+`' AS step, (SELECT coalesce(json_agg(x ORDER BY x.at), '[]') FROM (SELECT date_trunc('`+step+`', at) AS at, count(*) AS total, count(*) FILTER (WHERE result = 'denied') AS denied, count(*) FILTER (WHERE result = 'error') AS errors, count(*) FILTER (WHERE is_write) AS writes FROM e GROUP BY 1) x) AS series,
 		`+top("service AS name, min(platform) AS platform", "service", "8")+` AS services, `+top("action AS name, min(service) AS service, bool_or(is_write) AS is_write", "action", "8")+` AS actions,
@@ -154,26 +154,27 @@ func (a *API) behaviours(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pg, q, status, odd := p.Page(), p.Text("search"), p.CSVOf("status", "learning", "ready", "stale"), p.Bool("has_anomalies")
+	pg, q, status, odd := p.Page(), p.Text("search"), p.CSVOf("status", "learning", "trial", "ready", "stale"), p.Bool("has_anomalies")
+	about := p.CSVOf("about", "app", "user")
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
 	base := "b.tenant_id = " + args.Add(c.Tenant.ID) + " AND p.deleted_at IS NULL" + s.where(args, "p.platform", "p.connection_id")
-	from := "{behaviour_baseline} b JOIN {principal} p ON p.id = b.principal_id"
-	counts, err := a.sum(c, `SELECT count(*) AS total, count(*) FILTER (WHERE b.status = 'ready') AS ready, count(*) FILTER (WHERE b.status = 'learning') AS learning, count(*) FILTER (WHERE b.status = 'stale') AS stale,
-		(SELECT count(*) FROM {behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = $1 AND x.status = 'new' AND p.deleted_at IS NULL`+s.where(&store.Args{List: args.List[:1]}, "p.platform", "p.connection_id")+`) AS to_review FROM `+from+" WHERE "+base, args)
+	from := "{all_baseline} b JOIN {principal} p ON p.id = b.principal_id"
+	counts, err := a.sum(c, `SELECT count(*) AS total, count(*) FILTER (WHERE b.status = 'ready') AS ready, count(*) FILTER (WHERE b.status = 'learning') AS learning, count(*) FILTER (WHERE b.status = 'trial') AS trial, count(*) FILTER (WHERE p.identity_class = 'human') AS users, count(*) FILTER (WHERE p.identity_class <> 'human') AS apps, count(*) FILTER (WHERE b.status = 'stale') AS stale,
+		(SELECT count(*) FROM {all_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = $1 AND x.status = 'new' AND p.deleted_at IS NULL`+s.where(&store.Args{List: args.List[:1]}, "p.platform", "p.connection_id")+`) AS to_review FROM `+from+" WHERE "+base, args)
 	if err != nil {
 		return nil, err
 	}
-	from += " LEFT JOIN (SELECT principal_id, count(*) AS n FROM {behaviour_anomaly} WHERE tenant_id = $1 AND status <> 'expected' AND last_at > now() - interval '30 days' GROUP BY 1) x ON x.principal_id = b.principal_id"
-	w := base + search(args, q, "p.display_name", "p.native_id") + anyOf(args, "b.status", status)
+	from += " LEFT JOIN (SELECT principal_id, count(*) AS n FROM {all_anomaly} a WHERE tenant_id = $1 AND status IN ('new','suspicious') AND last_at > now() - interval '30 days' GROUP BY 1) x ON x.principal_id = b.principal_id"
+	w := base + search(args, q, "p.display_name", "p.native_id") + anyOf(args, "b.status", status) + aboutIs(about)
 	if odd != nil {
 		w += " AND (x.n IS NOT NULL) = " + args.Add(*odd)
 	}
-	out, err := list(c, pg, "p.id", `p.id, p.display_name AS name, p.platform, p.principal_type AS type, p.owner_team, n.display_name AS connection_name, b.status, b.days_seen, b.days_needed, b.events, b.daily_mean, b.daily_stddev, b.error_rate, b.updated_at, p.last_active_at,
+	out, err := list(c, pg, "p.id", `p.id, p.display_name AS name, p.platform, p.principal_type AS type, `+aboutCol+`, p.owner_team, n.display_name AS connection_name, b.source, b.status, b.status_since, b.days_seen, b.days_needed, b.events, b.daily_mean, b.daily_stddev, b.error_rate, b.updated_at, p.last_active_at,
 		coalesce(x.n, 0) AS anomalies, (SELECT coalesce(json_agg(x->>'name'), '[]') FROM (SELECT x FROM jsonb_array_elements(b.actions) WITH ORDINALITY t(x, o) ORDER BY o LIMIT 3) y) AS top_actions, jsonb_path_query_array(b.actions, '$[0]') AS actions, jsonb_path_query_array(b.resources, '$[0]') AS resources, jsonb_path_query_array(b.networks, '$[0]') AS networks, jsonb_path_query_array(b.countries, '$[0 to 2]') AS countries,
-		(SELECT coalesce(json_object_agg(z.kind, json_build_object('count', z.n, 'names', z.names)), '{}') FROM (SELECT y.kind, count(*) AS n, (array_agg(y.observed ORDER BY y.last_at DESC))[1:3] AS names FROM {behaviour_anomaly} y WHERE x.n IS NOT NULL AND y.principal_id = p.id AND y.status <> 'expected' AND y.last_at > now() - interval '30 days' GROUP BY 1) z) AS fresh,
+		(SELECT coalesce(json_object_agg(z.kind, json_build_object('count', z.n, 'names', z.names)), '{}') FROM (SELECT y.kind, count(*) AS n, (array_agg(y.observed ORDER BY y.last_at DESC))[1:3] AS names FROM {all_anomaly} y WHERE x.n IS NOT NULL AND y.principal_id = p.id AND y.status IN ('new','suspicious') AND y.last_at > now() - interval '30 days' GROUP BY 1) z) AS fresh,
 		json_build_object('actions', jsonb_array_length(b.actions), 'resources', jsonb_array_length(b.resources), 'networks', jsonb_array_length(b.networks), 'countries', jsonb_array_length(b.countries)) AS seen,
 		(SELECT json_build_object('peak', coalesce(max(e.total), 0), 'calls', coalesce(sum(e.total), 0), 'failed', coalesce(sum(e.denied + e.errors), 0)) FROM generate_series((now() AT TIME ZONE 'UTC')::date - 6, (now() AT TIME ZONE 'UTC')::date, interval '1 day') d JOIN {activity_daily} e ON e.tenant_id = p.tenant_id AND e.kind = 'identity' AND e.day = d::date AND e.connection_id = p.connection_id AND e.name = p.id) AS week,
 		(SELECT json_agg(n ORDER BY h) FROM (SELECT (o - 1) % 24 AS h, sum(v::int) AS n FROM jsonb_array_elements_text(b.hours) WITH ORDINALITY t(v, o) GROUP BY 1) z) AS by_hour`,
@@ -184,48 +185,133 @@ func (a *API) behaviours(c *web.Ctx) (any, error) {
 	return out, err
 }
 
-const anomalyCols = `x.id, x.principal_id, p.display_name AS principal_name, p.principal_type AS type, x.platform, x.kind, x.severity, x.title, x.observed, x.expected, x.score, x.first_at, x.last_at, x.event_count, x.status, x.decided_by, x.decided_at, x.note`
+// aboutCol tells apps from people in the words of the pages.
+const aboutCol = "CASE WHEN p.identity_class = 'human' THEN 'user' ELSE 'app' END AS about"
+
+func aboutIs(v []string) string {
+	if len(v) != 1 {
+		return ""
+	}
+	return " AND p.identity_class " + map[string]string{"user": "= 'human'", "app": "<> 'human'"}[v[0]]
+}
+
+// What was new stands beside what is usual: usual lists the values seen most,
+// by_hour how much an identity does in each hour of the day.
+const anomalyCols = `x.id, x.principal_id, p.display_name AS principal_name, p.principal_type AS type, ` + aboutCol + `, x.platform, x.kind, x.severity, x.title, coalesce((SELECT h.networks->>x.observed FROM {monitor_habit} h WHERE x.signal = 'asn' AND h.principal_id = x.principal_id), x.observed) AS observed, x.expected, x.score, x.first_at, x.last_at, x.event_count, x.status, x.decided_by, x.decided_at, x.note,
+	x.source, x.signal, x.rule_id, x.rule_title, x.about AS rule_about, x.evidence,
+	CASE WHEN x.source = 'monitor' THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('name', coalesce((SELECT h.networks->>(n->>'value') FROM {monitor_habit} h WHERE x.signal = 'asn' AND h.principal_id = x.principal_id), n->>'value'), 'days', n->'days') ORDER BY o), '[]') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(x.evidence->'normal') = 'array' THEN x.evidence->'normal' ELSE '[]' END) WITH ORDINALITY t(n, o) WHERE o <= 6)
+		ELSE (SELECT jsonb_path_query_array(CASE x.kind WHEN 'new_action' THEN b.actions WHEN 'new_resource' THEN b.resources WHEN 'new_network' THEN b.networks WHEN 'new_country' THEN b.countries ELSE '[]' END, '$[0 to 5]') FROM {behaviour_baseline} b WHERE b.tenant_id = x.tenant_id AND b.principal_id = x.principal_id) END AS usual,
+	CASE WHEN x.kind = 'unusual_hour' THEN (SELECT json_agg(n ORDER BY h) FROM (SELECT (o - 1) % 24 AS h, sum(v::int) AS n FROM jsonb_array_elements_text(CASE WHEN x.source = 'monitor' THEN (SELECT h.hours FROM {monitor_habit} h WHERE h.principal_id = x.principal_id) ELSE (SELECT b.hours FROM {behaviour_baseline} b WHERE b.tenant_id = x.tenant_id AND b.principal_id = x.principal_id) END) WITH ORDINALITY t(v, o) GROUP BY 1) z) END AS by_hour`
 
 func (a *API) behaviour(c *web.Ctx) (any, error) {
 	if err := noParams(c); err != nil {
 		return nil, err
 	}
-	raw, err := c.One(`SELECT p.id, p.display_name AS name, p.platform, p.principal_type AS type, p.owner_team, b.status, b.version, b.learned_from, b.learned_to, b.days_seen, b.days_needed, b.events, b.daily_mean, b.daily_stddev, b.error_rate, b.actions, b.resources, b.networks, b.countries, b.hours, b.updated_at,
+	raw, err := c.One(`SELECT p.id, p.display_name AS name, p.platform, p.principal_type AS type, `+aboutCol+`, p.owner_team, b.source, b.status, b.status_since, b.version, b.learned_from, b.learned_to, b.days_seen, b.days_needed, b.events, b.daily_mean, b.daily_stddev, b.error_rate, b.actions, b.resources, b.networks, b.countries, b.hours, b.updated_at,
 			(SELECT json_agg(json_build_object('date', d::date, 'count', (SELECT coalesce(sum(e.total), 0) FROM {activity_daily} e WHERE e.tenant_id = p.tenant_id AND e.kind = 'identity' AND e.day = d::date AND e.connection_id = p.connection_id AND e.name = p.id)) ORDER BY d) FROM generate_series(current_date - 29, current_date, interval '1 day') d) AS daily,
 			(SELECT json_build_object('peak', coalesce(max(e.total), 0), 'calls', coalesce(sum(e.total), 0), 'failed', coalesce(sum(e.denied + e.errors), 0)) FROM generate_series((now() AT TIME ZONE 'UTC')::date - 6, (now() AT TIME ZONE 'UTC')::date, interval '1 day') d JOIN {activity_daily} e ON e.tenant_id = p.tenant_id AND e.kind = 'identity' AND e.day = d::date AND e.connection_id = p.connection_id AND e.name = p.id) AS week,
-			(SELECT coalesce(json_agg(y), '[]') FROM (SELECT `+strings.ReplaceAll(anomalyCols, "p.display_name AS principal_name, p.principal_type AS type, ", "")+` FROM {behaviour_anomaly} x WHERE x.principal_id = p.id ORDER BY x.last_at DESC LIMIT 50) y) AS anomalies
-		FROM {principal} p LEFT JOIN {behaviour_baseline} b ON b.principal_id = p.id AND b.tenant_id = p.tenant_id WHERE p.tenant_id = $1 AND p.id = $2`, c.Tenant.ID, c.R.PathValue("id"))
+			(SELECT coalesce(json_agg(y), '[]') FROM (SELECT `+strings.ReplaceAll(anomalyCols, "p.display_name AS principal_name, p.principal_type AS type, "+aboutCol+", ", "")+` FROM {all_anomaly} x WHERE x.principal_id = p.id ORDER BY x.last_at DESC LIMIT 50) y) AS anomalies, `+a.signals(c)+` AS signals
+		FROM {principal} p LEFT JOIN {all_baseline} b ON b.principal_id = p.id AND b.tenant_id = p.tenant_id WHERE p.tenant_id = $1 AND p.id = $2`, c.Tenant.ID, c.R.PathValue("id"))
 	if err == nil && raw == nil {
 		return nil, web.Missing("IDENTITY_NOT_FOUND", "This identity does not exist any more")
 	}
 	return raw, err
 }
 
-func (a *API) anomalies(c *web.Ctx) (any, error) {
+// signals is everything the monitor has learned about one identity: for each
+// thing it looks at, the values it takes as normal and those it does not yet.
+func (a *API) signals(c *web.Ctx) string {
+	if !c.Tenant.Schema.Monitored() {
+		return "'[]'::json"
+	}
+	return `(SELECT coalesce(json_agg(json_build_object('signal', s.signal, 'values', s.values, 'total', s.total) ORDER BY s.signal), '[]') FROM (SELECT v.signal::text AS signal, count(*) AS total, (json_agg(json_build_object('value', coalesce(CASE WHEN v.signal = 'asn' THEN (SELECT h.networks->>v.value::text FROM {monitor_habit} h WHERE h.principal_id = v.principal_id) END, v.value), 'status', v.status, 'count', v.count, 'first_seen', v.first_seen, 'last_seen', v.last_seen,
+			'days', CASE WHEN jsonb_typeof(v.days::jsonb) = 'array' THEN jsonb_array_length(v.days::jsonb) END) ORDER BY (v.status = 'learned'), v.count DESC, v.value) FILTER (WHERE v.nth <= 30)) AS values
+		FROM (SELECT v.*, row_number() OVER (PARTITION BY v.signal ORDER BY (v.status = 'learned'), v.count DESC, v.value) AS nth FROM {baseline_values} v WHERE v.principal_id = p.id) v GROUP BY 1) s)`
+}
+
+// anomalyWhere reads what the two lists of unusual behaviour have in common.
+func (a *API) anomalyWhere(c *web.Ctx, args *store.Args) (from, base, w string, pg web.Page, err error) {
 	p := c.Params()
 	s, err := a.scope(c, p)
 	if err != nil {
-		return nil, err
+		return
 	}
-	pg, status, kind, severity, principal, q := p.Page(), p.CSVOf("status", "new", "expected", "suspicious"), p.CSV("kind"), p.CSVOf("severity", "critical", "high", "medium", "low"), p.Text("principal_id"), p.Text("search")
-	if err := p.Err(); err != nil {
-		return nil, err
+	pg = p.Page()
+	status, kind, severity, principal, q := p.CSVOf("status", "new", "expected", "suspicious", "closed"), p.CSV("kind"), p.CSVOf("severity", "critical", "high", "medium", "low", "info"), p.Text("principal_id"), p.Text("search")
+	about, mode := p.CSVOf("about", "app", "user"), p.Enum("mode", "live", "trial")
+	if err = p.Err(); err != nil {
+		return
 	}
-	args := &store.Args{}
-	base := "x.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "x.platform", "p.connection_id")
-	counts, err := a.sum(c, "SELECT count(*) FILTER (WHERE x.status = 'new') AS new, count(*) FILTER (WHERE x.status = 'suspicious') AS suspicious, count(*) FILTER (WHERE x.status = 'expected') AS expected FROM {behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE "+base, args)
-	if err != nil {
-		return nil, err
+	from = "{all_anomaly} x JOIN {principal} p ON p.id = x.principal_id"
+	if mode == "trial" {
+		from = "{trial_anomaly} x JOIN {principal} p ON p.id = x.principal_id"
 	}
-	w := base + anyOf(args, "x.status", status) + anyOf(args, "x.kind", kind) + anyOf(args, "x.severity", severity) + search(args, q, "p.display_name", "x.observed", "x.title")
+	base = "x.tenant_id = " + args.Add(c.Tenant.ID) + s.where(args, "x.platform", "p.connection_id")
+	w = base + anyOf(args, "x.status", status) + anyOf(args, "x.kind", kind) + anyOf(args, "x.severity", severity) + aboutIs(about) + search(args, q, "p.display_name", "x.observed", "x.title")
 	if principal != "" {
 		w += " AND x.principal_id = " + args.Add(principal)
 	}
-	out, err := list(c, pg, "x.id", anomalyCols, "{behaviour_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE "+w, "(x.status = 'new') DESC, array_position(ARRAY['critical','high','medium','low'], x.severity::text), x.last_at DESC, x.id", args)
+	return
+}
+
+// anomalyCounts are the numbers above both lists, whatever is filtered.
+func (a *API) anomalyCounts(c *web.Ctx, from, base string, args *store.Args) (any, error) {
+	return a.sum(c, `SELECT count(*) FILTER (WHERE x.status = 'new') AS new, count(*) FILTER (WHERE x.status = 'suspicious') AS suspicious, count(*) FILTER (WHERE x.status = 'expected') AS expected, count(*) FILTER (WHERE x.status = 'closed') AS closed,
+		count(DISTINCT x.principal_id) FILTER (WHERE x.status = 'new') AS identities, (SELECT count(*) FROM {trial_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE `+base+`) AS trial FROM `+from+" WHERE "+base, args)
+}
+
+func (a *API) anomalies(c *web.Ctx) (any, error) {
+	return a.odd(c, func(pg web.Page, from, w string, args *store.Args) (any, error) {
+		return list(c, pg, "x.id", anomalyCols, from+" WHERE "+w, "(x.status = 'new') DESC, "+worst+", x.last_at DESC, x.id", args)
+	})
+}
+
+const worst = "array_position(ARRAY['critical','high','medium','low','info'], x.severity)"
+
+// anomalous lists the identities behind the same entries, one row each, so
+// that a person can judge one identity after the other.
+func (a *API) anomalous(c *web.Ctx) (any, error) {
+	return a.odd(c, func(pg web.Page, from, w string, args *store.Args) (any, error) {
+		return list(c, pg, "", `g.principal_id, p.display_name AS name, p.platform, p.principal_type AS type, `+aboutCol+`, p.owner_team, p.is_privileged, p.last_active_at, n.display_name AS connection_name, g.count, g.waiting, (ARRAY['critical','high','medium','low','info'])[g.worst] AS severity, g.last_at, g.kinds, sp.score, sp.band, b.status AS baseline, b.source`,
+			`(SELECT x.principal_id, count(*) AS count, count(*) FILTER (WHERE x.status = 'new') AS waiting, min(`+worst+`) AS worst, max(x.last_at) AS last_at, array_agg(DISTINCT x.kind) AS kinds FROM `+from+" WHERE "+w+` GROUP BY 1) g JOIN {principal} p ON p.id = g.principal_id
+				LEFT JOIN {platform_connection} n ON n.id = p.connection_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = p.tenant_id AND sp.subject_id = p.id LEFT JOIN {all_baseline} b ON b.tenant_id = p.tenant_id AND b.principal_id = p.id WHERE true`,
+			"(g.waiting > 0) DESC, g.worst, g.last_at DESC, g.principal_id", args)
+	})
+}
+
+func (a *API) odd(c *web.Ctx, f func(web.Page, string, string, *store.Args) (any, error)) (any, error) {
+	args := &store.Args{}
+	from, base, w, pg, err := a.anomalyWhere(c, args)
+	if err != nil {
+		return nil, err
+	}
+	own := &store.Args{List: args.List[:highest(base)]}
+	counts, err := a.anomalyCounts(c, from, base, own)
+	if err != nil {
+		return nil, err
+	}
+	out, err := f(pg, from, w, args)
 	if m, ok := out.(obj); ok {
 		m["counts"] = counts
 	}
 	return out, err
+}
+
+// highest is the highest number of a bind parameter in a condition.
+func highest(sql string) int {
+	n := 0
+	for i := 0; i < len(sql); i++ {
+		if sql[i] != '$' {
+			continue
+		}
+		v := 0
+		for i+1 < len(sql) && sql[i+1] >= '0' && sql[i+1] <= '9' {
+			i++
+			v = v*10 + int(sql[i]-'0')
+		}
+		n = max(n, v)
+	}
+	return n
 }
 
 func (a *API) actOnAnomalies(c *web.Ctx) (any, error) {
@@ -246,6 +332,13 @@ func (a *API) actOnAnomalies(c *web.Ctx) (any, error) {
 		done, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
 		if err != nil {
 			return err
+		}
+		more, err := decide(c, tx, in, c.User.Email)
+		if err != nil {
+			return err
+		}
+		for _, r := range more {
+			done = append(done, row(r))
 		}
 		n = len(done)
 		for _, r := range done {
@@ -366,14 +459,14 @@ func (a *API) investigation(c *web.Ctx) (any, error) {
 	id := c.R.PathValue("id")
 	raw, err := c.One(`SELECT i.*, (SELECT coalesce(json_agg(x), '[]') FROM (SELECT n.id, n.kind, n.body, n.event_id, n.author, n.at FROM {investigation_note} n WHERE n.investigation_id = i.id ORDER BY n.id DESC) x) AS notes,
 			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT p.id, p.display_name AS name, p.platform, p.principal_type AS type, p.owner_team, p.is_privileged, p.last_active_at, sp.score, sp.band, s.added_by, s.added_at,
-				(SELECT count(*) FROM {activity_event} e WHERE e.tenant_id = i.tenant_id AND e.principal_id = p.id AND e.at >= i.window_from AND e.at <= i.window_to) AS events,
-				(SELECT count(*) FROM {behaviour_anomaly} y WHERE y.principal_id = p.id AND y.last_at >= i.window_from AND y.first_at <= i.window_to) AS anomalies
+				(SELECT count(*) FROM {all_activity} e WHERE e.tenant_id = i.tenant_id AND e.principal_id = p.id AND e.at >= i.window_from AND e.at <= i.window_to) AS events,
+				(SELECT count(*) FROM {all_anomaly} y WHERE y.principal_id = p.id AND y.last_at >= i.window_from AND y.first_at <= i.window_to) AS anomalies
 				FROM {investigation_subject} s JOIN {principal} p ON p.id = s.principal_id LEFT JOIN {ispm_subject_posture} sp ON sp.tenant_id = i.tenant_id AND sp.subject_id = p.id WHERE s.investigation_id = i.id ORDER BY s.added_at, p.id) x) AS subjects,
 			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT DISTINCT ON (o.id) o.id, o.name, o.kind, o.type, o.platform, l.relation, r.sensitivity, l.attributes->'writes' AS writes FROM {investigation_subject} s JOIN {ispm_subject_links} l ON l.tenant_id = i.tenant_id AND l.from_id = s.principal_id AND l.relation IN ('can_reach','reads_secret','holds_role')
 				JOIN {object_index} o ON o.id = l.to_id LEFT JOIN {resource} r ON r.id = o.id WHERE s.investigation_id = i.id ORDER BY o.id LIMIT 100) x) AS reach,
 			(SELECT coalesce(json_agg(x), '[]') FROM (SELECT host(e.source_ip) AS ip, e.country, count(*) AS events, count(*) FILTER (WHERE e.result = 'denied') AS denied, min(e.at) AS first_at, max(e.at) AS last_at,
-				NOT EXISTS (SELECT 1 FROM {activity_event} b WHERE b.tenant_id = i.tenant_id AND b.principal_id IN (SELECT principal_id FROM {investigation_subject} WHERE investigation_id = i.id) AND b.source_ip = e.source_ip AND b.at < i.window_from) AS is_new
-				FROM {activity_event} e WHERE e.tenant_id = i.tenant_id AND e.at >= i.window_from AND e.at <= i.window_to AND e.principal_id IN (SELECT principal_id FROM {investigation_subject} WHERE investigation_id = i.id) AND e.source_ip IS NOT NULL
+				NOT EXISTS (SELECT 1 FROM {all_activity} b WHERE b.tenant_id = i.tenant_id AND b.principal_id IN (SELECT principal_id FROM {investigation_subject} WHERE investigation_id = i.id) AND b.source_ip = e.source_ip AND b.at < i.window_from) AS is_new
+				FROM {all_activity} e WHERE e.tenant_id = i.tenant_id AND e.at >= i.window_from AND e.at <= i.window_to AND e.principal_id IN (SELECT principal_id FROM {investigation_subject} WHERE investigation_id = i.id) AND e.source_ip IS NOT NULL
 				GROUP BY e.source_ip, e.country ORDER BY 7 DESC, 3 DESC LIMIT 30) x) AS addresses
 		FROM {investigation} i WHERE i.tenant_id = $1 AND i.id = $2`, c.Tenant.ID, id)
 	if err != nil {
@@ -385,11 +478,11 @@ func (a *API) investigation(c *web.Ctx) (any, error) {
 	// one line of time: what looked odd, what was changed, and every refused or writing call
 	line, err := c.List(`WITH i AS (SELECT * FROM {investigation} WHERE id = $2), s AS (SELECT principal_id FROM {investigation_subject} WHERE investigation_id = $2)
 		SELECT * FROM (
-			SELECT 'anomaly' AS kind, x.id, x.first_at AS at, x.principal_id, p.display_name AS name, x.title, x.observed AS detail, x.severity FROM {behaviour_anomaly} x JOIN s USING (principal_id) JOIN {principal} p ON p.id = x.principal_id, i WHERE x.last_at >= i.window_from AND x.first_at <= i.window_to
+			SELECT 'anomaly' AS kind, x.id, x.first_at AS at, x.principal_id, p.display_name AS name, x.title, x.observed AS detail, x.severity FROM {all_anomaly} x JOIN s USING (principal_id) JOIN {principal} p ON p.id = x.principal_id, i WHERE x.last_at >= i.window_from AND x.first_at <= i.window_to
 			UNION ALL SELECT 'change', o.id::text, o.detected_at, coalesce(o.principal_id, o.object_id), o.display_name, o.change_type || ' ' || replace(o.object_class, '_', ' '), coalesce(o.actor, ''), NULL FROM {object_change} o, i WHERE o.tenant_id = $1 AND (o.principal_id IN (SELECT principal_id FROM s) OR o.object_id IN (SELECT principal_id FROM s)) AND o.detected_at BETWEEN i.window_from AND i.window_to
-			UNION ALL SELECT 'alert', l.id, l.created_at, l.subject_id, l.subject_name, l.title, l.detail, l.severity FROM {alert} l, i WHERE l.tenant_id = $1 AND l.subject_id IN (SELECT principal_id FROM s) AND l.created_at BETWEEN i.window_from AND i.window_to
-			UNION ALL (SELECT 'event', e.id, e.at, e.principal_id, e.actor, e.action, concat_ws(', ', nullif(e.resource, ''), host(e.source_ip), e.country, CASE e.result WHEN 'denied' THEN 'refused' WHEN 'error' THEN 'failed' END), CASE WHEN e.result = 'denied' THEN 'medium' END FROM {activity_event} e, i
-				WHERE e.tenant_id = $1 AND e.principal_id IN (SELECT principal_id FROM s) AND e.at BETWEEN i.window_from AND i.window_to AND (e.result = 'denied' OR EXISTS (SELECT 1 FROM {behaviour_anomaly} x WHERE x.principal_id = e.principal_id AND e.at BETWEEN x.first_at AND x.last_at)) ORDER BY e.at DESC LIMIT 200)
+			UNION ALL SELECT 'alert', l.id, l.created_at, l.subject_id, l.subject_name, l.title, l.detail, l.severity FROM {all_alert} l, i WHERE l.tenant_id = $1 AND l.subject_id IN (SELECT principal_id FROM s) AND l.created_at BETWEEN i.window_from AND i.window_to
+			UNION ALL (SELECT 'event', e.id, e.at, e.principal_id, e.actor, e.action, concat_ws(', ', nullif(e.resource, ''), host(e.source_ip), e.country, CASE e.result WHEN 'denied' THEN 'refused' WHEN 'error' THEN 'failed' END), CASE WHEN e.result = 'denied' THEN 'medium' END FROM {all_activity} e, i
+				WHERE e.tenant_id = $1 AND e.principal_id IN (SELECT principal_id FROM s) AND e.at BETWEEN i.window_from AND i.window_to AND (e.result = 'denied' OR EXISTS (SELECT 1 FROM {all_anomaly} x WHERE x.principal_id = e.principal_id AND e.at BETWEEN x.first_at AND x.last_at)) ORDER BY e.at DESC LIMIT 200)
 		) t ORDER BY at DESC, kind LIMIT 300`, c.Tenant.ID, id)
 	if err != nil {
 		return nil, err

@@ -180,9 +180,12 @@ func load(ctx context.Context, tx pgx.Tx, s store.Schema, tenant string, now tim
 			&p.Enabled, &p.Privileged, &p.Created, &p.Active, &p.FirstSeen, &raw, &gone); err != nil {
 			return err
 		}
-		p.Facts = object(raw)
+		p.Type, p.Facts = catalog.Own(p.Platform, p.Type), object(raw)
 		if p.Class == "human" {
 			mail, _ := p.Facts["email"].(string)
+			if mail == "" && strings.Contains(p.Name, "@") { // the monitor names people by their sign-in
+				mail = p.Name
+			}
 			if mail = strings.ToLower(mail); mail != "" {
 				if gone || !p.Enabled {
 					w.gonePeople[mail] = true

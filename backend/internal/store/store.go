@@ -48,7 +48,8 @@ func NewSchema(name string) (Schema, error) {
 func (s Schema) String() string { return s.name }
 
 // SQL puts the schema in front of every table written as {table}:
-// "SELECT * FROM {principal}" becomes "SELECT * FROM acme.principal".
+// "SELECT * FROM {principal}" becomes "SELECT * FROM acme.principal". The few
+// names of monitor.go stand for more than one table.
 func (s Schema) SQL(q string) string {
 	if s.name == "" {
 		panic("store: query without a schema")
@@ -58,6 +59,11 @@ func (s Schema) SQL(q string) string {
 	for i := 0; i < len(q); i++ {
 		if q[i] == '{' {
 			if j := strings.IndexByte(q[i:], '}'); j > 1 && tableName(q[i+1:i+j]) {
+				if both, ok := s.combine(q[i+1 : i+j]); ok {
+					b.WriteString(both)
+					i += j
+					continue
+				}
 				b.WriteString(s.name)
 				b.WriteByte('.')
 				b.WriteString(q[i+1 : i+j])
@@ -286,12 +292,12 @@ func scanTenant(row pgx.Row) (*Tenant, error) {
 
 // TenantBySlug finds a tenant by its workspace name; nil when there is none.
 func (d *DB) TenantBySlug(ctx context.Context, slug string) (*Tenant, error) {
-	return noRows(scanTenant(d.Pool.QueryRow(ctx, d.Registry.SQL("SELECT "+tenantCols+" FROM {tenant} WHERE slug = $1"), slug)))
+	return d.looked(ctx)(scanTenant(d.Pool.QueryRow(ctx, d.Registry.SQL("SELECT "+tenantCols+" FROM {tenant} WHERE slug = $1"), slug)))
 }
 
 // TenantByID finds a tenant by id; nil when there is none.
 func (d *DB) TenantByID(ctx context.Context, id string) (*Tenant, error) {
-	return noRows(scanTenant(d.Pool.QueryRow(ctx, d.Registry.SQL("SELECT "+tenantCols+" FROM {tenant} WHERE tenant_id = $1"), id)))
+	return d.looked(ctx)(scanTenant(d.Pool.QueryRow(ctx, d.Registry.SQL("SELECT "+tenantCols+" FROM {tenant} WHERE tenant_id = $1"), id)))
 }
 
 // Tenants lists every tenant that is in use.
@@ -309,7 +315,23 @@ func (d *DB) Tenants(ctx context.Context) ([]*Tenant, error) {
 		}
 		out = append(out, t)
 	}
+	rows.Close()
+	for _, t := range out {
+		if err := d.Look(ctx, t.Schema); err != nil {
+			return nil, err
+		}
+	}
 	return out, rows.Err()
+}
+
+// looked also checks whether the monitor works in the schema of the tenant.
+func (d *DB) looked(ctx context.Context) func(*Tenant, error) (*Tenant, error) {
+	return func(t *Tenant, err error) (*Tenant, error) {
+		if t, err = noRows(t, err); t == nil || err != nil {
+			return t, err
+		}
+		return t, d.Look(ctx, t.Schema)
+	}
 }
 
 func noRows[T any](v *T, err error) (*T, error) {

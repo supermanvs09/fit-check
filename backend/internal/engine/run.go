@@ -707,7 +707,7 @@ func (r *runner) dropAlerts() error {
 		WHERE a.tenant_id = $1 AND a.kind = 'score_drop' AND a.status <> 'closed' AND p.tenant_id = a.tenant_id AND p.subject_id = a.subject_id AND NOT p.drop_alert`, r.tenant, r.now); err != nil {
 		return err
 	}
-	return r.exec(`UPDATE {ispm_subject_posture} p SET open_alerts = coalesce(a.n, 0) FROM {ispm_subject_posture} x LEFT JOIN (SELECT subject_id, count(*) AS n FROM {alert} WHERE tenant_id = $1 AND status = 'open' GROUP BY 1) a USING (subject_id)
+	return r.exec(`UPDATE {ispm_subject_posture} p SET open_alerts = coalesce(a.n, 0) FROM {ispm_subject_posture} x LEFT JOIN (SELECT subject_id, count(*) AS n FROM {all_alert} l WHERE tenant_id = $1 AND status = 'open' GROUP BY 1) a USING (subject_id)
 		WHERE x.tenant_id = $1 AND p.tenant_id = x.tenant_id AND p.subject_type = x.subject_type AND p.subject_id = x.subject_id AND p.open_alerts <> coalesce(a.n, 0)`, r.tenant)
 }
 
