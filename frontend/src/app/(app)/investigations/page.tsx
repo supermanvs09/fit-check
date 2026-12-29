@@ -4,19 +4,19 @@ import { Binoculars, Plus } from "lucide-react";
 import Link from "next/link";
 import { ago, dayMonth, plural } from "@/lib/format";
 import { useCan, useGet, useParam } from "@/lib/hooks";
-import type { Anomaly, Case, PageOf } from "@/lib/types";
+import type { Case, Odd, PageOf } from "@/lib/types";
 import { PlatformStack, PlatformTile } from "@/components/brand";
 import { CaseDialog } from "@/components/case-form";
 import { Severity, Status, VERDICT, Who } from "@/components/labels";
 import { FilterBar, ListTable, useList } from "@/components/lists";
-import { byWho, OddRows } from "@/components/odd";
+import { OddRows } from "@/components/odd";
 import { StatRow } from "@/components/stats";
 import { Button, LinkButton, Page, Panel, Tile } from "@/components/ui";
 
 /** Who behaves oddly and is not looked into yet: where the next investigation could start. */
 function Worth({ known }: { known: Case[] }) {
-  const q = useGet<PageOf<Anomaly>>("/anomalies", { status: "new,suspicious", page_size: 50 }), groups = byWho(q.data?.data ?? [], new Set(known.filter((c) => c.status !== "closed").flatMap((c) => c.subjects.map((s) => s.id))));
-  return groups.length > 0 && <Panel className="mt-4" title="Not looked into yet" about="Identities that behave unlike before and are in no open investigation" body="p-0" actions={<LinkButton size="sm" look="quiet" href="/genome">Genome</LinkButton>}><OddRows groups={groups.slice(0, 5)} action={(id) => <LinkButton size="sm" href={`/investigations?new=${id}`}>Investigate</LinkButton>} /></Panel>;
+  const q = useGet<PageOf<Odd>>("/anomalies/identities", { status: "new,suspicious", page_size: 50 }), busy = new Set(known.filter((c) => c.status !== "closed").flatMap((c) => c.subjects.map((s) => s.id))), rows = (q.data?.data ?? []).filter((r) => !busy.has(r.principal_id));
+  return rows.length > 0 && <Panel className="mt-4" title="Not looked into yet" about="Identities that behave unlike before and are in no open investigation" body="p-0" actions={<LinkButton size="sm" look="quiet" href="/genome/unusual">See all</LinkButton>}><OddRows rows={rows.slice(0, 5)} action={(id) => <LinkButton size="sm" href={`/investigations?new=${id}`}>Investigate</LinkButton>} /></Panel>;
 }
 export default function Investigations() {
   const can = useCan()("write"), [start, setStart] = useParam("new"), list = useList<Case, { total: number; open: number; contained: number; closed: number; identities: number }>("/investigations", { tally: (c) => ({ status: { open: c.open, contained: c.contained, closed: c.closed } }), fields: [{ many: true, key: "status", label: "Status", options: [["open", "Open"], ["contained", "Contained"], ["closed", "Closed"]] }] }), c = list.counts;

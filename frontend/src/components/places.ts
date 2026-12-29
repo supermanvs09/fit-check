@@ -1,4 +1,4 @@
-import { BinocularsIcon, ChartDonutIcon, CheckCircleIcon, ListChecksIcon, ListNumbersIcon, StampIcon, UsersFourIcon, IdentificationCardIcon, ClockCounterClockwiseIcon, FileTextIcon, FingerprintIcon, GaugeIcon, GearSixIcon, GraphIcon, HouseIcon, KeyIcon, PlugsConnectedIcon, DnaIcon, TrayIcon, ScrollIcon, SirenIcon, StackIcon, UserGearIcon, UsersThreeIcon, WarningDiamondIcon, WrenchIcon, EyeSlashIcon, SquaresFourIcon, BuildingsIcon, LockKeyIcon, HandshakeIcon, IdentificationBadgeIcon, UserCircleIcon, type Icon } from "@phosphor-icons/react";
+import { BinocularsIcon, PulseIcon, ChartDonutIcon, CheckCircleIcon, ListChecksIcon, ListNumbersIcon, StampIcon, UsersFourIcon, IdentificationCardIcon, ClockCounterClockwiseIcon, FileTextIcon, FingerprintIcon, GaugeIcon, GearSixIcon, GraphIcon, HouseIcon, KeyIcon, PlugsConnectedIcon, DnaIcon, TrayIcon, ScrollIcon, SirenIcon, StackIcon, UserGearIcon, UsersThreeIcon, WarningDiamondIcon, WrenchIcon, EyeSlashIcon, SquaresFourIcon, BuildingsIcon, LockKeyIcon, HandshakeIcon, IdentificationBadgeIcon, UserCircleIcon, type Icon } from "@phosphor-icons/react";
 import type { Can, Home } from "@/lib/types";
 
 export type Badges = Home["waiting"];
@@ -24,7 +24,11 @@ export const PLACES: Place[] = [
     { href: "/changes", empty: "What was added, changed or removed between two reads, and by whom.", label: "Changes", icon: ClockCounterClockwiseIcon, words: "added removed modified history" },
   ] },
   { label: "Access graph", part: "Identities", icon: GraphIcon, items: [{ href: "/graph", empty: "Who can become what, and what can reach your data.", label: "Access graph", icon: GraphIcon, words: "relationships who can reach blast radius" }] },
-  { label: "Genome", part: "Identities", icon: DnaIcon, badge: "anomalies", items: [{ href: "/genome", empty: "What each identity usually does, from where and when, and what does not fit. Learned in 14 days.", label: "Genome", icon: DnaIcon, words: "behaviour baseline habits fingerprint anomalies unusual drift" }] },
+  { label: "Genome", part: "Identities", icon: DnaIcon, badge: "anomalies", items: [
+    { href: "/genome", empty: "What each identity usually does, from where and when, and what does not fit. Learned in about two weeks.", label: "Genomes", icon: DnaIcon, words: "behaviour baseline habits fingerprint" },
+    { href: "/genome/unusual", empty: "What did not fit, one identity at a time.", label: "Unusual behaviour", icon: WarningDiamondIcon, badge: "anomalies", words: "anomalies drift new country network hour" },
+    { href: "/genome/sign-ins", empty: "Sign-ins of apps and people per day, and every change to the directory.", label: "Sign-ins and changes", icon: PulseIcon, words: "monitor entra directory failed logins events" },
+  ] },
   { label: "Posture", part: "Risks", icon: GaugeIcon, items: [
     { href: "/posture", empty: "One score from 0 to 100, what it is made of, and what raises it most.", label: "Overview", icon: GaugeIcon, words: "ispm posture score trend" },
     { href: "/posture/scores", empty: "The score of every connection, type, identity and credential.", label: "Scores", icon: ListNumbersIcon, words: "weakest band healthy critical" },

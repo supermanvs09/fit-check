@@ -58,12 +58,14 @@ async function begin() {
 const asks = (p: URLSearchParams): Ask => ({ get: (k) => p.get(k) ?? "", list: (k) => (p.get(k) ?? "").split(",").filter(Boolean), all: [...p.entries()] });
 const person = (v: string) => (v === "me" ? me().email : v);
 const mine = (r: Row, v: string) => (v === "none" ? !r.assigned_to : person(v).split(",").includes(r.assigned_to));
+const SEVS = ["critical", "high", "medium", "low", "info"];
 /** The numbers above a list. Those that people change are counted, the others were recorded. */
 export function counts(name: string): Row {
   const n = (w: Record<string, string>) => count(name, w), c: Row = (["connections", "users"].includes(name) ? structuredClone(views[""].counts[name]) : view("counts", name)) ?? {}; // connections and people are the same whatever is looked at
   if (name === "posture/findings") return { ...c, ...Object.fromEntries(["open", "suppressed", "accepted", "resolved"].map((s) => [s, n({ status: s })])), critical: n({ status: "open", severity: "critical" }), high: n({ status: "open", severity: "high" }) };
-  if (name === "alerts") return { ...c, open: n({ status: "open" }), acknowledged: n({ status: "acknowledged" }), closed: n({ status: "closed" }), critical: n({ status: "open", severity: "critical" }), high: n({ status: "open", severity: "high" }), kinds: Object.fromEntries(Object.keys(lists.alerts.sets.kind).map((k) => [k, n({ status: "open", kind: k })])) };
-  if (name === "anomalies") return { new: n({ status: "new" }), suspicious: n({ status: "suspicious" }), expected: n({ status: "expected" }) };
+  if (name === "alerts") return { ...c, open: n({ status: "open" }), acknowledged: n({ status: "acknowledged" }), closed: n({ status: "closed" }), critical: n({ status: "open", severity: "critical" }), high: n({ status: "open", severity: "high" }), kinds: Object.fromEntries(Object.keys(lists.alerts.sets.kind).map((k) => [k, n({ status: "open", kind: k })])), trial: count("alerts_trial", {}),
+    rules: (c.rules ?? []).map((r: Row) => ({ ...r, n: n({ rule_id: r.id }) - n({ rule_id: r.id, status: "closed" }) })).filter((r: Row) => r.n), open_by: Object.fromEntries(["app", "user"].map((k) => [k, Object.fromEntries(SEVS.map((s) => [s, n({ status: "open", about: k, severity: s })]))])) };
+  if (name === "anomalies") return { new: n({ status: "new" }), suspicious: n({ status: "suspicious" }), expected: n({ status: "expected" }), closed: n({ status: "closed" }), trial: count("anomalies_trial", {}), identities: new Set(within("anomalies").filter((a) => a.status === "new").map((a) => a.principal_id)).size };
   if (name === "behaviour") return { ...c, to_review: count("anomalies", { status: "new" }) };
   if (name === "exposure") return { ...c, ...Object.fromEntries(["review", "confirmed", "fixed", "dismissed"].map((v) => [v, n({ view: v })])), live: lists.exposure.rows.filter((r) => r.detection_status === "active" && r.verification === "live" && r.decision !== "false_alarm").length };
   if (name === "plans") return { by_status: Object.fromEntries(Object.keys(lists.plans.sets.status).map((s) => [s, n({ status: s })]).filter(([, x]) => x)), late: lists.plans.rows.filter((p) => late(p)).length, risky: n({ status: "in_review", risk_level: "high" }) };
@@ -88,6 +90,13 @@ function home() {
   const still: Record<string, (t: Row) => boolean> = { plan_review: (t) => may("approve") && review.some((p) => p.id === t.id), plan_apply: (t) => may("write") && apply.some((p) => p.id === t.id), alert: (t) => find("alerts", t.id)?.status === "open", anomaly: (t) => find("anomalies", t.id)?.status === "new", leak: (t) => { const x = find("exposure", t.id); return may("exposure") && x?.detection_status === "active" && !x.decision; } };
   h.todo = h.todo.filter((t: Row) => still[t.kind]?.(t) ?? true);
   return h;
+}
+/** The identities behind what did not fit, one row each, the most serious first. */
+function odd(rows: Row[]) {
+  const by = new Map<string, Row[]>(); for (const a of rows) by.set(a.principal_id, [...(by.get(a.principal_id) ?? []), a]);
+  const list = [...by].map(([i, l]) => { const p = find("identities", i) ?? {}, g = find("behaviour", i), worst = Math.min(...l.map((a) => SEVS.indexOf(a.severity)));
+    return { worst, principal_id: i, name: p.display_name ?? l[0].principal_name, platform: l[0].platform, type: p.principal_type ?? l[0].type, about: l[0].about, owner_team: p.owner_team ?? null, is_privileged: p.is_privileged ?? null, last_active_at: p.last_active_at ?? null, connection_name: p.connection_name ?? g?.connection_name ?? null, count: l.length, waiting: l.filter((a) => a.status === "new").length, severity: SEVS[worst], last_at: l.map((a) => a.last_at).sort().at(-1), kinds: [...new Set(l.map((a) => a.kind))].sort(), score: p.score ?? null, band: p.band ?? null, baseline: g?.status ?? null, source: g?.source ?? null }; });
+  return list.sort((a, b) => Number(b.waiting > 0) - Number(a.waiting > 0) || a.worst - b.worst || (a.last_at < b.last_at ? 1 : -1)).map(({ worst: _, ...r }) => r);
 }
 async function graph(q: Ask) {
   const focus = q.get("focus"); if (!focus) return view("graph");
@@ -120,7 +129,7 @@ export function findingFull(doc: Row): Row { return { ...doc, ...find("posture/f
 
 async function read(path: string, q: Ask): Promise<any> {
   const [a, b, c] = path.split("/").slice(1).map(decodeURIComponent), two = `${a}/${b ?? ""}`;
-  const list = (name: string, own = {}, always = {}, more: Row = {}) => page(pick(name, q, own, always), q, { ...more, counts: counts(name) });
+  const trial = q.get("mode") === "trial", yes = () => true, list = (name: string, own = {}, always = {}, more: Row = {}) => page(pick(name, q, own, always), q, { ...more, counts: counts(name) });
   if (two === "me/sessions") return [session()];
   switch (path) {
     case "/me": { const u = me(), w = core.me.workspace; return { user: { ...core.me.user, ...u, capabilities: Object.keys(GRANTS).filter(may).sort(), password_changed_at: u.password_changed_at ?? null, must_change_password: false }, workspace: w }; }
@@ -140,8 +149,9 @@ async function read(path: string, q: Ask): Promise<any> {
     case "/posture/subjects": return list("posture/subjects", { rule_id: (r: Row, v: string) => within("posture/findings").some((f) => f.subject_id === r.id && f.rule_id === v && f.status === "open") });
     case "/posture/checks": return list("posture/checks");
     case "/plans": return list("plans", { mine: (r: Row, v: string) => ([r.created_by, r.assigned_to].includes(me().email) ? "true" : "false") === v, late: (r: Row, v: string) => String(late(r)) === v });
-    case "/alerts": return list("alerts", { assigned_to: mine });
-    case "/anomalies": return list("anomalies", { principal_id: (r: Row, v: string) => r.principal_id === v });
+    case "/alerts": return page(pick(trial ? "alerts_trial" : "alerts", q, { assigned_to: mine, mode: yes, ...(trial && { status: yes }) }), q, { counts: counts("alerts") });
+    case "/anomalies": case "/anomalies/identities": { const rows = pick(trial ? "anomalies_trial" : "anomalies", q, { principal_id: (r: Row, v: string) => r.principal_id === v, mode: yes, ...(trial && { status: yes }) }); return page(path === "/anomalies" ? rows : odd(rows), q, { counts: counts("anomalies") }); }
+    case "/monitor": return view("monitor");
     case "/changes": return list("changes", { object_id: (r: Row, v: string) => r.object_id === v || r.principal_id === v });
     case "/audit": { const all = may("audit.all"); return { ...list("audit", { actor: (r: Row, v: string) => v.split(",").includes(r.actor_email), ...(!all && { search: () => true }) }), everyone: all, ...(!all && page(pick("audit", q).filter((r) => r.actor_email === me().email), q)) }; }
     case "/identities": { const x = list("identities"), k = q.get("identity_class"), of = (n: string): Row => view("counts", n), all = of("people"), rest = of("machines"); return { ...x, counts: k === "human" ? all : k ? rest : Object.fromEntries(Object.keys(rest).map((n) => [n, (all[n] ?? 0) + (rest[n] ?? 0)])) }; }
@@ -157,6 +167,7 @@ async function read(path: string, q: Ask): Promise<any> {
   if (!b && lists[a]) return list(a);
   if (a === "identities") return { raw: (await file("raw")).raw[b] ?? null };
   if (a === "records") { const r = (await file("records")).records[b]; if (!r) throw missing("This object"); const { links, ...rec } = r; return c === "links" ? links : { ...rec, alerts: rec.alerts.map((x: Row) => ({ ...x, status: find("alerts", x.id)?.status ?? x.status })), plans: lists.plans.rows.filter((p) => p?.subject_id === b) }; }
+  if (a === "alerts") { const x = (await file("alerts")).alerts[b]; if (!x) throw missing("This alert"); return { ...x, ...find("alerts", b) }; }
   if (a === "behaviour") { const g = (await file("genome")).genome[b]; if (!g) throw missing("This identity"); return { ...g, anomalies: g.anomalies.map((x: Row) => ({ ...x, ...find("anomalies", x.id) })) }; }
   if (two.startsWith("posture/findings")) { const f = (await file("findings")).findings[c]; if (!f) throw missing("This finding"); return findingFull(f); }
   if (two.startsWith("posture/checks")) { const g = (await file("guardrails")).guardrails[c]; if (!g) throw missing("This guardrail"); return { ...g, ...find("posture/checks", c), findings: g.findings.map((x: string) => find("posture/findings", x)).filter((x?: Row) => x?.status === "open") }; }

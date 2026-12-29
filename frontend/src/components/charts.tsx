@@ -72,7 +72,7 @@ export function Lines<T extends { date: string }>({ data, series, height = 220, 
           <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className={cn("touch-pan-y overflow-visible", onPick && "cursor-pointer")} onClick={() => at !== null && onPick?.(data[at])}
             onPointerMove={(e) => seek(e.clientX - e.currentTarget.getBoundingClientRect().left)} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)}
             onKeyDown={(e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); setAt((a) => Math.max(0, Math.min(data.length - 1, (a ?? (d > 0 ? -1 : data.length)) + d))); } }}>
-            {band && <g><rect x={m.l} width={iw} y={y(band[1])} height={y(band[0]) - y(band[1])} fill={area ? "var(--sunken)" : "var(--soft)"} /><text x={width - m.r - 6} y={y(band[1]) + 14} textAnchor="end" className="fill-ink-3 text-[11px]">{band[2]}</text></g>}
+            {band && <g><rect x={m.l} width={iw} y={y(band[1])} height={y(band[0]) - y(band[1])} fill={area ? "var(--sunken)" : "var(--soft)"} /><text x={width - m.r - 6} y={y(band[1]) + 14} textAnchor="end" stroke={area ? "var(--sunken)" : "var(--soft)"} strokeWidth={5} paintOrder="stroke" className="fill-ink-3 text-[11px]">{band[2]}</text></g>}
             {ys.map((v) => (
               <g key={v}>
                 <line x1={m.l} x2={width - m.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" />

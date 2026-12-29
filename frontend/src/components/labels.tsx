@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Eye, Hand, OctagonAlert, ShieldCheck, ShieldOff, Undo2, UserRound, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Eye, FlaskConical, Hand, OctagonAlert, ShieldCheck, ShieldOff, Undo2, UserRound, XCircle } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { human } from "@/lib/format";
@@ -15,7 +15,7 @@ export const bandOf = (score: number): Band => (score >= 80 ? "healthy" : score 
 
 /** How bad: four small bars that fill up, and the word. */
 export function Severity({ value, bare, className }: { value: string; bare?: boolean; className?: string }) {
-  const n = { critical: 4, high: 3, medium: 2, low: 1 }[value] ?? 1;
+  const n = { critical: 4, high: 3, medium: 2, low: 1 }[value] ?? 0;
   return (
     <span className={cn("inline-flex items-center gap-2 whitespace-nowrap", value === "critical" && "font-medium", className)}>
       <svg viewBox="0 0 15 12" aria-hidden className="h-3 w-[15px] shrink-0">{[0, 1, 2, 3].map((i) => <rect key={i} x={i * 4} y={9 - i * 2.6} width="3" height={3 + i * 2.6} rx="1" fill={i < n ? `var(--sev-${value})` : "var(--track)"} />)}</svg>
@@ -38,7 +38,7 @@ export const STATUS: Record<string, [string, Tone, typeof Clock]> = {
   connected: ["Connected", "good", CheckCircle2], active: ["Active", "good", CheckCircle2], suspended: ["Paused", "neutral", Clock], pending: ["First read to come", "neutral", Clock], degraded: ["Partly read", "wait", AlertTriangle], auth_failed: ["Sign-in refused", "bad", AlertTriangle], unreachable: ["Not reachable", "bad", AlertTriangle], error: ["Failed", "bad", AlertTriangle], disabled: ["Switched off", "neutral", ShieldOff],
   queued: ["Queued", "brand", Clock], running: ["Reading now", "brand", Clock], succeeded: ["Complete", "good", CheckCircle2], completed: ["Complete", "good", CheckCircle2], partial: ["Partly", "wait", AlertTriangle], failed: ["Failed", "bad", XCircle],
   expired: ["Expired", "bad", XCircle], revoked: ["Revoked", "neutral", ShieldOff], deleted: ["Deleted", "neutral", XCircle], inactive: ["Inactive", "neutral", ShieldOff], unknown: ["Not known", "neutral", CircleDashed],
-  ready: ["Learned", "good", CheckCircle2], learning: ["Still learning", "brand", Clock], stale: ["Quiet lately", "neutral", Clock], new: ["To look at", "wait", Hand], expected: ["Expected", "neutral", CheckCircle2], suspicious: ["Suspicious", "bad", OctagonAlert],
+  ready: ["Learned", "good", CheckCircle2], learning: ["Still learning", "brand", Clock], trial: ["On trial", "wait", FlaskConical], stale: ["Quiet lately", "neutral", Clock], new: ["To look at", "wait", Hand], expected: ["Expected", "neutral", CheckCircle2], suspicious: ["Suspicious", "bad", OctagonAlert],
   contained: ["Contained", "brand", ShieldCheck], real: ["Real secret", "bad", OctagonAlert], confirmed: ["Real secret", "bad", OctagonAlert], false_alarm: ["False alarm", "neutral", XCircle], fixed: ["Fixed", "good", CheckCircle2], invited: ["Invited", "brand", Clock],
 };
 export function Status({ value, label }: { value: string; label?: string }) {

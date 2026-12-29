@@ -118,8 +118,10 @@ export function ChangeList({ id }: { id: string }) {
   return <Load q={q}>{(d) => d.data.length === 0 ? <Empty title="No changes yet" className="py-8">Every complete read compares this with the one before and writes the differences here.</Empty> : <><ol className="space-y-5">{d.data.map((c) => <li key={c.id} className="flex flex-wrap items-start gap-x-4 gap-y-1.5"><span className="w-24 shrink-0"><ChangeKind value={c.change_type} /></span><div className="min-w-0 flex-1 basis-64"><Diff c={c} /></div><span className="shrink-0 text-sm text-ink-3">{c.actor && `${c.actor}, `}{dateTime(c.detected_at)}</span></li>)}</ol><Pager at={d.pagination} onChange={setPage} className="-mx-5 -mb-5 mt-5" /></>}</Load>;
 }
 
-const RESULT: Record<string, [string, "good" | "bad" | "wait"]> = { success: ["Allowed", "good"], denied: ["Refused", "bad"], error: ["Failed", "wait"] };
-export const Result = ({ value, code }: { value: string; code?: string | null }) => { const [t] = RESULT[value] ?? [human(value)]; return <span title={code ?? undefined} className="inline-flex items-center gap-1.5 whitespace-nowrap">{value === "success" ? <Check aria-hidden className="size-4 text-good" /> : <X aria-hidden className={cn("size-4", value === "denied" ? "text-bad" : "text-ink-3")} />}{t}</span>; };
+const RESULT: Record<string, [string, "good" | "bad" | "wait"]> = { success: ["Allowed", "good"], denied: ["Refused", "bad"], error: ["Failed", "wait"], unknown: ["Not known", "wait"] };
+/** What was done, in the words of the platform where the monitor kept them. */
+export const changed = (e: Event) => (typeof e.details?.native_action === "string" && e.details.native_action ? e.details.native_action : /^[a-z_]+$/.test(e.action) ? human(e.action) : e.action);
+export const Result = ({ value, code, done }: { value: string; code?: string | null; /** The word for a change that was made, where nothing was asked for. */ done?: string }) => { const t = value === "success" && done ? done : RESULT[value]?.[0] ?? human(value); return <span title={code ?? undefined} className="inline-flex items-center gap-1.5 whitespace-nowrap">{value === "success" ? <Check aria-hidden className="size-4 text-good" /> : <X aria-hidden className={cn("size-4", value === "denied" ? "text-bad" : "text-ink-3")} />}{t}</span>; };
 /** Calls, newest first. */
 export function EventTable({ rows, who = true }: { rows: Event[]; who?: boolean }) {
   return (
@@ -128,7 +130,7 @@ export function EventTable({ rows, who = true }: { rows: Event[]; who?: boolean 
         <tr key={e.id}>
           <td className="whitespace-nowrap text-ink-2"><time dateTime={e.at} title={dateTime(e.at)}>{ago(e.at)}</time></td>
           {who && <td><div className="flex items-center gap-2.5"><PlatformTile name={e.platform} type={e.type} tip className="size-7" />{e.principal_id ? <Link href={`/records/${e.principal_id}`} className="max-w-48 truncate font-medium hover:underline" title={e.actor}>{e.actor}</Link> : <span className="max-w-48 truncate">{e.actor}</span>}</div></td>}
-          <td><span className="flex items-center gap-2"><span className="max-w-64 truncate font-medium" title={e.action}>{e.action}</span>{e.is_write && <Badge>Changes</Badge>}</span></td>
+          <td><span className="flex items-center gap-2"><span className="max-w-64 truncate font-medium" title={changed(e)}>{changed(e)}</span>{e.is_write && <Badge>Changes</Badge>}</span></td>
           <td className="text-ink-2"><span className="block max-w-56 truncate" title={e.resource ?? undefined}>{e.resource ?? "–"}</span></td>
           <td><Result value={e.result} code={e.error_code} /></td>
           <td className="whitespace-nowrap text-ink-2">{e.ip ?? "–"}{e.country && `, ${country(e.country)}`}</td>
@@ -139,7 +141,11 @@ export function EventTable({ rows, who = true }: { rows: Event[]; who?: boolean 
 }
 export function CallList({ id, compact }: { id: string; compact?: boolean }) {
   const [page, setPage] = useState(1), q = useGet<PageOf<Event>>("/activity", { principal_id: id, page, page_size: compact ? 10 : 25 });
-  return <Load q={q}>{(d) => d.data.length === 0 ? <Empty title="No calls in the last days" className="py-8">Calls show up here once a connection sends its log.</Empty> : compact ? <ul className="space-y-3.5">{d.data.map((e) => <li key={e.id} className="flex items-start gap-3"><ClockIcon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" /><div className="min-w-0 flex-1"><p className="truncate font-medium" title={e.action}>{e.action}</p><p className="truncate text-sm text-ink-2">{[e.resource, e.ip, country(e.country)].filter(Boolean).join(", ")}</p></div><span className="shrink-0 text-right text-sm text-ink-2"><Result value={e.result} code={e.error_code} /><br />{ago(e.at)}</span></li>)}</ul> : <><EventTable rows={d.data} who={false} /><Pager at={d.pagination} onChange={setPage} /></>}</Load>;
+  return <Load q={q}>{(d) => d.data.length === 0 ? <Empty title="No calls in the last days" className="py-8">Calls show up here once a connection sends its log.</Empty> : compact ? <Calls rows={d.data} /> : <><EventTable rows={d.data} who={false} /><Pager at={d.pagination} onChange={setPage} /></>}</Load>;
+}
+/** Calls in a narrow place, one under the other. */
+export function Calls({ rows }: { rows: Event[] }) {
+  return <ul className="space-y-3.5">{rows.map((e) => <li key={e.id} className="flex items-start gap-3"><ClockIcon aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" /><div className="min-w-0 flex-1"><p className="truncate font-medium" title={changed(e)}>{changed(e)}</p><p className="truncate text-sm text-ink-2">{[e.resource, e.ip, country(e.country)].filter(Boolean).join(", ")}</p></div><span className="shrink-0 text-right text-sm text-ink-2"><Result value={e.result} code={e.error_code} /><br /><time dateTime={e.at} title={dateTime(e.at)}>{ago(e.at)}</time></span></li>)}</ul>;
 }
 
 const SOURCE: Record<string, string> = { aws_managed_policy: "Policy by AWS", aws_customer_policy: "Your policy", aws_inline_policy: "Written on it directly", role: "Role", grant: "Grant" };

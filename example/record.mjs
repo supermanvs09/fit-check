@@ -38,6 +38,7 @@ const made = new Date().toISOString(), meta = await get("/meta"), f = await get(
 
 const t = (l) => l.map((x) => x.type ?? x.class), yes = ["true", "false"], bands = ["healthy", "fair", "poor", "critical"], sevs = ["critical", "high", "medium", "low"], conn = names.map((c) => c.id), platforms = meta.platforms.map((p) => p.key);
 const pillars = meta.pillars.map((p) => p.code), topics = meta.categories.map((c) => c.code), hosts = ["github", "gitlab", "bitbucket", "azure_devops"];
+const who_ = ["app", "user"], raised = (await get("/alerts", { page_size: 1 })).counts.rules.concat((await get("/alerts", { mode: "trial", page_size: 1 })).counts.rules).map((r) => r.id).filter((x, i, l) => l.indexOf(x) === i), odd = ["new_app", "new_action", "new_network", "new_country", "new_device", "new_method", "unusual_hour", "volume", "errors", "new_resource", "other"];
 /** id: what names a row. all: the queries that together give every row. sets: the filters. sorts: the orders, the first is the usual one. */
 const LISTS = {
   identities: { id: "id", sets: { identity_class: ["human", "non_human"], principal_type: t(f.principal_types), is_privileged: yes, owner_team: [...new Set([...t(f.owner_teams), ...t(f.people_teams)])], band: bands, idle_days: ["30", "90", "180", "365"], environment: t(f.environments), has_owner: yes, has_findings: yes, status: ["active", "disabled"], new_days: ["7", "30", "90"], region: t(f.regions), mfa: yes, ever_used: yes, connection_id: conn }, sorts: ["last_active_at", "score asc", "display_name asc", "first_seen", "last_active_at asc"] },
@@ -51,9 +52,11 @@ const LISTS = {
   "posture/subjects": { id: "id", sets: { band: bands, subject_type: Object.keys(meta.subject_types), owner_team: t(f.owner_teams), pillar: pillars, connection_id: conn }, sorts: ["score asc", "score desc", "change asc", "checks_failed desc", "display_name asc"] },
   "posture/scans": { id: "scan_id", sets: {} },
   plans: { id: "id", sets: { status: ["draft", "in_review", "approved", "rejected", "applied", "verified", "not_fixed", "cancelled", "undone"], risk_level: ["low", "medium", "high"], way: ["guided", "one_click"], late: ["true"], mine: ["true"] } },
-  alerts: { id: "id", sets: { status: ["open", "acknowledged", "closed"], severity: sevs, kind: ["critical_finding", "exposed_secret", "anomaly", "score_drop", "expiring", "sync_failed"] } },
-  anomalies: { id: "id", sets: { status: ["new", "suspicious", "expected"], severity: sevs, kind: ["new_action", "new_network", "new_country", "unusual_hour", "volume", "new_resource"] } },
-  behaviour: { id: "id", sets: { status: ["ready", "learning", "stale"], has_anomalies: yes } },
+  alerts: { id: "id", sets: { status: ["open", "acknowledged", "closed"], severity: sevs, kind: ["critical_finding", "exposed_secret", "anomaly", "activity", "score_drop", "expiring", "sync_failed"], about: who_, rule_id: raised } },
+  alerts_trial: { id: "id", path: "/alerts", only: { mode: "trial" }, sets: { severity: sevs, kind: ["anomaly", "activity"], about: who_, rule_id: raised } },
+  anomalies: { id: "id", sets: { status: ["new", "suspicious", "expected", "closed"], severity: sevs, kind: odd, about: who_ } },
+  anomalies_trial: { id: "id", path: "/anomalies", only: { mode: "trial" }, sets: { severity: sevs, kind: odd, about: who_ } },
+  behaviour: { id: "id", sets: { status: ["ready", "trial", "learning", "stale"], has_anomalies: yes, about: who_ } },
   exposure: { id: "id", all: [{ view: "review" }, { view: "confirmed" }, { view: "fixed" }, { view: "dismissed" }], sets: { verification: ["live", "dead", "unknown"], in_history: yes, code_host: hosts } },
   repositories: { id: "id", sets: { code_host: hosts } },
   investigations: { id: "id", sets: { status: ["open", "contained", "closed"] } },
@@ -65,7 +68,7 @@ const LISTS = {
 const order = (s) => { const [by, way] = s.split(" "); return { sort_by: by, sort_order: way }; };
 const lists = {};
 for (const [name, l] of Object.entries(LISTS)) {
-  const path = `/${name}`, every = l.all ?? [{}], got = await many(every, (q) => pages(path, q)), rows = got.flatMap((x) => x.rows), at = new Map(rows.map((r, i) => [String(r[l.id]), i])), where = (x) => x.map((r) => at.get(String(r[l.id]))).filter((i) => i !== undefined);
+  const path = l.path ?? `/${name}`, every = l.all ?? [l.only ?? {}], got = await many(every, (q) => pages(path, q)), rows = got.flatMap((x) => x.rows), at = new Map(rows.map((r, i) => [String(r[l.id]), i])), where = (x) => x.map((r) => at.get(String(r[l.id]))).filter((i) => i !== undefined);
   const sets = {}, order_ = {};
   const jobs = Object.entries(l.sets).flatMap(([k, vs]) => vs.map((v) => [k, v]));
   await many(jobs, async ([k, v]) => { const x = (await many(every, (q) => pages(path, { ...q, [k]: v }))).flatMap((p) => p.rows); (sets[k] ??= {})[v] = where(x).sort((a, b) => a - b); });
@@ -79,14 +82,14 @@ for (const [name, l] of Object.entries(LISTS)) {
 const views = {}, twice = platforms.filter((p) => names.filter((c) => c.platform === p).length > 1);
 for (const [key, sel] of [["", {}], ...twice.map((p) => [`p:${p}`, { selected_platforms: [p] }]), ...conn.map((c) => [`c:${c}`, { selected_connection_ids: [c] }])]) {
   await ask("PUT", "/settings", { selected_platforms: [], selected_connection_ids: [], ...sel });
-  const [home, inventory, trends, filters, graph, p7, p30, p90] = await Promise.all([get("/home"), get("/dashboard/overview"), get("/trends"), get("/filters"), get("/graph"), ...["7d", "30d", "90d"].map((window) => get("/posture/overview", { window }))]);
+  const monitor = await get("/monitor", { days: 30 }), [home, inventory, trends, filters, graph, p7, p30, p90] = await Promise.all([get("/home"), get("/dashboard/overview"), get("/trends"), get("/filters"), get("/graph"), ...["7d", "30d", "90d"].map((window) => get("/posture/overview", { window }))]);
   const counts = {}, scope = {};
   await many(Object.entries(LISTS), async ([name, l]) => {
-    const every = l.all ?? [{}], got = await many(every, (q) => pages(`/${name}`, q)), at = new Map(lists[name].rows.map((r, i) => [String(r[l.id]), i]));
+    const every = l.all ?? [l.only ?? {}], got = await many(every, (q) => pages(l.path ?? `/${name}`, q)), at = new Map(lists[name].rows.map((r, i) => [String(r[l.id]), i]));
     counts[name] = got[0].counts; if (key) scope[name] = got.flatMap((x) => x.rows).map((r) => at.get(String(r[l.id]))).filter((i) => i !== undefined);
   });
   counts.people = (await get("/identities", { identity_class: "human", page_size: 1 })).counts; counts.machines = (await get("/identities", { identity_class: "non_human", page_size: 1 })).counts;
-  views[key] = { home, inventory, trends, filters, graph, posture: { "7d": p7, "30d": p30, "90d": p90 }, counts, ...(key && { scope }) };
+  views[key] = { monitor, home, inventory, trends, filters, graph, posture: { "7d": p7, "30d": p30, "90d": p90 }, counts, ...(key && { scope }) };
 }
 await ask("PUT", "/settings", { selected_platforms: [], selected_connection_ids: [] });
 save("views", { made, views });
@@ -101,7 +104,8 @@ for (const g of links) { for (const n of g.nodes) nodes[n.id] = { ...n, depth: 0
 save("graph", { made, nodes, edges: Object.values(edges) });
 save("findings", { made, findings: await by(L("posture/findings").map((r) => r.id), (id) => get(`/posture/findings/${id}`)) });
 save("guardrails", { made, guardrails: await by(L("posture/checks").map((r) => r.rule_id), async (id) => { const x = await get(`/posture/checks/${encodeURIComponent(id)}`); return { ...x, findings: x.findings.map((y) => y.id) }; }) });
-const people_ = L("identities").filter((r) => r.identity_class !== "human").map((r) => r.id);
+const people_ = [...new Set([...L("identities").filter((r) => r.identity_class !== "human").map((r) => r.id), ...L("behaviour").map((r) => r.id)])];
+save("alerts", { made, alerts: await by([...L("alerts"), ...L("alerts_trial")].map((r) => r.id), (id) => get(`/alerts/${encodeURIComponent(id)}`)) });
 save("genome", { made, genome: await by(people_, (id) => get(`/behaviour/${id}`)) });
 const preview = {};
 await many(L("posture/findings").filter((r) => r.status === "open").map((r) => r.id), async (id) => {
