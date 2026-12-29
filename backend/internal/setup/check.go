@@ -24,7 +24,7 @@ type source struct {
 }
 
 var sources = []source{
-	{"Integrations", "connected platforms", "the console or discovery", "SELECT count(*), max(last_full_sync), string_agg(DISTINCT platform, ', ') FROM {platform_connection} WHERE tenant_id = $1 AND deleted_at IS NULL", 0, false},
+	{"Integrations", "connected platforms", "the console or discovery", "SELECT count(*), NULL::timestamptz, string_agg(DISTINCT platform, ', ') FROM {platform_connection} WHERE tenant_id = $1 AND deleted_at IS NULL", 0, false},
 	{"Integrations", "finished syncs", "discovery", "SELECT count(*), max(finished_at), NULL FROM {sync_run} WHERE tenant_id = $1 AND finished_at IS NOT NULL", 48 * time.Hour, false},
 	{"Inventory", "apps and machines", "discovery", "SELECT count(*), max(last_seen), string_agg(DISTINCT platform, ', ') FROM {principal} WHERE tenant_id = $1 AND deleted_at IS NULL AND identity_class <> 'human'", 48 * time.Hour, false},
 	{"Inventory", "people", "discovery", "SELECT count(*), max(last_seen), string_agg(DISTINCT platform, ', ') FROM {principal} WHERE tenant_id = $1 AND deleted_at IS NULL AND identity_class = 'human'", 48 * time.Hour, false},
@@ -112,7 +112,7 @@ func Check(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer) er
 		}
 		fmt.Fprintf(out, "\nYour own posture scanner scored %d identities. They are shown as it scored them; everything else is scored here.\n", known)
 		if unknown > 0 {
-			lost = append(lost, fmt.Sprintf("%d identities scored by your posture scanner belong to connections that discovery does not list, and are not shown", unknown))
+			lost = append(lost, fmt.Sprintf("scored by your posture scanner on connections that discovery does not list, and not shown: %d", unknown))
 		}
 	}
 	rows, err := db.Pool.Query(ctx, t.Schema.SQL("SELECT platform, count(*) FROM {platform_connection} WHERE tenant_id = $1 GROUP BY 1 ORDER BY 1"), t.ID)

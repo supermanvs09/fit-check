@@ -177,6 +177,14 @@ func TestOnTopOfTheRealSchema(t *testing.T) {
 			t.Errorf("%s: %d %.300s", p, a.Status, a.Raw)
 		}
 	}
+	if a := k.Call(tok, "GET", "/connections/pc-a", nil); strings.Contains(string(a.Raw), `"last_full_sync":null`) || !strings.Contains(string(a.Raw), `"read_elsewhere":true`) {
+		t.Errorf("a connection that discovery read: %.900s", a.Raw)
+	}
+	for _, m := range []string{"DELETE", "PATCH"} {
+		if a := k.Call(tok, m, "/connections/pc-a", map[string]any{"paused": true}); a.Status != 409 {
+			t.Errorf("%s of a connection of the discovery service: %d", m, a.Status)
+		}
+	}
 	if a := k.Call(tok, "POST", "/posture/findings/actions", map[string]any{"ids": []string{one}, "action": "accept", "reason": "break glass role"}); a.Status != 200 {
 		t.Errorf("accept: %d %s", a.Status, a.Raw)
 	}

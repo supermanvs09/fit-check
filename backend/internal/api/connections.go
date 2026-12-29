@@ -17,7 +17,11 @@ import (
 	"github.com/deepalgorithms/nhi/internal/web"
 )
 
-const connectionCols = `n.id, n.platform, n.scope_type, n.scope_id, n.display_name, n.datacenter_location AS region, n.endpoint_url, n.credential_ref, n.capabilities, n.status, n.environment, n.settings, n.sync_interval_minutes, n.last_full_sync, n.last_error, n.last_checked_at, n.check_result, n.created_by, n.created_at,
+// lastRead is when a connection was read to the end. A discovery service may
+// say so only in the row of the run.
+const lastRead = "greatest(n.last_full_sync, (SELECT max(r.finished_at) FROM {sync_run} r WHERE r.connection_id = n.id AND n.created_by IS NULL AND lower(r.status) IN ('complete','completed','success','succeeded')))"
+
+const connectionCols = `n.id, n.platform, n.scope_type, n.scope_id, n.display_name, n.datacenter_location AS region, n.endpoint_url, n.credential_ref, n.capabilities, n.status, n.environment, n.settings, n.sync_interval_minutes, ` + lastRead + ` AS last_full_sync, n.last_error, n.last_checked_at, n.check_result, n.created_by, n.created_at,
 	coalesce((n.settings->>'example')::boolean, false) AS is_example, n.created_by IS NULL AS read_elsewhere,
 	(SELECT count(*) FROM {principal} p WHERE p.connection_id = n.id AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities, (SELECT count(*) FROM {principal} p WHERE p.connection_id = n.id AND p.deleted_at IS NULL AND p.identity_class = 'human') AS people,
 	(SELECT count(*) FROM {credential} k WHERE k.connection_id = n.id AND k.deleted_at IS NULL) AS credentials,
@@ -49,7 +53,7 @@ func (a *API) connections(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	args = &store.Args{List: args.List[:1]}
-	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE status IN ('auth_failed','unreachable','error')) AS bad, count(*) FILTER (WHERE status = 'degraded') AS part, count(*) FILTER (WHERE status = 'suspended') AS paused, max(last_full_sync) AS last_read,
+	return a.counted(c, out, `SELECT count(*) AS total, count(*) FILTER (WHERE status IN ('auth_failed','unreachable','error')) AS bad, count(*) FILTER (WHERE status = 'degraded') AS part, count(*) FILTER (WHERE status = 'suspended') AS paused, max(`+lastRead+`) AS last_read,
 		(SELECT json_build_object('all', count(*), 'good', count(*) FILTER (WHERE lower(r.status) IN ('complete','completed','success','succeeded'))) FROM {sync_run} r WHERE r.tenant_id = $1 AND r.finished_at > now() - interval '7 days') AS reads,
 		(SELECT count(*) FROM {principal} p WHERE p.tenant_id = $1 AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities,
 		(SELECT coalesce(json_agg(x), '[]') FROM (SELECT platform AS type, count(*) AS count FROM {platform_connection} n WHERE `+base+` GROUP BY 1 ORDER BY 2 DESC, 1) x) AS platforms FROM {platform_connection} n WHERE `+base, args)
@@ -61,7 +65,7 @@ func (a *API) connectionNames(c *web.Ctx) (any, error) {
 	if err := noParams(c); err != nil {
 		return nil, err
 	}
-	return c.List(`SELECT n.id, n.platform, n.display_name, n.scope_id, n.status, n.last_full_sync, coalesce((n.settings->>'example')::boolean, false) AS is_example, r.last_run, coalesce(p.n, 0) AS identities
+	return c.List(`SELECT n.id, n.platform, n.display_name, n.scope_id, n.status, `+lastRead+` AS last_full_sync, coalesce((n.settings->>'example')::boolean, false) AS is_example, r.last_run, coalesce(p.n, 0) AS identities
 		FROM {platform_connection} n LEFT JOIN LATERAL (SELECT json_build_object('id', r.id, 'status', r.status, 'finished_at', r.finished_at) AS last_run FROM {sync_run} r WHERE r.connection_id = n.id ORDER BY r.started_at DESC LIMIT 1) r ON true
 		LEFT JOIN (SELECT connection_id, count(*) AS n FROM {principal} WHERE tenant_id = $1 AND deleted_at IS NULL AND identity_class <> 'human' GROUP BY 1) p ON p.connection_id = n.id
 		WHERE n.tenant_id = $1 AND n.deleted_at IS NULL ORDER BY `+troubleFirst+` LIMIT 5000`, c.Tenant.ID)

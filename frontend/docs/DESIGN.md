@@ -39,15 +39,16 @@ Messages never say whether an account or a workspace exists. When company sign-i
 | Place | Pages |
 |---|---|
 | Home | what needs a person first, score, platforms |
-| Inventory | Overview, Non-human, People, Credentials, Roles, Groups, Resources, Changes |
+| Alerts | All alerts, For you |
+| **Identities**: Inventory | Overview, Non-human, People, Credentials, Roles, Groups, Resources, Changes |
 | Access graph | |
-| Posture | Overview, Scores, Guardrails |
-| Genome | One page. What does not fit is on it, everything unusual opens from it |
-| Threats | Threat investigation, Credential exposure |
+| Genome | Genomes, Unusual behaviour (one identity at a time), Sign-ins and changes |
+| **Risks**: Posture | Overview, Scores, Guardrails |
+| Credential exposure | only for those who may see it |
+| **Response**: Threat investigation | |
 | Remediation | Findings, Approvals, Fixes, Fixed |
 | Reports | |
-| Notifications (the bell, not in the menu) | For you, Alerts |
-| Settings (low, with a menu of its own) | Overview; Workspace: General, Sign-in and security; Platforms: Integrations, Trusted accounts; People: Users, Roles; Records: Audit log; You: Your account |
+| Low: Integrations, Settings | Settings has a menu of its own |
 
 It follows the work: what there is, what is wrong with it, what looks suspicious, fix it, report it. What an identity is measured against is called a **guardrail**, never a check, rule or control.
 
@@ -56,6 +57,10 @@ It follows the work: what there is, what is wrong with it, what looks suspicious
 ## A new platform
 
 Add its logo to `components/brand-marks.ts`. Without one it gets its initial, never the logo of somebody else.
+
+## Size, weight and edges
+
+In a window narrower than 1440 or lower than 752 pixels, which is a 14 inch laptop at 100 %, letters and gaps step down together, so that as much stands on it as on a desk screen. Text weighs 450, what has to stand out 550 to 650. A panel has an edge that can be told from the page in light and in dark (`--edge`). A platform logo stands on a small plate, white in light and near black in dark; the dark parts of a logo turn light there.
 
 ## Charts
 

@@ -1,0 +1,69 @@
+# Where the data of each page comes from, and what is still missing
+
+Compared with the schema of December 2026 (`acme_app`, 41 tables, and the registry `on_prem_tenant_records`). `nhi check -workspace acme` compares the same things with a running database: how many rows there are, how old they are and who should fill them.
+
+## Which table feeds which page
+
+| Page | Reads | Filled by |
+|---|---|---|
+| Inventory, access graph | `principal`, `credential`, `entitlement`, `binding`, `resource`, `principal_version` | discovery |
+| Integrations | `platform_connection`, `sync_run` | discovery; a connection added in the console by this service |
+| Genome, unusual behaviour, sign-ins and changes | `events`, `baselines`, `baseline_values`, `baseline_decisions`, `rules`, `alerts`, `monitor_state` | NHI monitor, only read here |
+| Alerts | `alerts`, `alert_events` of the monitor, and our own `alert` | NHI monitor and this service |
+| Posture, findings, guardrails | `ispm_*` of your scanner where it has scored a connection; everything else is scored here | your scanner, this service |
+| Fixes, approvals, investigations, reports, settings, audit log | tables of our own, see below | people, in the dashboard |
+| Credential exposure | `secret_finding`, `code_repository` | your secret scanner. Waits for your new tables, nothing was built on them yet |
+
+## 1. Missing in your database, and only discovery can deliver it
+
+The tables are made by our migration, so nothing breaks. They stay empty until discovery writes them, and the page says that there is nothing yet.
+
+| Table | Without it |
+|---|---|
+| `access_role`, `role_assignment` | Roles is empty; nobody can see who holds which role; the posture of an Entra application misses its directory roles |
+| `directory_group`, `group_member` | Groups is empty; rights that come through a group are not seen |
+| `object_change` | Changes is empty (`principal_version` holds the history of principals only, without what changed) |
+| `code_repository` | "nothing found" cannot be told from "never searched" |
+
+| Column | Without it |
+|---|---|
+| `principal.owner_team`, `owner_contact` filled in | every identity counts as without an owner. Can also be set by hand in the dashboard |
+| `principal.environment`, `region` | no filter by production or region |
+| `credential.display_name`, `last_seen`, `deleted_at` | a key that was removed on the platform keeps looking alive |
+| `entitlement.last_used_at`, `binding.last_used_at`, `binding.sessions` | unused rights cannot be found |
+| `resource.is_public`, `owner_team`, `deleted_at` | public data cannot be found |
+| `sync_run.finished_at` and `status = 'complete'` | **nothing of the connection is scored**. Only a read that finished is trusted, or everything not read yet would count as gone |
+
+## 2. Missing facts, not tables
+
+- **All identities, not only the active ones.** The monitor writes a principal when it sees it act. The ones that never do anything are the ones posture is about, and they come only from a full read of the directory.
+- **Events for the other platforms.** The monitor covers Entra. For AWS, Okta and the rest there is no activity, so no genome, no unusual behaviour and no "unused for 90 days".
+- **History.** Trends start on the day of the first scan. Nothing is made up for the days before.
+- **Decisions about unusual behaviour** are saved here (`alert_decision`). The monitor does not read them; it has a table `baseline_decisions` for that, but its tables are read only for us. As long as that is so, saying "expected" here hides it here and teaches the monitor nothing.
+- **One-click fixes** need an account on the platform that may write. Your secret store gives it to this service, see [SECURITY.md](SECURITY.md). Until then every finding has its steps for a person.
+
+## 3. Made by us, not in your database before
+
+The dashboard fills these itself; you do not have to deliver anything.
+
+| Tables | For |
+|---|---|
+| `remediation_plans`, `_approvals`, `_events`, `_guides`, `_runs` | fixes, their approvals and their proof |
+| `investigation`, `investigation_subject`, `investigation_note` | threat investigation |
+| `alert`, `alert_decision` | alerts of posture, and who took care of an alert |
+| `activity_event`, `activity_daily`, `behaviour_baseline`, `behaviour_anomaly`, `monitor_seen`, `monitor_habit` | activity of platforms without the monitor, and sums that keep the pages fast |
+| `report`, `user_settings`, `owner_assignment` | reports, choices of a person, owners set by hand |
+| `console_ispm_*`, `scanner_seen` | our side of posture, beside your `ispm_*` tables |
+| Registry: `user_session`, `refresh_token`, `sso_state`, `audit_log`, `schema_migration` | sign-in and the audit log. Your `refresh_tokens` stays as it is and is not used |
+
+Columns that were added to your tables (`platform_connection`, `credential`, `entitlement`, `binding`, `resource`, `secret_finding`, `sync_run`, `principal`, `dashboard_user`) are all optional or have a default, so the programs that write there today go on working.
+
+## 4. Yours, and not used yet
+
+`ispm_auto_policies`, `ispm_jira_sync`, `ispm_jira_tickets`, `ispm_email_sync`, `ispm_okta_evidence`, `ispm_okta_scan_scope`, `refresh_tokens`. There is no page for them.
+
+## Before the first start
+
+- `tenant.tenant_id` in the registry has to be the `tenant_id` in the data. `nhi tenant add` takes it from the data; with several of them in there, name it with `-tenant`.
+- The platform key is the short one: `entra`, `aws`, `okta`. `nhi check` names the ones that nobody knows.
+- The database user of this service has to own the tables or be allowed to alter them, for the migration only.

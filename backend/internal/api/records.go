@@ -62,7 +62,7 @@ func (a *API) record(c *web.Ctx) (any, error) {
 	}
 	t := c.Tenant.ID
 	one("head", heads[f.kind], f.id)
-	one("connection", "SELECT id, display_name AS name, scope_id, status, last_full_sync FROM {platform_connection} WHERE id = $1", f.conn)
+	one("connection", "SELECT n.id, n.display_name AS name, n.scope_id, n.status, "+lastRead+" AS last_full_sync FROM {platform_connection} n WHERE n.id = $1", f.conn)
 	one("owner", "SELECT owner_team, owner_contact, set_by, set_at FROM {owner_assignment} WHERE tenant_id = $1 AND object_id = $2", t, f.id)
 	one("posture", `SELECT score, band, grade, points_lost, checks_evaluated, checks_failed, failed_critical, failed_high, failed_medium, failed_low, weakest_pillar, pillar_scores, why_this_score, previous_score, score_change, score_change_7d, score_change_30d,
 		drop_alert, drop_alert_at, drop_from_score, drop_to_score, drop_reasons, computed_at FROM {ispm_subject_posture} WHERE tenant_id = $1 AND subject_id = $2`, t, f.id)

@@ -118,8 +118,8 @@ function Everything({ h }: { h: Home }) {
 }
 
 export default function HomePage() {
-  const q = useHome(), me = useMe().data!, first = me.user.full_name.split(" ")[0], hour = new Date().getHours(), scope = useScope(), n = useNames(), list = useConnections().data;
-  const title = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, ${first}`;
+  const q = useHome(), me = useMe().data!, first = me.user.full_name.trim().split(" ")[0], hour = new Date().getHours(), scope = useScope(), n = useNames(), list = useConnections().data;
+  const title = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}${first ? `, ${first}` : ""}`;
   if (list && !list.length) return <Start title={title} />;
   return (
     <Page wide title={title} about={scope.all || !scope.ready ? undefined : <>You see {scope.platforms.length ? scope.platforms.map(n.platform).join(", ") : `${scope.connections.length} chosen connections`} only. <button type="button" className="text-brand-ink hover:underline" onClick={() => scope.set({})}>Show everything</button></>}>

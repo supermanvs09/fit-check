@@ -124,6 +124,7 @@ Lists of identities, people, credentials, roles, resources and changes also carr
 | | Path | Needs |
 |---|---|---|
 | GET | `/alerts` | read |
+| GET | `/alerts/{id}` | read |
 | POST | `/alerts/actions` | write |
 | POST | `/alerts/seen` | read |
 | GET | `/activity` | read |
@@ -132,6 +133,8 @@ Lists of identities, people, credentials, roles, resources and changes also carr
 | GET | `/behaviour/{id}` | read |
 | GET | `/anomalies` | read |
 | POST | `/anomalies/actions` | write |
+| GET | `/anomalies/identities` | read |
+| GET | `/monitor` | read |
 | GET | `/investigations` | read |
 | POST | `/investigations` | write |
 | GET | `/investigations/{id}` | read |
@@ -140,6 +143,10 @@ Lists of identities, people, credentials, roles, resources and changes also carr
 | POST | `/investigations/{id}/notes` | write |
 
 `/behaviour` answers for each identity what is normal and what is not: `seen` (how many actions, resources, networks and countries it is known for), `fresh` (by kind of anomaly in the last 30 days that nobody called expected: `count` and up to three `names`), `week` (the last 7 days: `peak`, `calls`, `failed`) and `by_hour`.
+
+`/anomalies/identities` groups what is unusual by identity, the most urgent first. `/monitor` answers how the NHI monitor is doing: per connection when it last looked, sign-ins and changes per day, and which signals it knows. `/alerts` holds the alerts of the monitor and those of this service in one list; `mode=trial` shows what a signal on trial would have reported.
+
+A connection with `read_elsewhere` belongs to your discovery service. It cannot be read, paused, changed or removed here (409 `READ_ELSEWHERE`).
 
 ## Leaked secrets
 

@@ -54,7 +54,17 @@ go run ./cmd/nhi migrate && go run ./cmd/nhi demo && go run ./cmd/nhi serve    #
 nhi tenant add -slug acme -name "Acme" -schema acme_app
 ```
 
-Take a backup first. What is added, and why, is in [docs/SCHEMA.md](docs/SCHEMA.md).
+The name of the schema is the `db_name` of the company in `on_prem_tenant_records.tenant`. A company that is in the registry already needs no `tenant add`; `nhi migrate` prepares every one of them. Add `-tenant` when the data names more than one company.
+
+Take a backup first. The tables of the NHI monitor and of your own posture scanner are not altered. What the scanner found is taken over after each of its scans, and a decision made here (accepted, suppressed, assigned) is written back into its finding.
+
+Then ask what is there and what is missing:
+
+```sh
+nhi check -workspace acme
+```
+
+It names, page by page, how many rows there are, how old they are and which service has to fill them. The same list in words is in [docs/DATA.md](docs/DATA.md); what is added, and why, in [docs/SCHEMA.md](docs/SCHEMA.md).
 
 ## Test it
 

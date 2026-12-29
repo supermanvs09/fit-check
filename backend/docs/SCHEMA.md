@@ -2,7 +2,7 @@
 
 Your draft had three sources: the `acme_app` DDL, the table document (*ISPM for every IdP*) and the discovery API spec. They were taken as they are where they agree. This page lists everything that differs, and why.
 
-Migrations are in `backend/migrations`. Each can run twice, is recorded with a checksum, and works on an empty schema as well as on `acme_app`. A test (`internal/store/upgrade_test.go`) loads your DDL with rows in it, upgrades it and checks that nothing is lost.
+Migrations are in `backend/migrations`. Each can run twice, is recorded with a checksum, and works on an empty schema as well as on `acme_app`. Tests (`internal/store/upgrade_test.go`, and `TestOnTopOfTheRealSchema` in `internal/setup` for the schema of December 2026) load your DDL with rows in it, upgrade it and check that nothing is lost.
 
 ## Where things live
 
@@ -50,6 +50,19 @@ They follow P2 to P20 of your document, with the new names (`subject_*`). Differ
 **Only machines are scored.** People are listed, because they hold roles too, but have no score.
 
 **Rule numbers are new.** The numbers in your document (`IAM-05`, `SEC-01` …) belong to the `ispm-worker`, which was not among the files. The rules here are `AWS-100`, `K8S-200` and so on. The same last number means the same problem on every platform. If the old numbers have to stay, they can be mapped in `internal/catalog/rules.go`.
+
+### Beside your own posture scanner
+
+When a schema already holds the results of the ISPM engine (`ispm_nhi_findings` with a `uuid` as its key), its tables are left as they are and ours are made as `console_ispm_*`. `internal/store/posture.go` does the naming, `internal/engine/scanner.go` the taking over:
+
+- connections that the scanner has scored are not scored again here; the others are;
+- its findings, guardrails, results, scores, links and history are taken over when it has finished a scan (`COMPLETED` or `PARTIAL`), looked for every 30 seconds;
+- its categories are matched to ours; `COVERED` counts as met;
+- a decision made in the dashboard is written into its finding, with a row in its `ispm_finding_history`.
+
+## NHI monitor
+
+`events`, `baselines`, `baseline_values`, `baseline_decisions`, `rules`, `alerts`, `alert_events` and `monitor_state` are only ever read. Every query is bound to the connections of the company.
 
 ## Remediation, activity and dashboard
 

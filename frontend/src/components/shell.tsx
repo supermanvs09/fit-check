@@ -14,7 +14,7 @@ import { PasswordForm } from "./account";
 import { PlatformMark, PlatformTile } from "./brand";
 import { Gate } from "./gate";
 import { useTheme } from "./theme";
-import { Severity, usePerson } from "./labels";
+import { Severity, spoken, usePerson } from "./labels";
 import { Mark } from "./mark";
 import { itemOf, placeOf, PLACES } from "./places";
 import { ScopePicker } from "./scope";
@@ -154,9 +154,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <IconButton label="Search" className="md:hidden" onClick={() => setFind(true)}><MagnifyingGlassIcon className="!size-5" /></IconButton>
             <ScopePicker className="md:mr-1" />
             <Bells home={home.data} />
-            <Menu align="end" trigger={<button type="button" className="rounded-full p-1 transition-colors hover:bg-active"><span className="sr-only">Your account</span><Avatar name={user.full_name} /></button>}
+            <Menu align="end" trigger={<button type="button" className="rounded-full p-1 transition-colors hover:bg-active"><span className="sr-only">Your account</span><Avatar name={user.full_name || spoken(user.email)} /></button>}
               items={[
-                { label: <span className="min-w-0"><span className="block truncate font-medium">{user.full_name}</span><span className="block truncate text-sm text-ink-2">{user.email}</span><span className="block truncate text-sm text-ink-2">{workspace.name}</span></span>, href: "/account" },
+                { label: <span className="min-w-0"><span className="block truncate font-medium">{user.full_name || spoken(user.email)}</span><span className="block truncate text-sm text-ink-2">{user.email}</span><span className="block truncate text-sm text-ink-2">{workspace.name}</span></span>, href: "/account" },
                 null,
                 { label: "Light", icon: <SunIcon />, disabled: theme === "light", onSelect: () => setTheme("light") }, { label: "Dark", icon: <MoonIcon />, disabled: theme === "dark", onSelect: () => setTheme("dark") },
                 null,
@@ -164,7 +164,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               ]} />
           </div>
         </header>
-        <main id="main" ref={main} tabIndex={-1} onScroll={(e) => { seen.current[path] = e.currentTarget.scrollTop; }} className="relative outline-none md:min-h-0 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:bg-surface print:overflow-visible print:border-0"><Filled>{children}</Filled></main>
+        <main id="main" ref={main} tabIndex={-1} onScroll={(e) => { seen.current[path] = e.currentTarget.scrollTop; }} className="relative outline-none md:min-h-0 md:flex-1 md:overflow-y-auto md:rounded-2xl md:border md:sheet-fill print:overflow-visible print:border-0"><Filled>{children}</Filled></main>
       </div>
       <nav aria-label="Main, mobile" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-surface px-1 pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
         {PHONE.map((name) => PLACES.find((p) => p.label === name)!).map((p) => {

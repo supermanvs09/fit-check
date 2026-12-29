@@ -106,7 +106,7 @@ func (a *API) home(c *web.Ctx) (any, error) {
 		"connections": func(args *store.Args) string {
 			t := args.Add(c.Tenant.ID)
 			// the ones in trouble, then the weakest: a person looks at a handful
-			return `SELECT x.*, (SELECT count(*) FROM {principal} p WHERE p.connection_id = x.id AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities FROM (SELECT n.id, n.display_name AS name, n.platform, n.status, n.last_full_sync, n.last_error, s.score,
+			return `SELECT x.*, (SELECT count(*) FROM {principal} p WHERE p.connection_id = x.id AND p.deleted_at IS NULL AND p.identity_class <> 'human') AS identities FROM (SELECT n.id, n.display_name AS name, n.platform, n.status, ` + lastRead + ` AS last_full_sync, n.last_error, s.score,
 					count(*) OVER () AS of, count(*) FILTER (WHERE n.status IN ('auth_failed','unreachable','error')) OVER () AS trouble
 				FROM {platform_connection} n LEFT JOIN (SELECT connection_id, round(avg(score), 1) AS score FROM {ispm_subject_posture} WHERE tenant_id = ` + t + ` GROUP BY 1) s ON s.connection_id = n.id WHERE n.tenant_id = ` + t + ` AND n.deleted_at IS NULL` + s.where(args, "n.platform", "n.id") + `
 				ORDER BY array_position(ARRAY['auth_failed','unreachable','error'], n.status::text), s.score NULLS LAST, n.platform, lower(n.display_name) LIMIT 12) x ORDER BY array_position(ARRAY['auth_failed','unreachable','error'], x.status::text), x.score NULLS LAST, x.platform, lower(x.name)`
