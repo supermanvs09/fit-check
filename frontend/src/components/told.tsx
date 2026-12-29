@@ -1,16 +1,16 @@
 "use client";
-import { ArrowFatLinesUpIcon, CopyIcon, DatabaseIcon, DoorOpenIcon, EyeSlashIcon, HourglassMediumIcon, LifebuoyIcon, MapPinIcon, PauseCircleIcon, PowerIcon, SealCheckIcon, ShareNetworkIcon, ShieldCheckIcon, WarningIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowFatLinesUpIcon, DatabaseIcon, DoorOpenIcon, EyeSlashIcon, HourglassMediumIcon, LifebuoyIcon, MapPinIcon, PauseCircleIcon, PowerIcon, SealCheckIcon, ShareNetworkIcon, ShieldCheckIcon, WarningIcon, type Icon } from "@phosphor-icons/react";
 import { ArrowDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { date, dateTime, int, plural } from "@/lib/format";
-import { copyText, useNames } from "@/lib/hooks";
+import { useNames } from "@/lib/hooks";
 import type { FindingFull } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { Command } from "./command";
 import { bandOf, usePerson } from "./labels";
-import { Button, Count, Input, Panel, Ring, Segmented, Tile } from "./ui";
+import { Button, Copy, Count, Input, Panel, Ring, Segmented, Tile } from "./ui";
 
 /* A finding is told in three texts, and one line is one item:
      description        "LABEL: what was seen"       the label turns grey
@@ -86,7 +86,7 @@ function Names({ items, label }: { items: string[]; label: string }) {
     <div className="group/n">
       {all && many && <Input aria-label={`Search in ${label}`} placeholder={`Search ${int(items.length)}`} value={find} onChange={(e) => setFind(e.target.value)} className="mb-2.5 h-9 max-w-72" />}
       <ul className={cn("flex flex-wrap gap-1.5", all && many && "max-h-64 overflow-y-auto pr-1")} aria-label={label}>{hits.map((x, i) => { const code = x.startsWith("`"); return <li key={i} className={cn("max-w-full rounded-[6px] border bg-surface px-2 py-[3px] text-sm wrap-anywhere", code && "font-mono text-[0.78rem]", x.startsWith("**") && "font-medium")}>{flat(x)}</li>; })}{all && !hits.length && <li className="text-sm text-ink-2">Nothing matches</li>}</ul>
-      <p className={cn("mt-2 flex gap-1 empty:hidden", items.length <= few && "hidden")}><Button size="sm" look="quiet" className="-ml-2.5" aria-expanded={all} onClick={() => { setAll(!all); setFind(""); }}>{all ? "Show fewer" : `Show all ${int(items.length)}`}</Button><Button size="sm" look="quiet" onClick={() => copyText(items.map(flat).join("\n"), "Copied, one in a line")}><CopyIcon />Copy the list</Button></p>
+      <p className={cn("mt-2 flex gap-1 empty:hidden", items.length <= few && "hidden")}><Button size="sm" look="quiet" className="-ml-2.5" aria-expanded={all} onClick={() => { setAll(!all); setFind(""); }}>{all ? "Show fewer" : `Show all ${int(items.length)}`}</Button><Copy size="sm" look="quiet" text={items.map(flat).join("\n")}>Copy the list</Copy></p>
     </div>
   );
 }

@@ -27,7 +27,7 @@ async function many(list, fn) { const out = Array(list.length); let i = 0; await
 async function pages(path, q = {}) {
   const first = await get(path, { ...q, page: 1, page_size: 100 }), n = first.pagination.total_pages;
   const rest = await many(Array.from({ length: Math.max(0, n - 1) }, (_, i) => i + 2), (page) => get(path, { ...q, page, page_size: 100 }));
-  return { rows: [first, ...rest].flatMap((x) => x.data), counts: first.counts, more: Object.fromEntries(Object.entries(first).filter(([k]) => !["data", "counts", "pagination"].includes(k))) };
+  return { rows: [first, ...rest].flatMap((x) => x.data).map((r) => (path === "/incidents/accounts" ? { key: `${r.platform}/${r.name.toLowerCase()}`, ...r } : r)), counts: first.counts, more: Object.fromEntries(Object.entries(first).filter(([k]) => !["data", "counts", "pagination"].includes(k))) };
 }
 const save = (name, data) => { const s = JSON.stringify(data); writeFileSync(join(OUT, `${name}.json`), s); console.log(name.padEnd(12), `${Math.round(s.length / 1024)} KB`); };
 
@@ -37,8 +37,10 @@ await ask("PUT", "/settings", { selected_platforms: [], selected_connection_ids:
 const made = new Date().toISOString(), meta = await get("/meta"), f = await get("/filters"), names = await get("/connections/names"), people = await get("/people");
 
 const t = (l) => l.map((x) => x.type ?? x.class), yes = ["true", "false"], bands = ["healthy", "fair", "poor", "critical"], sevs = ["critical", "high", "medium", "low"], conn = names.map((c) => c.id), platforms = meta.platforms.map((p) => p.key);
-const pillars = meta.pillars.map((p) => p.code), topics = meta.categories.map((c) => c.code), hosts = ["github", "gitlab", "bitbucket", "azure_devops"];
+const pillars = meta.pillars.map((p) => p.code), topics = meta.categories.map((c) => c.code), codes = ["github", "gitlab", "bitbucket", "azure_devops", "codecommit"];
 const who_ = ["app", "user"], raised = (await get("/alerts", { page_size: 1 })).counts.rules.concat((await get("/alerts", { mode: "trial", page_size: 1 })).counts.rules).map((r) => r.id).filter((x, i, l) => l.indexOf(x) === i), odd = ["new_app", "new_action", "new_network", "new_country", "new_device", "new_method", "unusual_hour", "volume", "errors", "new_resource", "other"];
+const works = ["live", "dead", "unknown", "unchecked"], lanes = ["likely", "unsure", "repeated", "noise", "unlikely", "hidden"], detected = ["active_directory", "entra", "okta", "ping", "aws"], leakViews = ["review", "confirmed", "fixed", "dismissed", "filtered"];
+const stages = ["reconnaissance", "resource_development", "initial_access", "execution", "persistence", "privilege_escalation", "defense_evasion", "credential_access", "discovery", "lateral_movement", "collection", "command_and_control", "exfiltration", "impact"];
 /** id: what names a row. all: the queries that together give every row. sets: the filters. sorts: the orders, the first is the usual one. */
 const LISTS = {
   identities: { id: "id", sets: { identity_class: ["human", "non_human"], principal_type: t(f.principal_types), is_privileged: yes, owner_team: [...new Set([...t(f.owner_teams), ...t(f.people_teams)])], band: bands, idle_days: ["30", "90", "180", "365"], environment: t(f.environments), has_owner: yes, has_findings: yes, status: ["active", "disabled"], new_days: ["7", "30", "90"], region: t(f.regions), mfa: yes, ever_used: yes, connection_id: conn }, sorts: ["last_active_at", "score asc", "display_name asc", "first_seen", "last_active_at asc"] },
@@ -57,13 +59,19 @@ const LISTS = {
   anomalies: { id: "id", sets: { status: ["new", "suspicious", "expected", "closed"], severity: sevs, kind: odd, about: who_ } },
   anomalies_trial: { id: "id", path: "/anomalies", only: { mode: "trial" }, sets: { severity: sevs, kind: odd, about: who_ } },
   behaviour: { id: "id", sets: { status: ["ready", "trial", "learning", "stale"], has_anomalies: yes, about: who_ } },
-  exposure: { id: "id", all: [{ view: "review" }, { view: "confirmed" }, { view: "fixed" }, { view: "dismissed" }], sets: { verification: ["live", "dead", "unknown"], in_history: yes, code_host: hosts } },
-  repositories: { id: "id", sets: { code_host: hosts } },
+  exposure: { id: "id", all: leakViews.map((view) => ({ view })), sets: { verification: works, lane: lanes, severity: sevs, code_host: codes } },
+  exposure_history: { id: "id", path: "/exposure", all: leakViews.map((view) => ({ view, history: true })), sets: { verification: works, severity: sevs, code_host: codes } },
+  repositories: { id: "id", sets: { code_host: codes, history: ["none", "queued", "running", "done", "failed"] } },
+  incidents: { id: "id", all: ["open", "resolved", "minor"].map((view) => ({ view })), sets: { priority: ["P1", "P2", "P3", "P4"], platform: detected } },
+  incident_accounts: { id: "key", path: "/incidents/accounts", only: { view: "open" }, sets: { platform: detected } },
+  incident_accounts_all: { id: "key", path: "/incidents/accounts", only: { view: "all" }, sets: { platform: detected } },
+  incident_critical: { id: "id", path: "/incidents/critical", only: { days: 365 }, sets: { platform: detected, stage: stages, days: ["1", "7", "30", "90", "365"] } },
+  incident_rules: { id: "id", path: "/incidents/rules", only: { status: "all" }, sets: { status: ["open", "resolved", "accepted", "paused"], severity: sevs, platform: detected, identity_class: ["HI", "NHI"], incident: ["with", "without"], days: ["1", "7", "30"] } },
   investigations: { id: "id", sets: { status: ["open", "contained", "closed"] } },
   connections: { id: "id", sets: { platform: platforms, status: ["active", "bad", "degraded", "suspended"] } },
   users: { id: "id", sets: { role: ["admin", "operator", "analyst", "viewer"], state: ["active", "off", "locked"] } },
   trusted: { id: "scope_id", sets: { platform: platforms, scope_type: ["own", "vendor", "partner", "external"] } },
-  audit: { id: "id", sets: { outcome: ["success", "failure"], days: ["1", "7", "30", "90"], area: ["workspace", "user", "connection", "trusted", "check", "plan", "finding", "report", "record", "investigation", "anomaly", "alert", "leak", "auth", "account", "example"] } },
+  audit: { id: "id", sets: { outcome: ["success", "failure"], days: ["1", "7", "30", "90"], area: ["workspace", "user", "connection", "trusted", "check", "plan", "finding", "report", "record", "investigation", "anomaly", "alert", "leak", "incident", "triggered", "auth", "account", "example"] } },
 };
 const order = (s) => { const [by, way] = s.split(" "); return { sort_by: by, sort_order: way }; };
 const lists = {};
@@ -104,6 +112,8 @@ for (const g of links) { for (const n of g.nodes) nodes[n.id] = { ...n, depth: 0
 save("graph", { made, nodes, edges: Object.values(edges) });
 save("findings", { made, findings: await by(L("posture/findings").map((r) => r.id), (id) => get(`/posture/findings/${id}`)) });
 save("guardrails", { made, guardrails: await by(L("posture/checks").map((r) => r.rule_id), async (id) => { const x = await get(`/posture/checks/${encodeURIComponent(id)}`); return { ...x, findings: x.findings.map((y) => y.id) }; }) });
+save("leaks", { made, leaks: await by([...L("exposure"), ...L("exposure_history")].map((r) => r.id), (id) => get(`/exposure/${id}`)) });
+save("incidents", { made, incidents: await by(L("incidents").map((r) => r.id), (id) => get(`/incidents/${id}`)), rules: await by(L("incident_rules").map((r) => r.id), (id) => get(`/incidents/rules/${encodeURIComponent(id)}`)) });
 const people_ = [...new Set([...L("identities").filter((r) => r.identity_class !== "human").map((r) => r.id), ...L("behaviour").map((r) => r.id)])];
 save("alerts", { made, alerts: await by([...L("alerts"), ...L("alerts_trial")].map((r) => r.id), (id) => get(`/alerts/${encodeURIComponent(id)}`)) });
 save("genome", { made, genome: await by(people_, (id) => get(`/behaviour/${id}`)) });

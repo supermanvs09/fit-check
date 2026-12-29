@@ -1,4 +1,5 @@
 "use client";
+import { About } from "@/components/leaks";
 import { CalendarBlankIcon, ClockCounterClockwiseIcon, FolderSimpleIcon, GitBranchIcon, WarningDiamondIcon } from "@phosphor-icons/react";
 import { Check, FolderGit2, History, LoaderCircle, X } from "lucide-react";
 import Link from "next/link";
@@ -22,7 +23,7 @@ export default function Repositories() {
   const list = useList<Repo, RepoCounts>(can ? "/repositories" : null, { fields: [{ many: true, key: "host", param: "code_host", label: "Code on", options: Object.entries(HOST) }, { key: "history", label: "History", options: [["done", "Searched"], ["none", "Never searched"], ["running", "Searching now"], ["failed", "Failed"]] }] }), c = list.counts, scan = useAct((r: Repo) => api.post(`/repositories/${r.id}/history`, {}), { done: "Asked for. The scanner takes it with its next run." });
   if (!can) return <Closed />;
   return (
-    <Page wide title="Repositories" about="What your scanner reads, when it last did, and whose whole history it searched.">
+    <Page wide title="Repositories" about={<About>What your scanner reads, when it last did, and whose whole history it searched.</About>}>
       <StatRow label="Repositories in numbers" items={[{ key: "t", label: "Repositories", value: c?.total ?? "–", icon: FolderSimpleIcon, note: "The scanner knows these" }, { key: "s", label: "History searched", value: c?.searched ?? "–", icon: ClockCounterClockwiseIcon, note: c ? `Of ${c.total}` : "", href: "/exposure/repositories?history=done" }, { key: "n", label: "Never read", value: c?.never ?? "–", icon: WarningDiamondIcon, note: "Nothing is known about their code" }, { key: "l", label: "Read last", value: c?.last ? ago(c.last) : "–", icon: CalendarBlankIcon, note: c?.last ? dateTime(c.last) : "" }]} />
       <FilterBar list={list} placeholder="Name of a repository" />
       <ListTable<Repo> list={list} id={(r) => r.id} label="Repositories" head={["Repository", "Secrets to decide", { label: "Found in all", cut: 1 }, { label: "Branches", cut: 2 }, "Read last", "Its history"]} empty={{ title: "No repositories yet", text: "They appear when the scanner reports for the first time.", icon: FolderGit2 }}

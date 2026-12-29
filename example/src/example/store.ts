@@ -86,7 +86,7 @@ export function view(name: string, sub?: string): any {
 const WORDS: Record<string, string[]> = {
   identities: ["display_name", "resource_path", "native_id", "owner_team"], credentials: ["name", "display_name", "principal_name"], roles: ["display_name", "native_id"], groups: ["display_name", "native_id"], resources: ["display_name", "native_id"], changes: ["display_name", "actor", "principal_name"],
   "posture/checks": ["rule_name", "rule_id", "check_title"], "posture/findings": ["subject_name", "rule_name", "rule_id", "native_id"], "posture/subjects": ["name", "native_id", "owner_team"], trusted: ["scope_name", "scope_id", "notes"], alerts: ["title", "detail", "subject_name", "rule_title"], alerts_trial: ["title", "detail", "subject_name", "rule_title"], plans: ["title", "subject_name", "number"],
-  exposure: ["repository_path", "file_path", "secret_type", "committer_email"], repositories: ["path"], anomalies: ["principal_name", "observed", "title"], anomalies_trial: ["principal_name", "observed", "title"], behaviour: ["name", "native_id"], investigations: ["title", "summary", "number"], connections: ["display_name", "scope_id", "environment"], users: ["full_name", "email"], audit: ["action", "target_name", "actor_email", "target_id"],
+  exposure: ["repository_path", "file_path", "secret_type", "committer_email"], exposure_history: ["repository_path", "file_path", "secret_type", "committer_email"], repositories: ["path"], incidents: ["id", "title", "accounts"], incident_accounts: ["name", "mail"], incident_accounts_all: ["name", "mail"], incident_critical: ["actor", "mail", "rule_name", "technique", "mitre_id", "entities"], incident_rules: ["rule_name", "rule_id", "subject", "category", "incident_ids"], anomalies: ["principal_name", "observed", "title"], anomalies_trial: ["principal_name", "observed", "title"], behaviour: ["name", "native_id"], investigations: ["title", "summary", "number"], connections: ["display_name", "scope_id", "environment"], users: ["full_name", "email"], audit: ["action", "target_name", "actor_email", "target_id"],
 };
 export const find = (list: string, id: string): Row | undefined => { const l = lists[list], i = l.at.get(id); return i === undefined ? undefined : l.rows[i]; };
 /** The rows that fit, in order. `own` answers the questions no filter was recorded for. */
@@ -98,7 +98,7 @@ export function pick(name: string, q: Ask, own: Record<string, (r: Row, v: strin
     else if (l.sets[k]) { const s = v.split(",").map((x) => l.sets[k][x]).filter(Boolean); tests.push((i) => s.some((x) => x.has(i))); }
     else throw new Refuse(400, "BAD_REQUEST", `Unknown query parameter "${k}"`);
   }
-  const word = q.get("search").trim().toLowerCase(); if (word) tests.push((i) => (WORDS[name] ?? []).some((k) => String(l.rows[i][k] ?? "").toLowerCase().includes(word)));
+  const word = q.get("search").trim().toLowerCase(); if (word) tests.push((i) => (WORDS[name] ?? []).some((k) => (typeof l.rows[i][k] === "object" ? JSON.stringify(l.rows[i][k] ?? "") : String(l.rows[i][k] ?? "")).toLowerCase().includes(word)));
   const by = q.get("sort_by"), order = l.orders[`${by} ${q.get("sort_order")}`.trim()] ?? l.orders[by] ?? l.orders[""] ?? l.rows.map((_, i) => i);
   return order.filter((i) => l.rows[i] && tests.every((t) => t(i))).map((i) => l.rows[i]);
 }

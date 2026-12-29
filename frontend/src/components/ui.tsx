@@ -1,11 +1,13 @@
 "use client";
-import type { Icon } from "@phosphor-icons/react";
-import { AlertCircle, Check, ChevronDown, ChevronLeft, Eye, EyeOff, Info, Loader2, SearchX, X } from "lucide-react";
+import { CopyIcon, type Icon } from "@phosphor-icons/react";
+import { AlertCircle, ChevronDown, ChevronLeft, Eye, EyeOff, Info, Loader2, SearchX, X } from "lucide-react";
 import Link from "next/link";
 import { Checkbox as RCheckbox, Dialog as RDialog, DropdownMenu, Popover as RPopover, Switch as RSwitch, Tooltip as RTooltip } from "radix-ui";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { int, short } from "@/lib/format";
+import { outcome } from "@/lib/outcome";
+import { Hold, HoldButton, Leave, Roll, Tick, useCopy, useGlide } from "./motion";
 import { PlaceMenu, PlaceTabs, useTab } from "./place-tabs";
 
 /* ---- actions ------------------------------------------------------------------------------- */
@@ -18,16 +20,29 @@ const LOOK: Record<Look, string> = {
   bare: "",
   wait: "btn-up bg-wait text-[#3a2a05] hover:brightness-95",
 };
-const button = (look: Look, size: "sm" | "md", extra?: string) =>
+/** How a button looks, for the few that are more than a button. */
+export const button = (look: Look, size: "sm" | "md", extra?: string) =>
   cn("btn inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0", size === "sm" ? "h-8 px-3 text-sm max-md:h-9" : "h-9 px-4 text-base max-md:h-11", LOOK[look], extra);
 
 type ButtonProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "color"> & { look?: Look; size?: "sm" | "md"; busy?: boolean; ref?: React.Ref<HTMLButtonElement> };
 export function Button({ look = "plain", size = "md", busy, className, children, disabled, type = "button", ...p }: ButtonProps) {
+  const wait = Boolean(busy), [was, setWas] = useState(wait), [end, setEnd] = useState<"" | "ok" | "no">("");
+  if (was !== wait) { setWas(wait); setEnd(wait ? "" : outcome()); }
   return (
-    <button type={type} className={button(look, size, className)} disabled={disabled || busy} aria-busy={busy || undefined} {...p}>
-      {busy && <Loader2 className="animate-spin" aria-hidden />}
+    <button type={type} className={button(look, size, cn(end === "no" && "refused", className))} disabled={disabled || busy} aria-busy={busy || undefined} onAnimationEnd={(e) => { if (["mark-stay", "refuse"].includes(e.animationName)) setEnd(""); }} {...p}>
+      {wait ? <Loader2 className="mark animate-spin" aria-hidden /> : end === "ok" && <Tick className="mark mark-done" />}
       {children}
     </button>
+  );
+}
+/** Copies `text`, and its sign turns into a tick for a moment. With words it is a button, without them only the sign. */
+export function Copy({ text, label, children, ...p }: Omit<ButtonProps, "children" | "onClick"> & { text: string | (() => string); label?: string; children?: React.ReactNode }) {
+  const [done, copy] = useCopy(text), sign = <span className="swap" data-on={done || undefined}><CopyIcon /><Tick /></span>;
+  return (
+    <>
+      {children ? <Button {...p} onClick={copy}>{sign}{children}</Button> : <IconButton label={done ? "Copied" : label ?? "Copy"} {...p} onClick={copy}>{sign}</IconButton>}
+      <span role="status" className="sr-only">{done ? "Copied" : ""}</span>
+    </>
   );
 }
 export function LinkButton({ look = "plain", size = "md", className, href, external, ...p }: React.ComponentProps<typeof Link> & { look?: Look; size?: "sm" | "md"; external?: boolean }) {
@@ -175,6 +190,7 @@ export function Panel({ title, about, actions, children, className, body, id }: 
 }
 export function Tabs({ value, onChange, items, label, className }: { value: string; onChange: (v: string) => void; items: { key: string; label: React.ReactNode; count?: number; wait?: boolean }[]; label: string; className?: string }) {
   const list = useRef<HTMLDivElement>(null);
+  useGlide(list, value);
   useEffect(() => { const el = list.current, on = el?.querySelector<HTMLElement>('[aria-selected="true"]'); if (el && on) el.scrollLeft = on.offsetLeft - el.offsetLeft - 24; }, [value, items.length]);
   return (
     <div ref={list} role="tablist" aria-label={label} className={cn("flex gap-6 overflow-x-auto shadow-[inset_0_-1px_0_var(--line)] [scrollbar-width:none]", className)}
@@ -189,7 +205,8 @@ export function Tabs({ value, onChange, items, label, className }: { value: stri
         const on = t.key === value;
         return (
           <button key={t.key} data-key={t.key} role="tab" type="button" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => onChange(t.key)}
-            className={cn("group flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-1 pb-3 pt-1 font-medium transition-colors max-md:pb-3 max-md:pt-2", on ? "border-brand text-brand-ink" : "border-transparent text-ink-2 hover:border-line-strong hover:text-ink")}>
+            className={cn("group relative flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-1 pb-3 pt-1 font-medium transition-colors max-md:pb-3 max-md:pt-2", on ? "text-brand-ink" : " text-ink-2 hover:border-line-strong hover:text-ink")}>
+            {on && <span aria-hidden data-glide className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-brand" />}
             {t.label}
             {t.count !== undefined && t.count > 0 && <Count n={t.count} on={on} className={cn("ml-0.5 transition-colors", !on && "group-hover:bg-active group-hover:text-ink")} />}
           </button>
@@ -199,18 +216,22 @@ export function Tabs({ value, onChange, items, label, className }: { value: stri
   );
 }
 export function Segmented({ value, onChange, items, label }: { value: string; onChange: (v: string) => void; items: { key: string; label: React.ReactNode }[]; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useGlide(box, value);
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-md bg-sunken p-[3px] [scrollbar-width:none]">
+    <div ref={box} role="radiogroup" aria-label={label} className="isolate inline-flex max-w-full overflow-x-auto rounded-md bg-sunken p-[3px] [scrollbar-width:none]">
       {items.map((x) => (
-        <button key={x.key} type="button" role="radio" aria-checked={x.key === value} onClick={() => onChange(x.key)} className={cn("whitespace-nowrap rounded-[7px] px-3 py-1 text-sm font-medium transition-colors max-md:py-2", x.key === value ? "bg-surface text-ink shadow-btn ring-1 ring-line dark:bg-active" : "text-ink-2 hover:bg-active hover:text-ink")}>
+        <button key={x.key} type="button" role="radio" aria-checked={x.key === value} onClick={() => onChange(x.key)} className={cn("relative whitespace-nowrap rounded-[7px] px-3 py-1 text-sm font-medium transition-colors max-md:py-2", x.key === value ? "text-ink" : "text-ink-2 hover:bg-active hover:text-ink")}>
+          {x.key === value && <span aria-hidden data-glide className="absolute inset-0 -z-10 rounded-[7px] bg-surface shadow-btn ring-1 ring-line dark:bg-active" />}
           {x.label}
         </button>
       ))}
     </div>
   );
 }
+const tiny = (n: number) => (n > 9999 ? short(n) : int(n));
 /** A number in a small square, beside the name of what it counts. */
-export const Count = ({ n, on, className }: { n: number; on?: boolean; className?: string }) => <span className={cn("num inline-block min-w-[1.375rem] rounded-sm px-1 text-center text-xs font-medium leading-[1.375rem]", on ? "bg-brand-soft text-brand-ink" : "bg-sunken text-ink-2", className)}>{n > 9999 ? short(n) : int(n)}</span>;
+export const Count = ({ n, on, className }: { n: number; on?: boolean; className?: string }) => <span className={cn("num inline-block min-w-[1.375rem] rounded-sm px-1 text-center text-xs font-medium leading-[1.375rem]", on ? "bg-brand-soft text-brand-ink" : "bg-sunken text-ink-2", className)}><Roll n={n} say={tiny} /></span>;
 /** The same person always gets the same colour. */
 const HUES = [62, 145, 185, 232, 262, 300, 335];
 export const hueOf = (name: string) => HUES[[...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
@@ -382,7 +403,7 @@ export function Checkbox({ checked, onChange, label, hidden, disabled }: { check
   return (
     <span className="inline-flex items-start gap-2">
       <RCheckbox.Root id={id} checked={checked} disabled={disabled} onCheckedChange={(v) => onChange(v === true)} aria-label={hidden ? String(label) : undefined} className="relative mt-px flex size-[18px] shrink-0 items-center justify-center rounded-[4px] border border-line-strong bg-surface text-on-brand transition-colors after:absolute after:-inset-2.5 data-[state=checked]:border-brand data-[state=checked]:bg-brand data-[state=indeterminate]:border-brand data-[state=indeterminate]:bg-brand disabled:cursor-not-allowed disabled:bg-sunken data-[state=checked]:disabled:bg-ink-3 data-[state=checked]:disabled:border-ink-3">
-        <RCheckbox.Indicator>{checked === "indeterminate" ? <span className="block h-0.5 w-2 bg-current" /> : <Check className="size-3" strokeWidth={3} />}</RCheckbox.Indicator>
+        <RCheckbox.Indicator>{checked === "indeterminate" ? <span className="block h-0.5 w-2 bg-current" /> : <Tick className="size-3" />}</RCheckbox.Indicator>
       </RCheckbox.Root>
       {!hidden && <label htmlFor={id} className="min-w-0">{label}</label>}
     </span>
@@ -454,14 +475,16 @@ export function Dialog({ open, onClose, face, title, about, children, footer, wi
   return (
     <RDialog.Root open={open} onOpenChange={(v) => !v && onClose()}>
       <RDialog.Portal>
-        <RDialog.Overlay className={shade} />
+        <RDialog.Overlay data-layer="shade" className={shade}><Leave /></RDialog.Overlay>
         {side ? (
-          <RDialog.Content aria-describedby={undefined} className="sheet-in fixed inset-0 z-50 flex flex-col bg-surface shadow-pop outline-none sm:inset-y-2.5 sm:left-auto sm:right-2.5 sm:w-[calc(100vw-1.25rem)] sm:max-w-[36rem] sm:overflow-hidden sm:rounded-2xl">
+          <RDialog.Content data-layer="sheet" aria-describedby={undefined} className="sheet-in fixed inset-0 z-50 flex flex-col bg-surface shadow-pop outline-none sm:inset-y-2.5 sm:left-auto sm:right-2.5 sm:w-[calc(100vw-1.25rem)] sm:max-w-[36rem] sm:overflow-hidden sm:rounded-2xl">
+            <Leave />
+            <Hold when={open}>
             <div className="flex h-[60px] shrink-0 items-center justify-between gap-2 border-b px-4 sm:px-6">
               <RDialog.Close aria-label="Close" className={cn(cross, "-ml-2")}><X className="size-5" /></RDialog.Close>
               {tools && <div className="-mr-2 flex items-center gap-1">{tools}</div>}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-7 pt-6 sm:px-7">
+            <div data-scroll className="min-h-0 flex-1 overflow-y-auto px-4 pb-7 pt-6 sm:px-7">
               <div className="flex items-center gap-4">
                 {face}
                 <div className="min-w-0">
@@ -472,9 +495,12 @@ export function Dialog({ open, onClose, face, title, about, children, footer, wi
               <div className="mt-6">{children}</div>
             </div>
             {footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3.5 sm:px-7">{footer}</div>}
+            </Hold>
           </RDialog.Content>
         ) : (
-          <RDialog.Content onOpenAutoFocus={firstField} aria-describedby={undefined} className={cn("pop-in fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl bg-surface shadow-pop outline-none dark:border", wide ? "max-w-3xl" : "max-w-lg")}>
+          <RDialog.Content data-layer="box" onOpenAutoFocus={firstField} aria-describedby={undefined} className={cn("pop-in fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl bg-surface shadow-pop outline-none dark:border", wide ? "max-w-3xl" : "max-w-lg")}>
+            <Leave />
+            <Hold when={open}>
             <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5">
               <div className="min-w-0">
                 <RDialog.Title className="text-lg">{title}</RDialog.Title>
@@ -482,8 +508,9 @@ export function Dialog({ open, onClose, face, title, about, children, footer, wi
               </div>
               <RDialog.Close aria-label="Close" className={cn(cross, "-mr-2 -mt-1")}><X className="size-5" /></RDialog.Close>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-1">{children}</div>
+            <div data-scroll className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-1">{children}</div>
             {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t px-6 py-4">{footer}</div>}
+            </Hold>
           </RDialog.Content>
         )}
       </RDialog.Portal>
@@ -491,9 +518,9 @@ export function Dialog({ open, onClose, face, title, about, children, footer, wi
   );
 }
 /** For steps that cannot be undone, or that reach other people. Everything else just happens and can be reversed. */
-export function Confirm({ open, onClose, onYes, title, children, yes, no = "Cancel", danger, busy, disabled }: { open: boolean; onClose: () => void; onYes: () => void; title: string; children?: React.ReactNode; yes: string; no?: string; danger?: boolean; busy?: boolean; disabled?: boolean }) {
+export function Confirm({ open, onClose, onYes, title, children, yes, no = "Cancel", danger, hold, busy, disabled }: { /** It cannot be taken back: the button has to be held. */ hold?: boolean; open: boolean; onClose: () => void; onYes: () => void; title: string; children?: React.ReactNode; yes: string; no?: string; danger?: boolean; busy?: boolean; disabled?: boolean }) {
   return (
-    <Dialog open={open} onClose={onClose} title={title} footer={<><Button onClick={onClose}>{no}</Button><Button look={danger ? "danger" : "primary"} busy={busy} disabled={disabled} onClick={onYes}>{yes}</Button></>}>
+    <Dialog open={open} onClose={onClose} title={title} footer={<><Button onClick={onClose}>{no}</Button>{hold && !busy ? <HoldButton disabled={disabled} onDone={onYes} className={button("danger", "md")}>Hold to {yes[0].toLowerCase() + yes.slice(1)}</HoldButton> : <Button look={danger ? "danger" : "primary"} busy={busy} disabled={disabled} onClick={onYes}>{yes}</Button>}</>}>
       <div className="text-ink-2">{children}</div>
     </Dialog>
   );

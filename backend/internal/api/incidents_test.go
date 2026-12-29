@@ -56,6 +56,18 @@ func TestIncidents(t *testing.T) {
 	if len(hops) != 1 || hops[0].(m)["source"] != "WS1" || hops[0].(m)["target"] != "DC01" {
 		t.Errorf("machines: %v", hops)
 	}
+	// what the person looks at counts here too: the list, its numbers and the menu
+	look := func(list string) {
+		k.Exec(acme.Schema.SQL("INSERT INTO {user_settings} (user_id, selected_platforms) SELECT id, "+list+" FROM "+k.DB.Registry.SQL("{dashboard_user}")+" WHERE tenant_id = $1 AND email = 'ana@acme.example' ON CONFLICT (user_id) DO UPDATE SET selected_platforms = excluded.selected_platforms"), acme.ID)
+	}
+	for platform, want := range map[string]int{"okta": 1, "aws": 0} {
+		look("ARRAY['" + platform + "']")
+		l, home, fired := must(t, k.Call(ana, "GET", "/incidents", nil), 200, ""), must(t, k.Call(ana, "GET", "/home", nil), 200, ""), must(t, k.Call(ana, "GET", "/incidents/critical", nil), 200, "")
+		if num(l.Data["counts"].(m)["open"]) != want || len(rows(l)) != want || num(home.Data["waiting"].(m)["incidents"]) != want || len(rows(fired)) != 0 {
+			t.Errorf("only %s: %s", platform, l.Raw)
+		}
+	}
+	look("'{}'")
 	must(t, k.Call(ana, "GET", "/incidents/nope", nil), 404, "INCIDENT_NOT_FOUND")
 	must(t, k.Call(bo, "GET", "/incidents/7", nil), 404, "INCIDENT_NOT_FOUND")
 	for _, x := range []string{"/incidents/accounts?view=all", "/incidents/critical?stage=credential_access", "/incidents/rules?status=all"} {

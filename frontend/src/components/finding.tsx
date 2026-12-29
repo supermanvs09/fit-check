@@ -1,5 +1,5 @@
 "use client";
-import { ArrowsClockwiseIcon, LightningIcon, ArrowSquareOutIcon, CalendarBlankIcon, ClipboardTextIcon, CopyIcon, DotsThreeVerticalIcon, FolderSimpleIcon, MagnifyingGlassIcon, PauseIcon, SealCheckIcon, ShieldCheckIcon, UserIcon, UsersIcon, WarningDiamondIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, LightningIcon, ArrowSquareOutIcon, CalendarBlankIcon, ClipboardTextIcon, DotsThreeVerticalIcon, FolderSimpleIcon, MagnifyingGlassIcon, PauseIcon, SealCheckIcon, ShieldCheckIcon, UserIcon, UsersIcon, WarningDiamondIcon, type Icon } from "@phosphor-icons/react";
 import { ArrowRight, CalendarClock, Check, ShieldCheck, StickyNote, UserCheck, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,14 +7,14 @@ import { useId, useState } from "react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { ago, dateTime, human, inDays, isoDay, plural } from "@/lib/format";
-import { copyText, useAct, useCan, useDebounced, useGet, useNames } from "@/lib/hooks";
+import { useAct, useCan, useDebounced, useGet, useNames } from "@/lib/hooks";
 import type { Finding, FindingFull, PageOf, Person, Step } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { Command } from "./command";
 import { QuickDialog, QuickLink } from "./quick";
 import { Owner, Severity, Status, TypeTag, Who } from "./labels";
 import { Chain, Facts, Harm, Outcome, Repair, ticket } from "./told";
-import { Badge, Button, Checkbox, Dialog, Field, IconButton, Input, LinkButton, Loading, Menu, Panel, Problem, Rows, Select, Tabs, Textarea, type Row } from "./ui";
+import { Badge, Button, Checkbox, Copy, Dialog, Field, IconButton, Input, LinkButton, Loading, Menu, Panel, Problem, Rows, Select, Tabs, Textarea, type Row } from "./ui";
 
 /** Text about this one thing, on a pale ground. */
 export const Said = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn("mt-7 whitespace-pre-line rounded-lg border border-line/70 bg-soft px-4 py-3.5 leading-relaxed", className)}>{children}</div>;
@@ -94,7 +94,7 @@ export function useFinding(f: FindingFull | undefined) {
   return {
     open, held,
     main: f && (held ? write && <Button look="primary" onClick={() => setAct("reopen")}>Open again</Button> : open && (f.plan && f.plan.status !== "not_fixed" ? <LinkButton look="primary" href={`/plans/${f.plan.id}`}><Wrench />Open fix #{f.plan.number}</LinkButton> : write && (f.one_click ? <><Button onClick={() => setAct("plan")}><span className="max-sm:hidden">Start guided fix</span><span className="sm:hidden">Guided fix</span></Button><Button look="primary" onClick={() => setAct("quick")}><LightningIcon weight="fill" />Fix in one click</Button></> : <Button look="primary" onClick={() => setAct("plan")}>Start guided fix<ArrowRight /></Button>))),
-    copy: f && <Button onClick={() => copyText(ticket(f, `${location.origin}/findings/${f.id}`), "Copied, ready to paste into a ticket")}><CopyIcon /><span>Copy<span className="max-sm:sr-only"> for a ticket</span></span></Button>,
+    copy: f && <Copy text={() => ticket(f, `${location.origin}/findings/${f.id}`)}><span>Copy<span className="max-sm:sr-only"> for a ticket</span></span></Copy>,
     menu: f && write && <Menu trigger={<IconButton label="More"><DotsThreeVerticalIcon weight="bold" className="!size-5" /></IconButton>} items={[
       { label: "Assign", icon: <UserCheck />, onSelect: () => setAct("assign") }, { label: "Write a note", icon: <StickyNote />, onSelect: () => setAct("note") },
       ...(open ? [null, { label: "Pause until a date", icon: <CalendarClock />, onSelect: () => setAct("pause") }, { label: "Accept the risk", icon: <ShieldCheck />, onSelect: () => setAct("accept") }] : [])]} />,

@@ -4,6 +4,7 @@ import { Tooltip } from "radix-ui";
 import { useState } from "react";
 import { Toaster } from "sonner";
 import { ApiError } from "@/lib/api";
+import { Tick } from "./motion";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -15,7 +16,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <Tooltip.Provider delayDuration={350}>{children}</Tooltip.Provider>
-      <Toaster position="bottom-right" offset={{ bottom: 84, right: 24 }} mobileOffset={{ bottom: 146, left: 12, right: 12 }} toastOptions={{ classNames: { toast: "!bg-surface !text-ink !border-line !shadow-pop !font-sans !rounded-lg", description: "!text-ink-2" } }} />
+      <Toaster icons={{ success: <Tick className="size-[18px] text-good" /> }} position="bottom-right" offset={{ bottom: 84, right: 24 }} mobileOffset={{ bottom: 146, left: 12, right: 12 }} toastOptions={{ classNames: { toast: "!bg-surface !text-ink !border-line !shadow-pop !font-sans !rounded-lg", description: "!text-ink-2" } }} />
     </QueryClientProvider>
   );
 }

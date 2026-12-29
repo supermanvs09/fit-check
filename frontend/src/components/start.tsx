@@ -60,7 +60,7 @@ export function Start({ title }: { title: string }) {
           <p className="mt-3 text-ink-2">{p.about}</p>
         </li>))}
       </ul>
-      <Confirm open={drop} onClose={() => setDrop(false)} busy={x.dropping} danger title="Remove the example company" yes="Remove it" onYes={() => { x.drop(); setDrop(false); }}>Everything in it is deleted, including what people changed while they tried it. You can make a new one at any time.</Confirm>
+      <Confirm open={drop} onClose={() => setDrop(false)} busy={x.dropping} danger hold title="Remove the example company" yes="Remove it" onYes={() => { x.drop(); setDrop(false); }}>Everything in it is deleted, including what people changed while they tried it. You can make a new one at any time.</Confirm>
     </Page>
   );
 }

@@ -43,6 +43,32 @@ func ours(c *web.Ctx, args *store.Args, col string) string {
 	return col + " IN (" + args.Add(id) + ", '')"
 }
 
+// chosen is the platforms a person looks at. Threat detection knows the
+// platform of an event and not which account of it, so a chosen connection
+// counts as its platform. Nil means everything.
+func (a *API) chosen(c *web.Ctx, s scope) (list []string, err error) {
+	list = append(list, s.picked.platforms...)
+	if len(s.picked.connections) > 0 {
+		var more []string
+		if err = c.DB.Pool.QueryRow(c, c.SQL("SELECT coalesce(array_agg(DISTINCT platform), '{}') FROM {platform_connection} WHERE tenant_id = $1 AND id = ANY($2)"), store.Direct([]any{c.Tenant.ID, s.picked.connections})...).Scan(&more); err != nil {
+			return nil, err
+		}
+		list = append(list, more...)
+		if len(list) == 0 { // the connection is gone: nothing belongs to it
+			list = []string{""}
+		}
+	}
+	return list, nil
+}
+
+// touches keeps the incidents in which one of these platforms has a part.
+func touches(args *store.Args, plats []string) string {
+	if len(plats) == 0 {
+		return ""
+	}
+	return " AND i.id IN (SELECT a.incident_id FROM {incident_alert} a WHERE a.platform = ANY(" + args.Add(plats) + "))"
+}
+
 // shown leaves out what the detection engine keeps for itself: incidents that
 // went into another one, and those without a critical step. The latter are on
 // a list of their own.
@@ -108,6 +134,14 @@ func (a *API) incidents(c *web.Ctx) (any, error) {
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
+	sc, err := a.scope(c, nil)
+	if err != nil {
+		return nil, err
+	}
+	seen, err := a.chosen(c, sc)
+	if err != nil {
+		return nil, err
+	}
 	t, err := a.threats(c)
 	if err != nil {
 		return nil, err
@@ -133,16 +167,13 @@ func (a *API) incidents(c *web.Ctx) (any, error) {
 		}
 	}
 	args := &store.Args{}
-	base, all, me, by := ours(c, args, "i.tenant_id"), args.Add(taken), args.Add(mine), args.Add(done)
+	base, all, me, by := ours(c, args, "i.tenant_id")+touches(args, seen), args.Add(taken), args.Add(mine), args.Add(done)
 	counts := a.sumSoon(t, `SELECT count(*) FILTER (WHERE `+incidentViews["open"]+`) AS open, count(*) FILTER (WHERE `+incidentViews["open"]+` AND i.priority = 'P1') AS urgent, count(*) FILTER (WHERE `+incidentViews["open"]+` AND NOT i.id = ANY(`+all+`)) AS nobody, count(*) FILTER (WHERE `+incidentViews["open"]+` AND i.id = ANY(`+me+`)) AS mine,
 		count(*) FILTER (WHERE `+incidentViews["resolved"]+`) AS resolved, count(*) FILTER (WHERE `+incidentViews["resolved"]+` AND i.resolved_at > now() - interval '30 days') AS resolved_month, count(*) FILTER (WHERE `+incidentViews["minor"]+`) AS minor,
 		round(extract(epoch FROM percentile_cont(0.5) WITHIN GROUP (ORDER BY i.resolved_at - i.first_at) FILTER (WHERE `+incidentViews["resolved"]+`))) AS median_seconds,
 		(SELECT count(*) FROM {incident_action} m JOIN {incident} i ON i.id = m.incident_id WHERE `+base+` AND `+incidentViews["open"]+` AND m.status <> 'EXECUTED' AND NOT m.incident_id || E'\n' || m.id = ANY(`+by+`)) AS steps_open FROM {incident} i WHERE `+base, args)
 	args = &store.Args{}
-	w := ours(c, args, "i.tenant_id") + " AND " + incidentViews[view] + anyOf(args, "i.priority", prio)
-	if len(plats) > 0 {
-		w += " AND i.id IN (SELECT a.incident_id FROM {incident_alert} a WHERE a.platform = ANY(" + args.Add(plats) + "))"
-	}
+	w := ours(c, args, "i.tenant_id") + " AND " + incidentViews[view] + anyOf(args, "i.priority", prio) + touches(args, seen) + touches(args, plats)
 	if q != "" {
 		x := args.Add(like(q))
 		w += " AND (i.id ILIKE " + x + " OR i.title ILIKE " + x + " OR i.id IN (SELECT a.incident_id FROM {incident_alert} a WHERE a.actor ILIKE " + x + " OR a.mail ILIKE " + x + " OR a.entities::text ILIKE " + x + "))"
@@ -587,12 +618,20 @@ func (a *API) affected(c *web.Ctx) (any, error) {
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
+	sc, err := a.scope(c, nil)
+	if err != nil {
+		return nil, err
+	}
+	seen, err := a.chosen(c, sc)
+	if err != nil {
+		return nil, err
+	}
 	t, err := a.threats(c)
 	if err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
-	w := ours(c, args, "i.tenant_id") + " AND a.actor IS NOT NULL AND NOT a.step AND i.state <> 'merged' AND i.critical IS DISTINCT FROM 0" + search(args, q, "a.actor", "a.mail") + anyOf(args, "a.platform", plats)
+	w := ours(c, args, "i.tenant_id") + " AND a.actor IS NOT NULL AND NOT a.step AND i.state <> 'merged' AND i.critical IS DISTINCT FROM 0" + search(args, q, "a.actor", "a.mail") + anyOf(args, "a.platform", seen) + anyOf(args, "a.platform", plats)
 	if view == "open" {
 		w += " AND i.state = 'open'"
 	}
@@ -628,12 +667,20 @@ func (a *API) criticalActivity(c *web.Ctx) (any, error) {
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
+	sc, err := a.scope(c, nil)
+	if err != nil {
+		return nil, err
+	}
+	seen, err := a.chosen(c, sc)
+	if err != nil {
+		return nil, err
+	}
 	t, err := a.threats(c)
 	if err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
-	w := ours(c, args, "a.tenant_id") + " AND a.severity = 'critical' AND NOT a.step AND a.last_at > now() - make_interval(days => " + args.Add(days) + "::int)" + anyOf(args, "a.platform", plats) + search(args, q, "a.actor", "a.mail", "a.rule_name", "a.technique", "a.mitre_id", "a.entities::text")
+	w := ours(c, args, "a.tenant_id") + " AND a.severity = 'critical' AND NOT a.step AND a.last_at > now() - make_interval(days => " + args.Add(days) + "::int)" + anyOf(args, "a.platform", seen) + anyOf(args, "a.platform", plats) + search(args, q, "a.actor", "a.mail", "a.rule_name", "a.technique", "a.mitre_id", "a.entities::text")
 	if len(stages) > 0 {
 		w += " AND split_part(a.mitre_id, '.', 1) = ANY(" + args.Add(techniquesOf(stages)) + ")"
 	}
@@ -660,12 +707,20 @@ func (a *API) triggered(c *web.Ctx) (any, error) {
 	if err := p.Err(); err != nil {
 		return nil, err
 	}
+	sc, err := a.scope(c, nil)
+	if err != nil {
+		return nil, err
+	}
+	seen, err := a.chosen(c, sc)
+	if err != nil {
+		return nil, err
+	}
 	t, err := a.threats(c)
 	if err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
-	base := ours(c, args, "f.tenant_id")
+	base := ours(c, args, "f.tenant_id") + anyOf(args, "f.platform", seen)
 	counts := a.sumSoon(t, `SELECT count(*) FILTER (WHERE f.status = 'open') AS open, count(*) FILTER (WHERE f.status = 'open' AND f.severity = 'critical') AS critical, count(*) FILTER (WHERE f.status = 'open' AND coalesce(jsonb_array_length(CASE jsonb_typeof(f.evidence->'incident_ids') WHEN 'array' THEN f.evidence->'incident_ids' END), 0) = 0) AS alone,
 		count(*) FILTER (WHERE f.status = 'resolved') AS resolved, count(*) FILTER (WHERE f.status = 'accepted') AS accepted, count(*) FILTER (WHERE f.status = 'paused') AS paused FROM {triggered} f WHERE `+base, args)
 	w := base + anyOf(args, "f.platform", plats) + anyOf(args, "f.severity", sev) + anyOf(args, "f.identity_class", class) + search(args, q, "f.rule_name", "f.rule_id", "f.subject", "f.category", "f.evidence::text")
@@ -814,14 +869,18 @@ func (a *API) actOnTriggered(c *web.Ctx) (any, error) {
 // openIncidents is the number in the menu. The detection may live in another
 // database: if that cannot be reached, only this number is missing and not
 // the whole home page.
-func (a *API) openIncidents(c *web.Ctx) (any, error) {
+func (a *API) openIncidents(c *web.Ctx, s scope) (any, error) {
+	seen, err := a.chosen(c, s)
+	if err != nil {
+		return nil, err
+	}
 	t, err := a.threats(c)
 	if err != nil {
 		slog.Warn("incidents could not be counted", "err", err)
 		return 0, nil
 	}
 	args, n := &store.Args{}, 0
-	if err := t.DB.Pool.QueryRow(c, t.SQL("SELECT count(*) FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND "+incidentViews["open"]), store.Direct(args.List)...).Scan(&n); err != nil {
+	if err := t.DB.Pool.QueryRow(c, t.SQL("SELECT count(*) FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND "+incidentViews["open"]+touches(args, seen)), store.Direct(args.List)...).Scan(&n); err != nil {
 		slog.Warn("incidents could not be counted", "err", err)
 	}
 	return n, nil

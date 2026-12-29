@@ -188,14 +188,20 @@
   /* Shown only if the answer takes a moment: a grey flash on every press is what makes a page feel slow. */
   .skeleton { background: var(--sunken); animation: fade-in 160ms 140ms ease-out backwards, breathe 1.4s 300ms ease-in-out infinite; border-radius: 8px; }
   .pop-in { animation: pop-in 160ms var(--ease-out); }
+  /* A menu grows out of the button that opened it, and goes back into it. */
+  .pop-in:not(.fixed) { transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popover-content-transform-origin, 50% 0)); animation-name: pop-from; }
+  .pop-in:not(.fixed)[data-state="closed"] { animation: pop-to 110ms ease-in forwards; }
   .sheet-in { animation: sheet-in 260ms var(--ease-out); }
   .fade-in { animation: fade-in 140ms ease-out; }
   .step-in { animation: step-in 240ms var(--ease-out); }
   .gauge { stroke-dasharray: 100 100; animation: gauge 700ms var(--ease-out); }
 }
 @keyframes ring { from { opacity: 0.55; transform: scale(1); } to { opacity: 0; transform: scale(1.5); } }
+@keyframes ring-bell { 15% { transform: rotate(13deg); } 35% { transform: rotate(-10deg); } 55% { transform: rotate(6deg); } 75% { transform: rotate(-3deg); } }
 @keyframes breathe { 50% { opacity: 0.55; } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(0.985); } }
+@keyframes pop-from { from { opacity: 0; transform: scale(0.95); } }
+@keyframes pop-to { to { opacity: 0; transform: scale(0.97); } }
 @keyframes sheet-in { from { transform: translateX(32px); opacity: 0; } }
 @keyframes gauge { from { stroke-dasharray: 0 100; } }
 @keyframes fade-in { from { opacity: 0; } }
@@ -222,6 +228,51 @@ input:autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 60
 .btn svg, .icon svg, .nav svg, .item svg, .cell svg:not(.still), .face, summary svg, tbody svg { transition: scale 200ms var(--ease-out), translate 200ms var(--ease-out), rotate 240ms var(--ease-out), color 150ms; }
 .btn:active:not(:disabled) { translate: 0 0; scale: 0.975; } .icon:active:not(:disabled) { scale: 0.92; }
 .panel { transition: border-color 180ms; }
+/* ---- motion: what it became, and where it went (components/motion.tsx) ------------------------ */
+/* A button that waits keeps its size: the ring takes the place of its sign, or of its words. Then a tick says it worked. */
+.btn:has(> .mark) { position: relative; }
+.btn:has(> .mark) > :is(svg, .swap):not(.mark) { display: none; }
+.btn:has(> .mark):not(:has(> :is(svg, .swap):not(.mark))) { -webkit-text-fill-color: transparent; }
+.btn:has(> .mark):not(:has(> :is(svg, .swap):not(.mark))) > .mark { position: absolute; inset: 0; margin: auto; }
+.btn[aria-busy]:disabled { opacity: 0.8; }
+.mark-done { animation: mark-stay 1200ms; }
+.tick path { stroke-dasharray: 1; animation: draw 260ms 40ms var(--ease-out) backwards; }
+.refused { animation: refuse 320ms ease-out; }
+@keyframes mark-stay { from, to { opacity: 1; } }
+@keyframes draw { from { stroke-dashoffset: 1; opacity: 0; } 10% { opacity: 1; } to { stroke-dashoffset: 0; } }
+@keyframes refuse { 20% { translate: -4px 0; } 45% { translate: 3px 0; } 70% { translate: -2px 0; } }
+/* One sign turns into the other, in the same place. */
+.swap { display: grid; place-items: center; } .swap > * { grid-area: 1 / 1; transition: opacity 140ms, scale 200ms var(--ease-out) !important; }
+.swap > :last-child { opacity: 0; scale: 0.5; color: var(--good); } .swap[data-on] > :first-child { opacity: 0; scale: 0.5; } .swap[data-on] > :last-child { opacity: 1; scale: 1; }
+.swap:not([data-on]) .tick path { animation: none; }
+/* The figures of a number that changed. */
+.roll { display: inline-flex; } .roll > span:has(> .roll-in) { display: inline-grid; overflow: clip; } .roll > span > span { grid-area: 1 / 1; }
+.roll-in { animation: roll-in 300ms var(--late, 0ms) var(--ease-out) backwards; } .roll-out { justify-self: end; animation: roll-out 300ms var(--late, 0ms) var(--ease-out) both; }
+.roll { --from: 100%; --to: -100%; } .roll-down { --from: -100%; --to: 100%; }
+@keyframes roll-in { from { transform: translateY(var(--from)); opacity: 0; } }
+@keyframes roll-out { to { transform: translateY(var(--to)); opacity: 0; } }
+/* A button that is held fills up. Let go, and it empties faster than it filled. */
+.hold { position: relative; overflow: hidden; touch-action: manipulation; -webkit-touch-callout: none; }
+.hold-fill { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bad); color: #fff; clip-path: inset(0 100% 0 0); transition: clip-path 160ms var(--ease-out); }
+.bg-brand.hold > .hold-fill { background: var(--brand-hover); filter: brightness(0.82); }
+.hold[data-held] > .hold-fill { clip-path: inset(0); transition: clip-path var(--hold) linear; }
+.hold[data-held] { scale: 0.975; translate: 0 0; }
+/* What leaves goes faster than it came. */
+[data-gone] { pointer-events: none; } [data-gone] * { animation: none !important; transition: none !important; }
+[data-gone][data-layer="sheet"] { animation: sheet-out 180ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+[data-gone][data-layer="box"] { animation: pop-to 130ms ease-in forwards; } [data-gone][data-layer="shade"] { animation: fade-out 180ms ease-in forwards; }
+@keyframes sheet-out { to { transform: translateX(40px); opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+/* With one name after the other, only the first waits and moves. */
+.fade-in[data-state="instant-open"] { animation: none; }
+/* What opens in the page opens in a moment, not in a jump. */
+:root { interpolate-size: allow-keywords; }
+details::details-content { block-size: 0; overflow: clip; overflow-clip-margin: 6px; transition: block-size 200ms var(--ease-out), content-visibility 200ms allow-discrete; }
+details[open]::details-content { block-size: auto; }
+/* The steps of an attack come in the order in which they happened, once. */
+.comes { animation: comes 320ms var(--late, 0ms) var(--ease-out) backwards; }
+@keyframes comes { from { opacity: 0; transform: translateX(-8px); } }
+
 /* The way in: one card, letters of one width for the buttons, labels that sit in the line of the field. */
 /* Here everything takes the two blues of the logo, #0068ac and #00aeef. */
 html:has(.door) { --frame: #f2f7fb; --deep: #052139; --brand: #0068ac; --brand-hover: #00568f; --brand-soft: #e0f1fb; --brand-ink: #00609f; }
@@ -250,6 +301,7 @@ html[data-theme="dark"]:has(.door) { --frame: #06111b; --surface: #0c1b29; --sof
   :is(.btn, .icon):hover:not(:disabled) .lucide-download { translate: 0 2px; }
   :is(.btn, .icon, a):hover:not(:disabled) :is(.lucide-external-link, .lucide-arrow-up-right) { translate: 1px -1px; }
   :is(.btn, .icon):hover:not(:disabled) .lucide-trash-2 { rotate: -8deg; }
+  .icon:hover [data-move="ring"] { transform-origin: 50% 10%; animation: ring-bell 600ms ease-out; } .nav:hover [data-move="turn"] { rotate: 45deg; }
   a svg { transition: translate 200ms var(--ease-out); }
   /* the face of a thing comes forward with its line, its name turns blue where a press opens it */
   :is(tr, .lift, .item, .pick, .btn, .nav):hover .face { scale: 1.07; }
@@ -275,6 +327,7 @@ html[data-theme="dark"]:has(.door) { --frame: #06111b; --surface: #0c1b29; --sof
 @media (width >= 150rem) and (height >= 72rem) { html:has(.door) { font-size: 137.5%; } }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .mark-done { animation-duration: 1200ms !important; }
 }
 
 /* Text written in Markdown: reports, articles, documents. */

@@ -1,18 +1,19 @@
 "use client";
-import { ArrowUUpLeftIcon, CalendarBlankIcon, CalendarCheckIcon, CopyIcon, IdentificationBadgeIcon, PlugsConnectedIcon, LightningIcon, SealCheckIcon, UserIcon, WarningIcon } from "@phosphor-icons/react";
+import { HoldButton } from "@/components/motion";
+import { ArrowUUpLeftIcon, CalendarBlankIcon, CalendarCheckIcon, IdentificationBadgeIcon, PlugsConnectedIcon, LightningIcon, SealCheckIcon, UserIcon, WarningIcon } from "@phosphor-icons/react";
 import { Check, CheckCircle2, Hand, MoreHorizontal, RefreshCw, Send, Undo2, UserCheck, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { ago, date, dateTime, dayMonth, human, isoDay, plural, within } from "@/lib/format";
-import { copyText, useAct, useCan, useGet, useMe, useNames } from "@/lib/hooks";
+import { useAct, useCan, useGet, useMe, useNames } from "@/lib/hooks";
 import type { PlanFull } from "@/lib/types";
 import { PlatformTile } from "@/components/brand";
 import { FindingDrawer, PersonSelect, Steps } from "@/components/finding";
 import { moving, QuickPanel, RISKS as RISK } from "@/components/quick";
 import { PlanStatus, Severity, Status, TypeTag, usePerson, Who } from "@/components/labels";
-import { Avatar, Button, Confirm, Dialog, Field, IconButton, Input, Load, Menu, Note, Page, Panel, Rows, Textarea, Tile } from "@/components/ui";
+import { Avatar, Button, button, Confirm, Copy, Dialog, Field, IconButton, Input, Load, Menu, Note, Page, Panel, Rows, Textarea, Tile } from "@/components/ui";
 import { Gain } from "@/components/told";
 import { Way } from "@/components/way";
 
@@ -26,7 +27,7 @@ export default function PlanPage() {
 function View({ p }: { p: PlanFull }) {
   const can = useCan(), write = can("write"), me = useMe().data!, person = usePerson(), [ask, setAsk] = useState<"" | "approve" | "reject" | "applied" | "cancel" | "assign" | "undo" | "by_hand">(""), [comment, setComment] = useState(""), [text, setText] = useState(""), [open, setOpen] = useState("");
   const act = useAct((v: Record<string, unknown>) => api.post(`/plans/${p.id}/actions`, v), { done: (_, v) => ({ submit: "Sent for approval", approve: "Approved", reject: "Sent back", applied: "Marked as carried out. The next read proves it.", cancel: "Cancelled", assign: "Saved", run: "Started again", undo: "It is being taken back", by_hand: "A person carries it out now", comment: "Comment added" } as Record<string, string>)[String(v.action)] ?? null, then: (_, v) => { setAsk(""); setComment(""); if (v.action === "comment") setText(""); } });
-  const ended = ["verified", "cancelled", "undone"].includes(p.status), quick = p.way === "one_click", busy = moving(p.run), broken = p.run?.status === "failed", doing = p.status === "approved" && !quick, left = p.steps.filter((s) => !s.done_at).length;
+  const ended = ["verified", "cancelled", "undone"].includes(p.status), quick = p.way === "one_click", atOnce = quick && p.approvals + 1 >= p.required_approvals, busy = moving(p.run), broken = p.run?.status === "failed", doing = p.status === "approved" && !quick, left = p.steps.filter((s) => !s.done_at).length;
   const main = p.status === "draft" || p.status === "rejected" ? write && <Button look="primary" busy={act.isPending} onClick={() => act.mutate({ action: "submit" })}><Send />Send for approval</Button>
     : p.status === "in_review" ? p.can_approve && <><Button onClick={() => setAsk("reject")}><Undo2 />Send back</Button><Button look="primary" onClick={() => setAsk("approve")}><Check />Approve</Button></>
     : quick && p.status === "approved" ? write && !busy && <><Button onClick={() => setAsk("by_hand")}>Do it by hand instead</Button><Button look="primary" busy={act.isPending} onClick={() => act.mutate({ action: "run" })}><RefreshCw />Try again</Button></>
@@ -45,7 +46,7 @@ function View({ p }: { p: PlanFull }) {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
           {p.reason && <Panel title="Why"><p className="max-w-[85ch] whitespace-pre-line leading-[1.7] wrap-anywhere">{p.reason}</p></Panel>}
-          {quick ? <QuickPanel p={p} /> : <Panel title="Steps" about={doing ? "Tick each one when it is done." : "A person carries these out on the platform. Nothing runs from here."} actions={cmds.length > 1 && <Button size="sm" onClick={() => copyText(cmds.join("\n"), "All commands copied")}><CopyIcon />Copy all commands</Button>}>
+          {quick ? <QuickPanel p={p} /> : <Panel title="Steps" about={doing ? "Tick each one when it is done." : "A person carries these out on the platform. Nothing runs from here."} actions={cmds.length > 1 && <Copy size="sm" text={cmds.join("\n")}>Copy all commands</Copy>}>
             {all > 0 && (doing || p.steps.some((s) => s.done_at)) && <div className="mb-5"><p className="flex justify-between gap-3 text-sm text-ink-2"><span>{left ? `${left} of ${all} left` : "All done"}</span><span className="num">{Math.round(((all - left) / all) * 100)}%</span></p><span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--track)]"><span className="block h-full rounded-full bg-good transition-[width] duration-300" style={{ width: `${((all - left) / all) * 100}%` }} /></span></div>}
             <Steps steps={p.steps} busy={act.isPending} onDone={doing && write ? (step, done) => act.mutate({ action: "step", step, done }) : undefined} />
           </Panel>}
@@ -72,7 +73,7 @@ function View({ p }: { p: PlanFull }) {
           <Panel title="Also affected" about={p.affected.length ? "These use it and may stop working if something is missed." : undefined}>{p.affected.length ? <Affected items={p.affected} /> : <p className="text-ink-2">Nothing else that is known.</p>}</Panel>
         </div>
       </div>
-      {(ask === "approve" || ask === "reject") && <Dialog open onClose={() => setAsk("")} title={ask === "approve" ? "Approve this fix" : "Send it back"} about={ask === "approve" ? quick ? (p.approvals + 1 >= p.required_approvals ? "It runs at once, by itself." : "It runs by itself after the last approval.") : "It can be carried out as soon as enough people approved." : "The writer changes it and sends it again."} footer={<><Button onClick={() => setAsk("")}>Cancel</Button><Button look="primary" busy={act.isPending} disabled={ask === "reject" && !comment.trim()} onClick={() => act.mutate({ action: ask, comment })}>{ask === "approve" ? "Approve" : "Send back"}</Button></>}><Field label={ask === "approve" ? "Comment" : "What has to change"} optional={ask === "approve"}><Textarea autoFocus rows={3} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} /></Field></Dialog>}
+      {(ask === "approve" || ask === "reject") && <Dialog open onClose={() => setAsk("")} title={ask === "approve" ? "Approve this fix" : "Send it back"} about={ask === "approve" ? quick ? (atOnce ? "It runs at once, by itself." : "It runs by itself after the last approval.") : "It can be carried out as soon as enough people approved." : "The writer changes it and sends it again."} footer={<><Button onClick={() => setAsk("")}>Cancel</Button>{ask === "approve" && atOnce && !act.isPending ? <HoldButton className={button("primary", "md")} onDone={() => act.mutate({ action: ask, comment })}>Hold to approve and run</HoldButton> : <Button look="primary" busy={act.isPending} disabled={ask === "reject" && !comment.trim()} onClick={() => act.mutate({ action: ask, comment })}>{ask === "approve" ? "Approve" : "Send back"}</Button>}</>}><Field label={ask === "approve" ? "Comment" : "What has to change"} optional={ask === "approve"}><Textarea autoFocus rows={3} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} /></Field></Dialog>}
       <Confirm open={ask === "undo"} onClose={() => setAsk("")} busy={act.isPending} onYes={() => act.mutate({ action: "undo" })} title="Undo the fix" yes="Undo it">{p.acts.map((a) => a.undo).filter((x, i, l) => x && l.indexOf(x) === i).join(" ")} The findings open again with the next read.</Confirm>
       <Confirm open={ask === "by_hand"} onClose={() => setAsk("")} busy={act.isPending} onYes={() => act.mutate({ action: "by_hand" })} title="Do it by hand instead" yes="Change it">The fix gets steps for a person, and this service does not touch {p.connection_name}.{p.required_approvals === 0 ? " One other person has to approve it first." : ""}</Confirm>
       <Confirm open={ask === "applied"} onClose={() => setAsk("")} busy={act.isPending} onYes={() => act.mutate({ action: "applied" })} title="Was it carried out" yes="Yes, it is done">{left > 0 && <p className="mb-2">{plural(left, "step")} {left === 1 ? "is" : "are"} not ticked yet. {left === 1 ? "It counts" : "They count"} as done then.</p>}The next complete read of {p.connection_name} proves it. If the finding is still there, this fix comes back.</Confirm>

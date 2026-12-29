@@ -2,7 +2,8 @@
 import type { Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
-import { int, short } from "@/lib/format";
+import { short } from "@/lib/format";
+import { Roll } from "./motion";
 import { Tip } from "./ui";
 
 /** Small bars without an axis: only the shape of a period. The number beside them says how much. */
@@ -21,7 +22,7 @@ export function Change({ by, good = "up", unit = "", about, digits = 0 }: { by: 
   return <Tip text={about}><span tabIndex={0} aria-label={`${up ? "Up" : "Down"} ${Math.abs(by).toFixed(digits)}${unit}, ${about}`} className={cn("num inline-flex items-center gap-0.5 whitespace-nowrap rounded-sm px-1.5 py-0.5 text-xs font-medium", good === "none" ? "bg-sunken text-ink-2" : fine ? "bg-good-soft text-good-ink" : "bg-bad-soft text-bad-ink")}>{up ? "↑" : "↓"} {text}{unit}</span></Tip>;
 }
 export type Stat = { key: string; label: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; change?: React.ReactNode; icon?: Icon; href?: string; spark?: React.ReactNode };
-const show = (v: React.ReactNode) => (typeof v === "number" ? int(v) : v);
+const show = (v: React.ReactNode) => (typeof v === "number" ? <Roll n={v} /> : v);
 /** An odd one at the end takes the whole line where there are two in a line. */
 const ODD = "max-lg:[&>li:last-child:nth-child(odd)]:col-span-2";
 const STRIP = "grid gap-px overflow-hidden rounded-lg border bg-line [&>li]:relative [&>li]:min-w-0 [&>li]:bg-surface";

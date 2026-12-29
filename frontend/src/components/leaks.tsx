@@ -4,7 +4,7 @@ import { Check, OctagonAlert, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ago, dateTime, human, int, plural } from "@/lib/format";
-import { HOST, useGet, useNames, useParam } from "@/lib/hooks";
+import { HOST, useGet, useNames, useParam, useScope } from "@/lib/hooks";
 import type { Leak, LeakCounts, LeakFull, PageOf, Repo } from "@/lib/types";
 import { PlatformTile } from "./brand";
 import { Said, Steps } from "./finding";
@@ -25,6 +25,10 @@ const LANE: Record<Leak["lane"], [label: string, about: string]> = {
 };
 const NEXT: Record<string, string> = { page_on_call: "Call whoever is on duty", trigger_remediation: "Replace it at once", notify_soc: "Tell the security team", log_only: "No hurry" };
 const line = (r: { file_path: string; line_number: number | null }) => `${r.file_path}${r.line_number ? `:${r.line_number}` : ""}`;
+/** The choice of platforms in the header cannot narrow this list: a string in the code does not always say what it opens. */
+export function About({ children }: { children: string }) {
+  return <>{children}{useScope().all ? "" : " Secrets of every platform are listed, whatever is chosen above."}</>;
+}
 /** A link that came with the data is only opened when it is a web address. */
 const web = (u: string | null) => (u && /^https:\/\/[^\s]+$/i.test(u) ? u : null);
 

@@ -29,7 +29,7 @@ export default function Integrations() {
         <>
           <StatRow label="Connections in numbers" items={[
             { key: "w", label: "Working", value: c ? <>{int(works)}<span className="text-lg text-ink-3"> of {int(c.total)}</span></> : "–", icon: CheckCircleIcon, note: c && (c.bad ? `${int(c.bad)} cannot be read` : c.part ? `${int(c.part)} read in part` : c.paused ? `${int(c.paused)} paused` : "All of them") },
-            { key: "p", label: "Platforms", value: c ? <>{int(c.platforms.length)}<span className="text-lg text-ink-3"> of {int(all.length)}</span></> : "–", icon: PlugsConnectedIcon, note: "See the catalogue", href: "/integrations?view=all" },
+            { key: "p", label: "Platforms", value: c ? <>{int(all.filter((p) => count(p.key)).length)}<span className="text-lg text-ink-3"> of {int(all.length)}</span></> : "–", icon: PlugsConnectedIcon, note: "See the catalogue", href: "/integrations?view=all" },
             { key: "i", label: "Identities read", value: c ? int(c.identities) : "–", icon: FingerprintIcon, note: "Without people" },
             { key: "r", label: "Good reads", value: c?.reads.all ? percent(Math.floor((c.reads.good / c.reads.all) * 1000) / 10) : "–", icon: ArrowsClockwiseIcon, note: c?.reads.all ? `Of ${int(c.reads.all)} in 7 days` : "None in 7 days" },
           ]} />

@@ -5,6 +5,7 @@
  */
 import { act } from "./act";
 import { activity, summary } from "./calls";
+import { incidentCounts, leak, leakCounts, readIncidents, readLeaks, readRepositories } from "./incidents";
 import { add, count, core, file, find, inScope, lists, missing, open, page, pick, Refuse, view, views, work, type Ask, type Row } from "./store";
 
 // ── who is here, and what was done so far ───────────────────────────────
@@ -67,7 +68,8 @@ export function counts(name: string): Row {
     rules: (c.rules ?? []).map((r: Row) => ({ ...r, n: n({ rule_id: r.id }) - n({ rule_id: r.id, status: "closed" }) })).filter((r: Row) => r.n), open_by: Object.fromEntries(["app", "user"].map((k) => [k, Object.fromEntries(SEVS.map((s) => [s, n({ status: "open", about: k, severity: s })]))])) };
   if (name === "anomalies") return { new: n({ status: "new" }), suspicious: n({ status: "suspicious" }), expected: n({ status: "expected" }), closed: n({ status: "closed" }), trial: count("anomalies_trial", {}), identities: new Set(within("anomalies").filter((a) => a.status === "new").map((a) => a.principal_id)).size };
   if (name === "behaviour") return { ...c, to_review: count("anomalies", { status: "new" }) };
-  if (name === "exposure") return { ...c, ...Object.fromEntries(["review", "confirmed", "fixed", "dismissed"].map((v) => [v, n({ view: v })])), live: lists.exposure.rows.filter((r) => r.detection_status === "active" && r.verification === "live" && r.decision !== "false_alarm").length };
+  if (name === "exposure") return leakCounts();
+  if (name === "incidents") return incidentCounts(c);
   if (name === "plans") return { by_status: Object.fromEntries(Object.keys(lists.plans.sets.status).map((s) => [s, n({ status: s })]).filter(([, x]) => x)), late: lists.plans.rows.filter((p) => late(p)).length, risky: n({ status: "in_review", risk_level: "high" }) };
   if (name === "investigations") return { total: n({}), open: n({ status: "open" }), contained: n({ status: "contained" }), closed: n({ status: "closed" }), identities: new Set(lists.investigations.rows.flatMap((r) => r.subjects.map((s: Row) => s.id))).size };
   if (name === "posture/checks") return { ...Object.fromEntries(["failing", "passing", "no_data", "off"].map((s) => [s, n({ state: s })])), all: n({}) };
@@ -84,10 +86,10 @@ function home() {
   const h = view("home"), sev = (s: string) => count("posture/findings", { status: "open", severity: s }), plans = within("plans");
   h.posture.open = Object.fromEntries(["critical", "high", "medium", "low"].map((s) => [s, sev(s)])); h.posture.total_findings = count("posture/findings", { status: "open" });
   const review = plans.filter((p) => p.status === "in_review" && !reviewed(p)), apply = plans.filter((p) => p.status === "approved" && p.way !== "one_click");
-  h.waiting = { alerts: count("alerts", { status: "open" }), critical_alerts: count("alerts", { status: "open", severity: "critical" }), plans_review: review.length, plans_apply: apply.length, plans_open: plans.filter((p) => OPEN_PLAN.includes(p.status)).length, anomalies: count("anomalies", { status: "new" }), leaks: may("exposure") ? count("exposure", { view: "review" }) : 0, investigations: count("investigations", { status: "open" }) };
+  h.waiting = { alerts: count("alerts", { status: "open" }), critical_alerts: count("alerts", { status: "open", severity: "critical" }), plans_review: review.length, plans_apply: apply.length, plans_open: plans.filter((p) => OPEN_PLAN.includes(p.status)).length, anomalies: count("anomalies", { status: "new" }), leaks: may("exposure") ? count("exposure", { view: "review" }) : 0, incidents: count("incidents", { view: "open" }), investigations: count("investigations", { status: "open" }) };
   const has = new Set(h.todo.map((t: Row) => t.id));
   for (const p of apply) if (!has.has(p.id)) h.todo.unshift({ kind: "plan_apply", id: p.id, title: p.title, detail: p.due_at ? `Due ${p.due_at.slice(0, 10)}` : null, severity: "high", platform: p.platform, at: p.created_at, rank: 1, type: p.type, subject_id: p.subject_id, what: "", ref: "" });
-  const still: Record<string, (t: Row) => boolean> = { plan_review: (t) => may("approve") && review.some((p) => p.id === t.id), plan_apply: (t) => may("write") && apply.some((p) => p.id === t.id), alert: (t) => find("alerts", t.id)?.status === "open", anomaly: (t) => find("anomalies", t.id)?.status === "new", leak: (t) => { const x = find("exposure", t.id); return may("exposure") && x?.detection_status === "active" && !x.decision; } };
+  const still: Record<string, (t: Row) => boolean> = { plan_review: (t) => may("approve") && review.some((p) => p.id === t.id), plan_apply: (t) => may("write") && apply.some((p) => p.id === t.id), alert: (t) => find("alerts", t.id)?.status === "open", anomaly: (t) => find("anomalies", t.id)?.status === "new", leak: (t) => { const x = leak(t.id); return may("exposure") && x?.detection_status === "active" && !x.decision; } };
   h.todo = h.todo.filter((t: Row) => still[t.kind]?.(t) ?? true);
   return h;
 }
@@ -95,8 +97,8 @@ function home() {
 function odd(rows: Row[]) {
   const by = new Map<string, Row[]>(); for (const a of rows) by.set(a.principal_id, [...(by.get(a.principal_id) ?? []), a]);
   const list = [...by].map(([i, l]) => { const p = find("identities", i) ?? {}, g = find("behaviour", i), worst = Math.min(...l.map((a) => SEVS.indexOf(a.severity)));
-    return { worst, principal_id: i, name: p.display_name ?? l[0].principal_name, platform: l[0].platform, type: p.principal_type ?? l[0].type, about: l[0].about, owner_team: p.owner_team ?? null, is_privileged: p.is_privileged ?? null, last_active_at: p.last_active_at ?? null, connection_name: p.connection_name ?? g?.connection_name ?? null, count: l.length, waiting: l.filter((a) => a.status === "new").length, severity: SEVS[worst], last_at: l.map((a) => a.last_at).sort().at(-1), kinds: [...new Set(l.map((a) => a.kind))].sort(), score: p.score ?? null, band: p.band ?? null, baseline: g?.status ?? null, source: g?.source ?? null }; });
-  return list.sort((a, b) => Number(b.waiting > 0) - Number(a.waiting > 0) || a.worst - b.worst || (a.last_at < b.last_at ? 1 : -1)).map(({ worst: _, ...r }) => r);
+    return { worst, principal_id: i, name: p.display_name ?? l[0].principal_name, platform: l[0].platform, type: p.principal_type ?? l[0].type, about: l[0].about, owner_team: p.owner_team ?? null, is_privileged: p.is_privileged ?? null, last_active_at: p.last_active_at ?? null, connection_name: p.connection_name ?? g?.connection_name ?? null, count: l.length, waiting: l.filter((a) => a.status === "new").length, severity: SEVS[worst], first_at: l.map((a) => a.first_at).sort()[0], last_at: l.map((a) => a.last_at).sort().at(-1), items: [...l].sort((a, b) => Number(b.status === "new") - Number(a.status === "new") || SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity) || b.score - a.score || (a.id < b.id ? -1 : 1)).slice(0, 3).map((a) => ({ kind: a.kind, observed: a.observed, expected: a.expected })), kinds: [...new Set(l.map((a) => a.kind))].sort(), score: p.score ?? null, band: p.band ?? null, baseline: g?.status ?? null, source: g?.source ?? null }; });
+  return list.sort((a, b) => Number(b.waiting > 0) - Number(a.waiting > 0) || a.worst - b.worst || (a.last_at === b.last_at ? (a.principal_id < b.principal_id ? -1 : 1) : a.last_at < b.last_at ? 1 : -1)).map(({ worst: _, ...r }) => r);
 }
 async function graph(q: Ask) {
   const focus = q.get("focus"); if (!focus) return view("graph");
@@ -157,13 +159,16 @@ async function read(path: string, q: Ask): Promise<any> {
     case "/identities": { const x = list("identities"), k = q.get("identity_class"), of = (n: string): Row => view("counts", n), all = of("people"), rest = of("machines"); return { ...x, counts: k === "human" ? all : k ? rest : Object.fromEntries(Object.keys(rest).map((n) => [n, (all[n] ?? 0) + (rest[n] ?? 0)])) }; }
     case "/users": return list("users");
     case "/trusted": return { ...list("trusted"), unknown: lists.trusted.more.unknown };
-    case "/exposure": if (!may("exposure")) throw new Refuse(403, "FORBIDDEN", "Your role does not allow this. Ask an administrator."); return list("exposure", {}, { view: "review" });
+    case "/exposure": return readLeaks(undefined, q);
+    case "/repositories": return readRepositories(q, counts("repositories"));
     case "/reports": return { ...page(core.reports.data, q), kinds: core.reports.kinds };
     case "/activity": return activity(q);
     case "/activity/summary": return summary(q);
     case "/graph": return graph(q);
     case "/search": return search(q);
   }
+  if (a === "incidents") return readIncidents(b, c, q, b ? {} : counts("incidents"));
+  if (a === "exposure") return readLeaks(b, q);
   if (!b && lists[a]) return list(a);
   if (a === "identities") return { raw: (await file("raw")).raw[b] ?? null };
   if (a === "records") { const r = (await file("records")).records[b]; if (!r) throw missing("This object"); const { links, ...rec } = r; return c === "links" ? links : { ...rec, alerts: rec.alerts.map((x: Row) => ({ ...x, status: find("alerts", x.id)?.status ?? x.status })), plans: lists.plans.rows.filter((p) => p?.subject_id === b) }; }

@@ -73,6 +73,8 @@ function way(x: number, y: number, nx: number, ny: number, w: number) {
  * The attack as it happened. Left to right is the order in time, up and down is the stage of an attack it belongs to,
  * so one look says how it got in, where it went back for more, and how far it came.
  */
+/** Stories that were already told: the first time the steps come in one after the other, later they are just there. */
+const told = new Set<string>();
 export function Story({ steps, at, onAt, accounts }: { steps: Fired[]; at: number; onAt: (i: number) => void; accounts: IncidentFull["accounts"] }) {
   const [room, ref] = useWidth(), [play, setPlay] = useState(false), scroll = useRef<HTMLDivElement>(null), n = useNames();
   const left = 110, { lanes, of, w, xs, wide } = useMemo(() => plan(steps, Math.max(0, room - left - 12)), [steps, room]), tall = lanes.length * LANE, small = room > 0 && room < 640;
@@ -82,7 +84,10 @@ export function Story({ steps, at, onAt, accounts }: { steps: Fired[]; at: numbe
     return () => clearTimeout(t);
   }, [play, at, steps.length, onAt]);
   useEffect(() => { const el = scroll.current; if (!el || small || !xs.length) return; const x = xs[at] ?? 0; if (x < el.scrollLeft || x + w + left > el.scrollLeft + el.clientWidth) el.scrollTo({ left: Math.max(0, x - 40), behavior: "smooth" }); }, [at, xs, w, small]);
+  const story = steps[0]?.id, [fresh] = useState(() => !told.has(String(story)));
+  useEffect(() => { if (story !== undefined) told.add(String(story)); }, [story]);
   if (!steps.length) return null;
+  const late = (i: number) => ({ "--late": `${Math.min(i * 80, 720)}ms` }) as React.CSSProperties;
   const a = steps[at], go = (i: number) => { setPlay(false); onAt(Math.max(0, Math.min(steps.length - 1, i))); };
   return (
     <section aria-label="Attack story" className="panel overflow-hidden rounded-lg border bg-surface">
@@ -103,11 +108,11 @@ export function Story({ steps, at, onAt, accounts }: { steps: Fired[]; at: numbe
                 </div>); })}
               <svg aria-hidden width={wide + 12} height={tall} className="pointer-events-none absolute top-0" style={{ left }}>
                 <defs>{["on", "off"].map((k) => <marker key={k} id={`arrow-${k}`} viewBox="0 0 8 8" refX="4" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1l5 3-5 3z" fill={k === "on" ? "var(--ink)" : "var(--line-strong)"} /></marker>)}</defs>
-                {xs.slice(1).map((x, i) => { const past = !play || i + 1 <= at; return <path key={i} d={way(xs[i], of[i] * LANE + LANE / 2, x, of[i + 1] * LANE + LANE / 2, w)} fill="none" stroke={past ? "var(--ink)" : "var(--line-strong)"} strokeWidth={past ? 1.5 : 1.25} strokeDasharray={past ? undefined : "4 4"} markerEnd={`url(#arrow-${past ? "on" : "off"})`} />; })}
+                {xs.slice(1).map((x, i) => { const past = !play || i + 1 <= at; return <path key={i} d={way(xs[i], of[i] * LANE + LANE / 2, x, of[i + 1] * LANE + LANE / 2, w)} fill="none" stroke={past ? "var(--ink)" : "var(--line-strong)"} strokeWidth={past ? 1.5 : 1.25} strokeDasharray={past ? undefined : "4 4"} markerEnd={`url(#arrow-${past ? "on" : "off"})`} className={cn(fresh && "comes")} style={late(i + 0.5)} />; })}
               </svg>
               <ol>
                 {steps.map((s, i) => { const on = i === at; return (
-                  <li key={s.id} className="absolute" style={{ left: left + xs[i], top: of[i] * LANE + (LANE - CARD) / 2, width: w, height: CARD }}>
+                  <li key={s.id} className={cn("absolute", fresh && "comes")} style={{ ...late(i), left: left + xs[i], top: of[i] * LANE + (LANE - CARD) / 2, width: w, height: CARD }}>
                     <button type="button" aria-current={on ? "step" : undefined} onClick={() => go(i)} className={cn("lift flex size-full flex-col justify-center rounded-lg border bg-surface px-3 text-left shadow-btn", on ? "border-brand outline-2 outline-brand/25" : play && i > at && "opacity-55")}>
                       <span className="flex w-full items-center gap-1.5 text-sm text-ink-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: `var(--sev-${s.severity})` }} /><span className="sr-only">{s.severity}</span><span className="num">{time(s.first_at)}</span><span className="min-w-0 truncate text-ink-3">{s.actor ?? ""}</span></span>
                       <span className="line-clamp-2 text-sm font-medium leading-[1.15rem]">{s.rule_name}</span>
@@ -151,7 +156,7 @@ export function Detail({ a, accounts, wide, names }: { a: Fired; accounts?: Inci
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2.5 text-sm text-ink-2"><Tip text={about}><span className="inline-flex items-center gap-1.5"><Sign aria-hidden className="size-4" />{stage}</span></Tip><Severity value={a.severity} /></p>
         {wide && <h3 className="mt-2 text-lg">{a.rule_name}</h3>}
-        {a.detail && <p className="mt-1.5 max-w-prose text-ink-2">{a.detail}</p>}
+        {a.detail && <p className="mt-3 max-w-prose text-ink-2">{a.detail}</p>}
         {a.command && <div className="mt-4"><p className="text-sm text-ink-2">What was run</p><Command label="command line">{a.command}</Command></div>}
       </div>
       <Rows className={cn("grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-3", !wide && "mt-6 gap-y-4")} items={rows} />

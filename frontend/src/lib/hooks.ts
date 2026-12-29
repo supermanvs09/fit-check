@@ -1,4 +1,5 @@
 "use client";
+import { ended } from "./outcome";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,13 +23,15 @@ export function useAct<V = void, R = unknown>(fn: (v: V) => Promise<R>, o: { don
   const qc = useQueryClient();
   return useMutation<R, ApiError, V>({
     mutationFn: fn,
+    onMutate: () => ended(""),
     onSuccess: async (r, v) => {
       const text = typeof o.done === "function" ? o.done(r, v) : o.done;
       if (text) toast.success(text);
       o.then?.(r, v);
       await qc.invalidateQueries();
+      ended("ok");
     },
-    onError: (e) => { if (!o.quiet) toast.error(e.message); },
+    onError: (e) => { ended("no"); if (!o.quiet) toast.error(e.message); },
   });
 }
 

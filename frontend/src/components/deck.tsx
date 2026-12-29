@@ -15,7 +15,8 @@ import { PlanDialog, Steps } from "./finding";
 import { Owner, Score, Severity, usePerson } from "./labels";
 import { Decide } from "./leak";
 import { Works } from "./leaks";
-import { Button, Dialog, Empty, Field, IconButton, LinkButton, Loading, Problem, Textarea } from "./ui";
+import { HoldButton } from "./motion";
+import { button, Button, Dialog, Empty, Field, IconButton, LinkButton, Loading, Problem, Textarea } from "./ui";
 
 const WHAT: Record<Todo["kind"], string> = { plan_review: "Fix to approve", plan_apply: "Fix to carry out", alert: "Alert", anomaly: "Unusual behaviour", leak: "Secret in source code" };
 const ALERT: Record<string, string> = { critical_finding: "Critical finding", exposed_secret: "Secret in source code", anomaly: "Unusual behaviour", score_drop: "Score fell", expiring: "Expires soon", sync_failed: "Cannot be read" };
@@ -53,7 +54,7 @@ function Review({ t, onDone, extra }: Card) {
       {p.way === "one_click" ? <><h3 className="mb-3 mt-5 text-ink-2">Runs by itself as soon as it is approved</h3><div className="space-y-3">{p.acts.map((a, i) => <Changes key={i} items={a.changes} />)}</div><p className="mt-3 text-ink-2">{p.acts.map((a) => a.stops).filter((x, i, l) => l.indexOf(x) === i).join(" ")}</p></> : <><h3 className="mb-3 mt-5 text-ink-2">{plural(p.steps.length, "step")}, carried out by a person</h3>
       <ol className="space-y-2.5">{p.steps.slice(0, 4).map((s, i) => <li key={i} className="flex gap-3"><span aria-hidden className="num grid size-6 shrink-0 place-items-center rounded-full border text-sm text-ink-2">{i + 1}</span><span className="min-w-0 pt-px">{s.title}</span></li>)}</ol>
       {p.steps.length > 4 && <p className="mt-2.5 pl-9 text-sm text-ink-2">And {p.steps.length - 4} more</p>}</>}
-      <Foot><Button look="primary" busy={act.isPending && !back} disabled={!p.can_approve} onClick={() => act.mutate({ action: "approve", comment: "" })}><Check />Approve</Button><Button disabled={!p.can_approve} onClick={() => setBack(true)}><Undo2 />Send back</Button><LinkButton href={`/plans/${p.id}`} look="quiet">Open the fix</LinkButton>{extra}</Foot>
+      <Foot>{p.way === "one_click" && p.approvals + 1 >= p.required_approvals && !act.isPending ? <HoldButton className={button("primary", "md")} disabled={!p.can_approve} onDone={() => act.mutate({ action: "approve", comment: "" })}>Hold to approve and run</HoldButton> : <Button look="primary" busy={act.isPending && !back} disabled={!p.can_approve} onClick={() => act.mutate({ action: "approve", comment: "" })}><Check />Approve</Button>}<Button disabled={!p.can_approve} onClick={() => setBack(true)}><Undo2 />Send back</Button><LinkButton href={`/plans/${p.id}`} look="quiet">Open the fix</LinkButton>{extra}</Foot>
       {back && <Dialog open onClose={() => setBack(false)} title="Send it back" about="The writer changes it and sends it again." footer={<><Button onClick={() => setBack(false)}>Cancel</Button><Button look="primary" busy={act.isPending} disabled={!text.trim()} onClick={() => act.mutate({ action: "reject", comment: text })}>Send back</Button></>}><Field label="What has to change"><Textarea autoFocus rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} /></Field></Dialog>}
     </div>
   );

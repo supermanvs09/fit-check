@@ -1,12 +1,12 @@
 "use client";
-import { CopyIcon, FlaskIcon } from "@phosphor-icons/react";
+import { FlaskIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { date } from "@/lib/format";
-import { copyText, useAct, useCan, useGet, useMe } from "@/lib/hooks";
+import { useAct, useCan, useGet, useMe } from "@/lib/hooks";
 import type { Workspace } from "@/lib/types";
 import { Line, Lines, Section } from "@/components/setting";
-import { Button, Field, IconButton, Input, Load, Note, Page } from "@/components/ui";
+import { Button, Copy, Field, Input, Load, Note, Page } from "@/components/ui";
 
 export default function General() {
   const q = useGet<Workspace>("/workspace");
@@ -25,7 +25,7 @@ function View({ w }: { w: Workspace }) {
         </form>
       </Section>
       <Section title="Identifiers" about="They never change. The people who run the server and support ask for them.">
-        <Lines>{([["Name for signing in", "Part of addresses and of the names of variables on the server", w.slug], ["Workspace ID", "In every request and in the audit log", w.id]] as const).map(([l, a, v]) => <Line key={l} name={l} about={a}><code className="text-sm">{v}</code><IconButton label={`Copy ${l.toLowerCase()}`} onClick={() => copyText(v)} className="size-8 [&_svg]:size-4"><CopyIcon /></IconButton></Line>)}<Line name="Since" about="The day this workspace was made">{date(w.created_at)}</Line></Lines>
+        <Lines>{([["Name for signing in", "Part of addresses and of the names of variables on the server", w.slug], ["Workspace ID", "In every request and in the audit log", w.id]] as const).map(([l, a, v]) => <Line key={l} name={l} about={a}><code className="text-sm">{v}</code><Copy text={v} label={`Copy ${l.toLowerCase()}`} className="size-8 [&_svg]:size-4" /></Line>)}<Line name="Since" about="The day this workspace was made">{date(w.created_at)}</Line></Lines>
       </Section>
     </>
   );

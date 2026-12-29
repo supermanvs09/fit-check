@@ -2,6 +2,7 @@
 /** What people do in the example. It follows the same rules as the server, on rows in this tab. */
 import { audit, findingFull, id, iso, may, me, now, planFull, planRow } from "./index";
 import { choose } from "./calls";
+import { actIncidents, actLeaks } from "./incidents";
 import { add, band, core, drop, file, find, lists, mark, missing, Refuse, views, work, type Row } from "./store";
 
 const bad = (m: string) => new Refuse(400, "BAD_REQUEST", m), no = (code: string, m: string) => new Refuse(409, code, m);
@@ -10,14 +11,14 @@ const EXAMPLE = no("EXAMPLE_DATA", "This is example data. There is no real platf
 const RISK = ["low", "medium", "high"], short = (s: string) => (s.length > 255 ? `${s.slice(0, 254)}…` : s), low = (s: string) => s[0].toLowerCase() + s.slice(1);
 
 export async function act(method: string, path: string, b: any): Promise<any> {
-  const [x, y, z] = path.split("/").slice(1).map(decodeURIComponent), call = `${method} ${path}`, body = b ?? {};
+  const [x, y, z, last] = path.split("/").slice(1).map(decodeURIComponent), call = `${method} ${path}`, body = b ?? {};
   switch (call) {
     case "PUT /settings": { const s = core.settings.settings, p = body.selected_platforms ?? [], c = body.selected_connection_ids ?? []; s.platforms = { selected: p, is_default: !p.length }; s.connections = { selected: c, is_default: !c.length }; return core.settings; }
     case "PATCH /workspace": { need("users"); const w = core.me.workspace, d: Row = {}; if (typeof body.name === "string") { if (!body.name.trim()) throw bad("A workspace needs a name"); d.name = { from: w.name, to: body.name.trim() }; w.name = body.name.trim(); } if (typeof body.mfa_required === "boolean") { d.mfa_required = { from: w.mfa_required, to: body.mfa_required }; w.mfa_required = body.mfa_required; } audit("workspace.changed", "workspace", core.workspace.id, w.name, d); return {}; }
     case "POST /alerts/seen": return {};
     case "POST /alerts/actions": { need("write"); for (const i of body.ids) { const a = find("alerts", i); if (!a) continue; const who = me().email; if (body.action === "acknowledge") Object.assign(a, { status: "acknowledged", closed_by: null, closed_at: null, assigned_to: a.assigned_to ?? who }); else if (body.action === "close") Object.assign(a, { status: "closed", closed_by: who, closed_at: iso() }); else if (body.action === "reopen") Object.assign(a, { status: "open", closed_by: null, closed_at: null }); else a.assigned_to = body.assigned_to || null; mark("alerts", i, "status", a.status); audit(`alert.${({ acknowledge: "acknowledged", close: "closed", reopen: "reopened", assign: "assigned" } as Record<string, string>)[body.action]}`, "alert", i, a.title); } return { changed: body.ids.length }; }
     case "POST /anomalies/actions": { need("write"); for (const i of body.ids) { const a = find("anomalies", i); if (!a) continue; Object.assign(a, { status: body.action, note: body.note ?? "", decided_by: body.action === "new" ? null : me().email, decided_at: body.action === "new" ? null : iso() }); mark("anomalies", i, "status", body.action); const g = find("behaviour", a.principal_id); if (g) { g.anomalies = lists.anomalies.rows.filter((r) => r.principal_id === a.principal_id && r.status !== "expected").length; mark("behaviour", g.id, "has_anomalies", String(g.anomalies > 0)); } audit(`anomaly.${body.action === "new" ? "undecided" : body.action}`, "anomaly", i, a.title, body.note ? { note: body.note } : null); } return { changed: body.ids.length }; }
-    case "POST /exposure/actions": { need("exposure"); if (["false_alarm", "accepted"].includes(body.action) && !body.note?.trim()) throw bad("Write down why, so that nobody has to look at it again"); for (const i of body.ids) { const l = find("exposure", i); if (!l) continue; const a = body.action, un = a === "undecided"; Object.assign(l, { decision: un ? null : a === "fixed" ? "real" : a, decision_note: body.note || null, decided_by: un ? null : me().email, decided_at: un ? null : iso(), ...(a === "fixed" ? { detection_status: "remediated", remediated_at: iso() } : un ? { detection_status: "active", remediated_at: null } : {}) }); mark("exposure", i, "view", l.detection_status !== "active" ? "fixed" : !l.decision ? "review" : l.decision === "real" ? "confirmed" : "dismissed"); audit(`leak.${a}`, "secret_finding", i, `${l.repository_path} ${l.file_path}`, { note: body.note }); } return { changed: body.ids.length }; }
+    case "POST /exposure/actions": return actLeaks(body);
     case "POST /posture/findings/actions": return onFindings(body);
     case "POST /posture/scan": { need("operate"); const at = iso(), s = { ...lists["posture/scans"].rows[0], scan_id: id("scn"), started_at: at, completed_at: at, new_findings: 0, resolved_findings: 0, requested_by: me().email, duration_seconds: 1 }; add("posture/scans", s); for (const v of Object.values(views)) { v.home.posture.computed_at = at; for (const w of Object.values<Row>(v.posture)) { w.computed_at = at; w.last_scan = { ...w.last_scan, ...s }; } } audit("scan.run", "scan", s.scan_id, ""); return { new_findings: 0, resolved_findings: 0 }; }
     case "POST /fixes/preview": return { fixes: body.finding_ids.map((i: string) => preview(i, body.choices?.[i])) };
@@ -53,7 +54,8 @@ export async function act(method: string, path: string, b: any): Promise<any> {
   if (x === "investigations") return onCase(method, y, z, body);
   if (x === "trusted") { need("policies"); const r = find("trusted", z); if (!r) throw missing("This account"); if (r.used_by) lists.trusted.more.unknown.push({ platform: r.platform, scope_id: r.scope_id, used_by: r.used_by, last_used_at: null, of: r.used_by, identities: [] }); drop("trusted", z); audit("trusted.removed", "trusted", z, r.scope_name); return {}; }
   if (x === "reports") { const r = core.reports.data.find((d: Row) => d.id === y); core.reports.data = core.reports.data.filter((d: Row) => d !== r); audit("report.deleted", "report", y, r?.title ?? ""); return {}; }
-  if (x === "repositories") { need("exposure"); const r = find("repositories", y); if (!r) throw missing("This repository"); Object.assign(r, { history_status: "requested", history_at: iso(), history_by: me().email }); return r; }
+  if (x === "repositories") { need("exposure"); throw no("ASK_THE_SCANNER", "A walk through the history is started in your secret scanner"); }
+  if (x === "incidents") return actIncidents(y, z, last, body);
   if (x === "connections") return onConnection(method, y, z, path, body);
   throw new Refuse(409, "EXAMPLE_DATA", "This is not part of the example");
 }

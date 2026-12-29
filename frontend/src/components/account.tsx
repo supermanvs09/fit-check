@@ -1,13 +1,13 @@
 "use client";
 import { KeyIcon, LockKeyIcon } from "@phosphor-icons/react";
-import { Check, Copy, Download, ShieldCheck } from "lucide-react";
+import { Check, Download, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { renderSVG } from "uqr";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { copyText, useAct, useMe } from "@/lib/hooks";
+import { useAct, useMe } from "@/lib/hooks";
 import { seal } from "@/lib/seal";
-import { Button, Dialog, Field, Input, Note, PasswordInput } from "./ui";
+import { Button, Copy, Dialog, Field, Input, Note, PasswordInput } from "./ui";
 
 /** Six cells for the code of an authenticator app. One real field lies over them, so pasting, filling in and screen readers work as always. */
 export function CodeInput({ value, onChange, onFull, invalid, autoFocus }: { value: string; onChange: (v: string) => void; onFull?: (v: string) => void; invalid?: boolean; autoFocus?: boolean }) {
@@ -31,7 +31,7 @@ export function SetupCode({ s }: { s: Setup }) {
       <div className="min-w-0 flex-1 basis-44">
         <p>Scan this with your authenticator app. On this phone already? <a href={s.otpauth_url} className="text-brand-ink underline">Open the app</a>.</p>
         <p className="mt-3 text-sm text-ink-2">Or type this key into the app:</p>
-        <p className="mt-1 flex flex-wrap items-center gap-2"><code className="font-mono text-sm">{s.secret.match(/.{1,4}/g)?.join(" ")}</code><Button size="sm" onClick={() => copyText(s.secret)}><Copy />Copy</Button></p>
+        <p className="mt-1 flex flex-wrap items-center gap-2"><code className="font-mono text-sm">{s.secret.match(/.{1,4}/g)?.join(" ")}</code><Copy size="sm" text={s.secret}>Copy</Copy></p>
       </div>
     </div>
   );
@@ -64,7 +64,7 @@ function Recovery({ codes, onDone }: { codes: string[]; onDone: () => void }) {
     <div className="space-y-4">
       <Note tone="wait">Keep these somewhere safe now. They get you in if you lose your phone, each one works once, and they are not shown again.</Note>
       <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-md bg-sunken p-4 font-mono text-base">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
-      <div className="flex flex-wrap gap-2"><Button onClick={() => copyText(text)}><Copy />Copy</Button><Button onClick={save}><Download />Save as a file</Button><Button look="primary" className="ml-auto" onClick={onDone}>I have saved them</Button></div>
+      <div className="flex flex-wrap gap-2"><Copy text={text}>Copy</Copy><Button onClick={save}><Download />Save as a file</Button><Button look="primary" className="ml-auto" onClick={onDone}>I have saved them</Button></div>
     </div>
   );
 }

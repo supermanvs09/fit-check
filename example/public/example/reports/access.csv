@@ -1,15 +1,15 @@
 ﻿Name,Kind,Platform,Type,Owner,Administrator through,Last used,Score
-data-breakglass,Non-human,AWS,IAM role,Security,AdministratorAccess,2025-12-04T10:09:00Z,54
-legacy-admin,Non-human,AWS,IAM role,Platform,AdministratorAccess,2026-04-15T10:09:00Z,54
-svc-terraform,Non-human,AWS,IAM user,Platform,AdministratorAccess,2026-12-29T03:21:00Z,70
-terraform-azure,Non-human,Entra,Service principal,Platform,Global Administrator,2026-12-28T19:45:00Z,70
-automation,Non-human,Jenkins,User,Platform,Administrator,2026-12-28T20:57:00Z,70
-kafka-admin,Non-human,Kafka,Principal,Platform,super.users,2026-12-29T03:21:00Z,70
-argocd-controller,Non-human,Kubernetes,Service account,Platform,cluster-admin,2026-12-29T04:33:00Z,66
-svc-okta-terraform,Non-human,Okta,Service user,Platform,Super administrator,2026-12-28T23:45:00Z,70
-customer-export,Non-human,Ping,Worker app,Marketing,Environment Admin,2026-12-28T00:57:00Z,70
-migrator,Non-human,PostgreSQL,Login role,Platform,SUPERUSER,2026-12-28T19:45:00Z,70
-guest,Non-human,RabbitMQ,User,,administrator,2026-12-29T06:09:00Z,41
-Luca Bianchi,Person,Entra,Entra user,Platform,Global Administrator,2026-12-28T19:45:00Z,
-Viktor Novak,Person,Entra,Entra user,Platform,Global Administrator,2026-12-29T04:33:00Z,
-Elena Rossi,Person,Okta,Okta user,Security,Super administrator,2026-12-28T19:21:00Z,
+data-breakglass,Non-human,AWS,IAM role,Security,AdministratorAccess,2025-12-04T19:37:00Z,54
+legacy-admin,Non-human,AWS,IAM role,Platform,AdministratorAccess,2026-04-15T19:37:00Z,54
+svc-terraform,Non-human,AWS,IAM user,Platform,AdministratorAccess,2026-12-29T12:49:00Z,70
+terraform-azure,Non-human,Entra,Service principal,Platform,Global Administrator,2026-12-29T05:13:00Z,70
+automation,Non-human,Jenkins,User,Platform,Administrator,2026-12-29T06:25:00Z,70
+kafka-admin,Non-human,Kafka,Principal,Platform,super.users,2026-12-29T12:49:00Z,70
+argocd-controller,Non-human,Kubernetes,Service account,Platform,cluster-admin,2026-12-29T14:01:00Z,66
+svc-okta-terraform,Non-human,Okta,Service user,Platform,Super administrator,2026-12-29T09:13:00Z,70
+customer-export,Non-human,Ping,Worker app,Marketing,Environment Admin,2026-12-28T10:25:00Z,70
+migrator,Non-human,PostgreSQL,Login role,Platform,SUPERUSER,2026-12-29T05:13:00Z,70
+guest,Non-human,RabbitMQ,User,,administrator,2026-12-29T15:37:00Z,41
+Luca Bianchi,Person,Entra,Entra user,Platform,Global Administrator,2026-12-29T05:13:00Z,
+Viktor Novak,Person,Entra,Entra user,Platform,Global Administrator,2026-12-29T14:01:00Z,
+Elena Rossi,Person,Okta,Okta user,Security,Super administrator,2026-12-29T04:49:00Z,

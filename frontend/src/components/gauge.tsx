@@ -1,6 +1,7 @@
 "use client";
 import { cn } from "@/lib/cn";
 import { bandOf, BAND } from "./labels";
+import { Roll } from "./motion";
 
 const R = 82, X = 100, Y = 96, W = 15;
 const at = (v: number, r = R): [number, number] => { const a = Math.PI * (1 - v / 100); return [X + r * Math.cos(a), Y - r * Math.sin(a)]; };
@@ -18,7 +19,7 @@ export function Gauge({ score, grade, note, className }: { score: number | null;
           {[40, 60, 80].map((t) => { const [x1, y1] = at(t, R + 11), [x2, y2] = at(t, R + 14.5), [x, y] = at(t, R + 21); return <g key={t} aria-hidden><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--line-strong)" strokeWidth="1.2" /><text x={x} y={y + 2.6} textAnchor="middle" className="num fill-ink-3 text-[7.5px]">{t}</text></g>; })}
         </svg>
         <figcaption className="absolute inset-x-0 bottom-0 text-center">
-          <span className="figure block text-[3.25rem] leading-[3.25rem] tracking-[-0.035em]">{score === null ? "–" : Math.round(score)}</span>
+          <span className="figure block text-[3.25rem] leading-[3.25rem] tracking-[-0.035em]">{score === null ? "–" : <Roll n={Math.round(score)} />}</span>
           <span className="mt-0.5 block text-ink-2">{score === null ? "Not scored yet" : <>{BAND[band!][0]}{grade && <>, grade {grade}</>}</>}</span>
         </figcaption>
       </div>

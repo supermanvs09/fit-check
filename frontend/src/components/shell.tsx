@@ -31,7 +31,7 @@ function Bells({ home }: { home?: Home }) {
   return (
     <>
       <span className="relative">
-        <IconButton label={total ? `Waiting for you: ${total}` : "Nothing waits for you"} onClick={() => setOpen(true)}><BellIcon className="!size-5" /></IconButton>
+        <IconButton label={total ? `Waiting for you: ${total}` : "Nothing waits for you"} onClick={() => setOpen(true)}><BellIcon data-move="ring" className="!size-5" /></IconButton>
         {total > 0 && <span className={cn("pointer-events-none absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-frame max-md:ring-surface", w!.critical_alerts ? "bg-bad" : "bg-wait")} />}
       </span>
       <Dialog side open={open} onClose={() => setOpen(false)} title={<span className="flex items-center gap-3">Notifications{total > 0 && <Count n={total} on className="text-sm" />}</span>} about="The most urgent first."
