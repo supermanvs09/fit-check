@@ -6,7 +6,7 @@ import { human } from "@/lib/format";
 import { useGet, useNames } from "@/lib/hooks";
 import type { Band, Person, Plan, Sev } from "@/lib/types";
 import { PlatformTile } from "./brand";
-import { Avatar, Badge, hueOf, Ring, Tag, Tip, type Tone } from "./ui";
+import { Avatar, Badge, hueOf, Ring, Tip, type Tone } from "./ui";
 
 export const SEVS: Sev[] = ["critical", "high", "medium", "low"];
 export const BANDS: Band[] = ["healthy", "fair", "poor", "critical"];
@@ -52,11 +52,10 @@ export function PlanStatus({ p }: { p: Pick<Plan, "status" | "way" | "run"> }) {
   return <Status value={p.way !== "one_click" ? p.status : on ? (p.run!.kind === "undo" ? "undoing" : "fixing") : broken ? "stopped" : p.status} />;
 }
 
-/** The colour of a platform's group, so that a type tag says at a glance where a thing lives. */
-const HUE: Record<string, number> = { cloud: 62, directory: 262, workload: 220, delivery: 340, data: 165 };
+/** What kind of thing it is, in the platform's own word. Plain text: colour is kept for what is wrong. */
 export function TypeTag({ type, platform }: { type?: string | null; platform: string }) {
   const n = useNames();
-  return type ? <Tag hue={HUE[n.of(platform)?.group ?? ""] ?? 232}>{n.type(type)}</Tag> : null;
+  return type ? <span title={platform && n.short(platform)}>{n.type(type)}</span> : null;
 }
 /** What stands for a thing: the platform's own mark, or for a person their letters with the mark beside it. */
 export function Face({ platform, type, person, name, className }: { platform: string; type?: string | null; person?: boolean; name: string; className?: string }) {

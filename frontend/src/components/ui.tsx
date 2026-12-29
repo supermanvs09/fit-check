@@ -90,10 +90,6 @@ const TONE: Record<Tone, string> = { neutral: "bg-sunken text-ink-2", wait: "bg-
 export function Badge({ tone = "neutral", className, children, title }: { tone?: Tone; className?: string; children: React.ReactNode; title?: string }) {
   return <span title={title} className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-sm px-1.5 py-0.5 text-xs font-medium [&_svg]:size-3", TONE[tone], className)}>{children}</span>;
 }
-/** Names a kind with a colour of its own. The same word always gets the same colour. */
-export function Tag({ children, hue, className }: { children: string; hue?: number; className?: string }) {
-  return <span className={cn("tag inline-flex max-w-full items-center truncate whitespace-nowrap rounded-sm px-1.5 py-0.5 text-xs font-medium", className)} style={{ "--h": hue ?? hueOf(children) } as React.CSSProperties}>{children}</span>;
-}
 export const Skeleton = ({ className }: { className?: string }) => <div className={cn("skeleton h-4", className)} aria-hidden />;
 export function Loading({ rows = 5, className }: { rows?: number; className?: string }) {
   return (

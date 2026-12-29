@@ -182,10 +182,10 @@
   .num { font-variant-numeric: lining-nums; }
   /* A number that is read first: large and light. */
   .figure { font-weight: 580; letter-spacing: -0.02em; font-variant-numeric: lining-nums; }
-  /* The name of a kind: its hue comes from the element. */
-  .tag { background: oklch(var(--tag-l) var(--tag-c) var(--h)); color: oklch(var(--tag-il) var(--tag-ic) var(--h)); }
   input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   /* Shown only if the answer takes a moment: a grey flash on every press is what makes a page feel slow. */
+  /* The letter of a team: its hue comes from the element. */
+  .tag { background: oklch(var(--tag-l) var(--tag-c) var(--h)); color: oklch(var(--tag-il) var(--tag-ic) var(--h)); }
   .skeleton { background: var(--sunken); animation: fade-in 160ms 140ms ease-out backwards, breathe 1.4s 300ms ease-in-out infinite; border-radius: 8px; }
   .pop-in { animation: pop-in 160ms var(--ease-out); }
   /* A menu grows out of the button that opened it, and goes back into it. */

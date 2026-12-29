@@ -6,7 +6,7 @@ import { CodeInput, SetupCode, type Setup } from "@/components/account";
 import { used } from "@/components/idle";
 import { Gate } from "@/components/gate";
 import { Team } from "@/components/labels";
-import { Button, Checkbox, Dialog, Field, Input, PasswordInput, Tag } from "@/components/ui";
+import { Button, Checkbox, Dialog, Field, Input, PasswordInput, Badge } from "@/components/ui";
 import { api, ApiError, forget, keep, renew } from "@/lib/api";
 import { copyText } from "@/lib/hooks";
 import { seal } from "@/lib/seal";
@@ -64,7 +64,7 @@ function Login() {
         <li key={w.slug}><button type="button" autoFocus={!i} disabled={busy} onClick={() => { setSlug(w.slug); void go(w.slug); }} className="lift item flex w-full items-center gap-3.5 rounded-lg border bg-surface px-4 py-3.5 text-left hover:bg-soft disabled:opacity-60">
           <Team name={w.name} letters={2} className="size-10 rounded-md text-base" />
           <span className="min-w-0 flex-1"><span className="block truncate text-md font-medium">{w.name}</span><span className="block truncate text-ink-2">{w.slug}</span></span>
-          {w.slug === last.get() && <Tag hue={232}>Last used</Tag>}
+          {w.slug === last.get() && <Badge>Last used</Badge>}
           {busy && w.slug === slug ? <Loader2 aria-label="Opening" className="size-4 animate-spin text-ink-2" /> : <ChevronRight aria-hidden className="size-4 text-ink-3" />}
         </button></li>
       ))}</ul>

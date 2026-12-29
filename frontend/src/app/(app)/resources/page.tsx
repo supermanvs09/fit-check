@@ -7,7 +7,7 @@ import { FilterBar, ListTable, Look, useList, type Sort } from "@/components/lis
 import { Owner, Thing, TypeTag } from "@/components/labels";
 import { SENSE } from "@/components/record";
 import { StatRow } from "@/components/stats";
-import { Badge, Page, Tag } from "@/components/ui";
+import { Badge, Page } from "@/components/ui";
 
 type Resource = { id: string; display_name: string; platform: string; resource_type: string; sensitivity: string | null; is_public: boolean; owner_team: string | null; region: string | null; connection_name: string; reached_by: number };
 const SORTS: Sort[] = [["", "Most sensitive", { sort_by: "sensitivity" }], ["reach", "Reached by most", { sort_by: "reached_by" }], ["name", "Name", { sort_by: "display_name", sort_order: "asc" }]];
@@ -21,7 +21,7 @@ export default function Resources() {
         row={(r) => (
           <>
             <td><Thing id={r.id} name={r.display_name} platform={r.platform} type={r.resource_type} line={[r.connection_name, r.region].filter(Boolean).join(", ")} /></td>
-            <td><TypeTag type={r.resource_type} platform={r.platform} /></td><td><span className="flex flex-wrap gap-1.5">{r.sensitivity ? <Tag hue={SENSE[r.sensitivity]?.[1]}>{SENSE[r.sensitivity]?.[0] ?? human(r.sensitivity)}</Tag> : <span className="text-ink-3">Not known</span>}{r.is_public && <Badge tone="bad">Open to the internet</Badge>}</span></td>
+            <td><TypeTag type={r.resource_type} platform={r.platform} /></td><td><span className="flex flex-wrap gap-1.5">{r.sensitivity ? <span>{SENSE[r.sensitivity] ?? human(r.sensitivity)}</span> : <span className="text-ink-3">Not known</span>}{r.is_public && <Badge tone="bad">Open to the internet</Badge>}</span></td>
             <td><Owner team={r.owner_team} /></td><td className="num">{r.reached_by || <span className="text-ink-3">Nothing</span>}</td>
           </>)} />
     </Page>

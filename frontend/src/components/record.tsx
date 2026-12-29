@@ -11,7 +11,7 @@ import { FindingDrawer } from "./finding";
 import { PlatformTile } from "./brand";
 import { Meter } from "./charts";
 import { Face, Owner, Score, Severity, Status, TypeTag } from "./labels";
-import { Badge, Button, Empty, Load, Pager, Rows, Table, Tag, Tip, type Row } from "./ui";
+import { Badge, Button, Empty, Load, Pager, Rows, Table, Tip, type Row } from "./ui";
 
 /** What a link between two things means, read from the one to the other and back. */
 export const RELATION: Record<string, [from: string, to: string]> = { uses_role: ["Runs as", "Runs"], can_assume: ["Can become", "Can be taken on by"], holds_role: ["Holds the role", "Held by"], member_of: ["Is in the group", "Has the member"], owns_credential: ["Signs in with", "Belongs to"], reads_secret: ["Reads the secret", "Read by"], uses_certificate: ["Uses the certificate", "Certificate of"], federates_from: ["Trusts sign-ins from", "Trusted by"], owned_by: ["Belongs to", "Owns"], can_reach: ["Can reach", "Can be reached by"], involved: ["Involves", "Part of"], went_to: ["Signed in to", "Signed in by"], acted_on: ["Changed or read", "Changed or read by"], came_from: ["Used by", "Came from"] };
@@ -21,14 +21,14 @@ export const FACT: Record<string, string> = { mfa: "Second step at sign-in", con
 const AUDIENCE: Record<string, string> = { AzureADMyOrg: "This organisation only", AzureADMultipleOrgs: "Any organisation", AzureADandPersonalMicrosoftAccount: "Any organisation or personal account", PersonalMicrosoftAccount: "Personal accounts" };
 export const fact = (k: string, v: unknown): React.ReactNode => typeof v === "boolean" ? (v ? "Yes" : "No") : Array.isArray(v) ? (v.length ? v.join(", ") : "None") : k === "sign_in_audience" ? AUDIENCE[String(v)] ?? String(v) : k === "max_session_hours" ? plural(Number(v), "hour") : typeof v === "object" && v ? JSON.stringify(v) : String(v ?? "–");
 export const STORE: Record<string, string> = { aws_iam: "AWS IAM", aws_secrets_manager: "AWS Secrets Manager", k8s_secret: "Kubernetes secret", entra: "Microsoft Entra ID", okta: "Okta", vault: "HashiCorp Vault", jenkins: "Jenkins credentials store", github: "GitHub", database: "In the database", kong: "Kong" };
-export const SENSE: Record<string, [string, number]> = { restricted: ["Restricted", 25], confidential: ["Confidential", 62], internal: ["Internal", 220], public: ["Public", 165] };
+export const SENSE: Record<string, string> = { restricted: "Restricted", confidential: "Confidential", internal: "Internal", public: "Public" };
 
 /** The properties of a record: thin icon, grey label, value. The same in the drawer and on its page. */
 export function recordRows(r: Rec): Row[] {
   const h = r.head as Record<string, never> & Rec["head"], g = <T,>(k: string) => h[k] as T | null | undefined, out: Row[] = [];
   if (r.posture) out.push(["Score", <Score key="s" value={r.posture.score} />, ShieldIcon]);
   if (h.status) out.push(["Status", <span key="st" className="flex flex-wrap gap-1.5"><Status value={g<boolean>("is_enabled") === false ? "disabled" : h.status} />{g<boolean>("is_privileged") && <Badge tone="bad"><CrownIcon aria-hidden />Administrator</Badge>}{g<boolean>("is_exposed") && <Badge tone="bad">Exposed</Badge>}{g<boolean>("is_public") && <Badge tone="bad">Open to the internet</Badge>}</span>, SpinnerIcon]);
-  if (g<string>("sensitivity")) out.push(["Sensitivity", <Tag key="se" hue={SENSE[g<string>("sensitivity")!]?.[1]}>{SENSE[g<string>("sensitivity")!]?.[0] ?? human(g<string>("sensitivity"))}</Tag>, FlagIcon]);
+  if (g<string>("sensitivity")) out.push(["Sensitivity", SENSE[g<string>("sensitivity")!] ?? human(g<string>("sensitivity")), FlagIcon]);
   if (r.kind !== "group") out.push(["Owner", <Owner key="o" team={h.owner_team} contact={h.owner_contact} />, UsersIcon]);
   out.push(["Connection", <Link key="c" href={`/integrations/${r.connection.id}`} className="inline-flex items-center gap-2 hover:underline"><PlatformTile name={r.platform} className="size-6 rounded-[6px]" />{r.connection.name}</Link>, PlugsConnectedIcon]);
   if (g<string>("holder_id")) out.push(["Belongs to", <Link key="h" href={`/records/${g<string>("holder_id")}`} className="font-medium hover:underline">{g<string>("holder_name")}</Link>, IdentificationBadgeIcon]);
@@ -180,7 +180,7 @@ export function Creds({ items, platform }: { items: Credential[]; platform: stri
     <Table label="Credentials" head={["Credential", "Score", "Status", "Age", "Expires", "Last used"]}>
       {items.map((c) => (
         <tr key={c.id}>
-          <td><Link href={`/records/${c.id}`} className="block max-w-72 truncate font-medium hover:underline">{c.display_name || c.name}</Link><span className="mt-1 block"><TypeTag type={c.credential_type} platform={c.platform || platform} /></span></td>
+          <td><Link href={`/records/${c.id}`} className="block max-w-72 truncate font-medium hover:underline">{c.display_name || c.name}</Link><span className="block text-sm text-ink-2"><TypeTag type={c.credential_type} platform={c.platform || platform} /></span></td>
           <td><Score value={c.score} /></td><td><span className="flex flex-wrap gap-1.5"><Status value={c.status} />{c.is_exposed && <Badge tone="bad">Exposed</Badge>}{c.is_plaintext && <Badge tone="bad">Plain text</Badge>}</span></td>
           <td className="whitespace-nowrap text-ink-2">{days(c.age_days)}</td><td className="whitespace-nowrap"><Expiry c={c} /></td><td className="whitespace-nowrap text-ink-2">{c.last_used_at ? ago(c.last_used_at) : "Never seen"}</td>
         </tr>

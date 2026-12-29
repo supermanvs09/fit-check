@@ -12,9 +12,9 @@ import { PlatformTile } from "@/components/brand";
 import { FilterBar, useList } from "@/components/lists";
 import { EventTable } from "@/components/record";
 import { Stats } from "@/components/stats";
-import { Badge, Button, Empty, Field, Input, Load, Note, Page, Pager, Panel, Segmented, Tile, hueOf } from "@/components/ui";
+import { Badge, Button, Empty, Field, Input, Load, Note, Page, Pager, Panel, Segmented, Tile } from "@/components/ui";
 
-const Flag = ({ code }: { code: string }) => <span aria-hidden className="tag grid size-6 shrink-0 place-items-center rounded-[6px] text-[10px] font-semibold" style={{ "--h": hueOf(code) } as React.CSSProperties}>{code}</span>;
+const Flag = ({ code }: { code: string }) => <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-[6px] bg-sunken text-[10px] font-semibold text-ink-2">{code}</span>;
 const Kind = ({ write }: { write: boolean }) => <Tile icon={write ? PencilSimpleIcon : EyeIcon} hue={write ? 62 : 232} className="size-6 rounded-[6px]" />;
 const WINDOWS = [["1h", "1 hour"], ["6h", "6 hours"], ["24h", "24 hours"], ["3d", "3 days"], ["7d", "7 days"], ["30d", "30 days"], ["90d", "90 days"]];
 /** A period of one's own, from one day to another. */

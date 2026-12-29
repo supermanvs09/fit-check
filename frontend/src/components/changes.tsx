@@ -54,7 +54,7 @@ function Value({ f, v }: { f: string; v: unknown }) {
   const n = useNames();
   if (f === "owner_team") return <Owner team={v as string | null} />;
   if (none(v)) return <span className="text-ink-3">{f === "last_rotated_at" ? "Never" : f === "expires_at" ? "No end date" : "Nothing"}</span>;
-  if (f === "sensitivity") return <>{SENSE[String(v)]?.[0] ?? human(String(v))}</>;
+  if (f === "sensitivity") return <>{SENSE[String(v)] ?? human(String(v))}</>;
   if (f === "secret_store") return <>{STORE[String(v)] ?? human(String(v))}</>;
   if (f === "principal_type") return <>{n.type(String(v))}</>;
   if (f === "status") return <Status value={String(v)} />;
