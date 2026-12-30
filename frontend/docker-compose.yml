@@ -5,7 +5,9 @@ name: nhi-frontend
 
 services:
   web:
-    build: .
+    build:
+      context: .
+      args: { ASSESSMENT_S3_ORIGIN: "${ASSESSMENT_S3_ORIGIN:-}" }
     image: nhi-frontend:${NHI_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:

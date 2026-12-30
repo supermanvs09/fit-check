@@ -79,6 +79,7 @@ func TestExampleCompany(t *testing.T) {
 			t.Errorf("%s in the example: %d %s", c[0], a.Status, a.Raw)
 		}
 	}
+	exampleCases(t, k, in, ola)
 	// the real workspace has not got a single row of it
 	if n := k.Int(acme.Schema.SQL("SELECT (SELECT count(*) FROM {principal}) + (SELECT count(*) FROM {platform_connection}) + (SELECT count(*) FROM {alert})")); n != 0 {
 		t.Errorf("%d rows of the example are in the real workspace", n)
@@ -98,6 +99,68 @@ func TestExampleCompany(t *testing.T) {
 	}
 }
 
+// The three cases of the example can be read and decided on, but nothing can be
+// uploaded to them: the example has no assessment service.
+func exampleCases(t *testing.T, k *testkit.Kit, in, ola string) {
+	t.Helper()
+	list := k.Call(in, "GET", "/assessment/cases", nil)
+	cases, _ := list.Data["cases"].([]any)
+	if len(cases) != 3 || list.Data["service"] != false || list.Data["review"] != true {
+		t.Fatalf("%s", list.Raw)
+	}
+	verdicts := ""
+	for _, x := range cases {
+		c := x.(map[string]any)
+		at := "/assessment/cases/" + c["id"].(string)
+		for _, p := range []string{"/summary", "/analysis", "/findings", "/identities", "/events", "/files", "/settings", "/admins", "/event-values?field=day"} {
+			if a := k.Call(in, "GET", at+p, nil); a.Status != 200 {
+				t.Errorf("%s: %d %s", at+p, a.Status, a.Raw)
+			}
+			if a := k.Call(ola, "GET", at+p, nil); a.Status != 404 {
+				t.Errorf("another company reads %s: %d", at+p, a.Status)
+			}
+		}
+		if c["verdict"] == nil {
+			continue
+		}
+		verdicts += c["verdict"].(string) + ","
+		if c["verdict"] != "Compromised" {
+			continue
+		}
+		open := func() float64 { return k.Call(in, "GET", at+"/findings?min=low", nil).Data["total"].(float64) }
+		n := open()
+		for _, s := range []struct {
+			method, path string
+			body         any
+			status       int
+			left         float64
+		}{
+			{"PUT", "/findings/1/review", m{"status": "benign", "note": "a test"}, 200, n - 1}, {"PUT", "/findings/1/review", m{"status": "open"}, 200, n}, {"PUT", "/findings/999/review", m{"status": "open"}, 404, n},
+			{"POST", "/allowlist", m{"ip": "192.0.2.8", "note": "ours"}, 200, n}, {"PUT", "/accounts", m{"accounts": []m{{"id": "111122223333", "name": "renamed"}}}, 200, n}, {"PUT", "/admins", m{"admins": []string{"root"}}, 200, n},
+			{"POST", "/analyze", nil, 409, n}, {"DELETE", "", nil, 409, n}, {"GET", "/export/report", nil, 409, n},
+		} {
+			if a := k.Call(in, s.method, at+s.path, s.body); a.Status != s.status {
+				t.Errorf("%s %s: %d %s", s.method, s.path, a.Status, a.Raw)
+			}
+			if got := open(); got != s.left {
+				t.Errorf("after %s %s %v findings are open, not %v", s.method, s.path, got, s.left)
+			}
+		}
+		set := k.Call(in, "GET", at+"/settings", nil).Data
+		if l := set["allowlist"].([]any); len(l) != 3 || l[2].(map[string]any)["ip"] != "192.0.2.8" || !strings.Contains(string(k.Call(in, "GET", at+"/settings", nil).Raw), "renamed") {
+			t.Errorf("%v", set)
+		} else if a := k.Call(in, "DELETE", at+"/allowlist/"+l[2].(map[string]any)["id"].(string), nil); a.Status != 200 {
+			t.Errorf("%d %s", a.Status, a.Raw)
+		}
+		if a := k.Call(in, "GET", at+"/admins", nil); !strings.Contains(string(a.Raw), "root") {
+			t.Errorf("%s", a.Raw)
+		}
+	}
+	if verdicts != "Compromised,Needs review," {
+		t.Errorf("%s", verdicts)
+	}
+}
+
 // The number rows above the lists, the lines of the last month and the
 // decisions on the home page all come from the same rows. They must agree.
 func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
@@ -112,7 +175,7 @@ func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
 		page, _ := a.Data["pagination"].(map[string]any)
 		return c, num(page, "total_count")
 	}
-	for path, parts := range map[string][]string{"/roles": {"admin", "unused", "failing"}, "/resources": {"sensitive", "public", "unowned"}, "/investigations": {"open", "contained", "closed"}} {
+	for path, parts := range map[string][]string{"/roles": {"admin", "unused", "failing"}, "/resources": {"sensitive", "public", "unowned"}} {
 		c, rows := counts(in, path)
 		if num(c, "total") == 0 || num(c, "total") != rows {
 			t.Errorf("%s: %v for %d rows", path, c, rows)

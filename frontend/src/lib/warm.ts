@@ -44,14 +44,14 @@ const ASKS: Record<string, [path: string, query?: Query][]> = {
   "/incidents/accounts": [["/incidents/accounts", { page, page_size }]],
   "/incidents/critical": [["/incidents/critical", { page, page_size }]],
   "/incidents/rules": [["/incidents/rules", { page, page_size }]],
-  "/investigations": [["/investigations", { page, page_size }], ["/anomalies/identities", { status: "new,suspicious", page_size: 50 }]],
+  "/investigations": [["/assessment/cases"]],
   "/findings": [["/posture/findings/causes", { page, page_size: 50, sort_by: "risk" }], ["/posture/findings", { page, page_size, sort_by: "risk" }], ROOM, TREND],
   "/approvals": [["/plans", { status: "in_review", page, page_size }]],
   "/plans": [["/plans", { page, page_size }], ...["draft,rejected", "in_review", "approved,not_fixed", "applied"].map((status): [string, Query] => ["/plans", { status, page_size: 15 }]), ["/plans", { status: "verified,undone", page_size: 5 }]],
   "/fixed": [["/posture/findings", { status: "resolved", page, page_size, sort_by: "resolved_at" }], ROOM],
   "/reports": [["/reports", {}]],
   "/integrations": [["/connections", { page, page_size }]],
-  "/settings": [["/workspace"], ["/audit", { area: "workspace,user,connection,trusted,check,plan,finding,report,record,investigation", page_size: 6 }]],
+  "/settings": [["/workspace"], ["/audit", { area: "workspace,user,connection,trusted,check,plan,finding,report,record,case", page_size: 6 }]],
   "/settings/general": [["/workspace"]],
   "/settings/security": [["/workspace"]],
   "/users": [["/users", { page, page_size }]],
@@ -61,7 +61,7 @@ const ASKS: Record<string, [path: string, query?: Query][]> = {
   "/account": [["/me/sessions"]],
 };
 /** One thing on its own page. */
-const ONE: Record<string, string> = { records: "/records/", findings: "/posture/findings/", genome: "/behaviour/", plans: "/plans/", investigations: "/investigations/", incidents: "/incidents/", guardrails: "/posture/checks/", integrations: "/connections/" };
+const ONE: Record<string, string> = { records: "/records/", findings: "/posture/findings/", genome: "/behaviour/", plans: "/plans/", incidents: "/incidents/", guardrails: "/posture/checks/", integrations: "/connections/" };
 export function asks(href: string): [string, Query?][] {
   const whole = ASKS[href] ?? ASKS[href.split("?")[0]];
   if (whole && (ASKS[href] || !href.includes("?"))) return whole;

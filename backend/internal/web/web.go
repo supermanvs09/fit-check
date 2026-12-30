@@ -100,6 +100,35 @@ type File struct {
 	Body       []byte
 }
 
+// Stream is a download that is passed on while it arrives.
+type Stream struct {
+	Name, Type string
+	Length     int64 // -1 if it is not known
+	Body       io.ReadCloser
+	Done       func() // called at the end
+}
+
+// Send writes the stream out.
+func (s *Stream) Send(w http.ResponseWriter) error {
+	defer s.Done()
+	defer s.Body.Close()
+	w.Header().Set("Content-Type", s.Type)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+s.Name+`"`)
+	if s.Length >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(s.Length, 10))
+	}
+	_, err := io.Copy(w, s.Body)
+	return err
+}
+
+// Extend gives this one request longer to arrive and to be answered than the
+// server gives all others.
+func (c *Ctx) Extend(d time.Duration) {
+	r, until := http.NewResponseController(c.W), time.Now().Add(d)
+	_ = r.SetReadDeadline(until)
+	_ = r.SetWriteDeadline(until)
+}
+
 type envelope struct {
 	Success bool   `json:"success"`
 	Message string `json:"message"`
@@ -474,6 +503,9 @@ type recorder struct {
 }
 
 func (r *recorder) WriteHeader(s int) { r.status = s; r.ResponseWriter.WriteHeader(s) }
+
+// Unwrap lets Extend reach the connection.
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 // Log writes one line per request; the query string can hold names, so it is left out.
 func Log(next http.Handler) http.Handler {

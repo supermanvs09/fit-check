@@ -148,12 +148,37 @@ Lists of identities, people, credentials, roles and resources also carry `counts
 | POST | `/anomalies/actions` | write |
 | GET | `/anomalies/identities` | read |
 | GET | `/monitor` | read |
-| GET | `/investigations` | read |
-| POST | `/investigations` | write |
-| GET | `/investigations/{id}` | read |
-| PATCH | `/investigations/{id}` | write |
-| POST | `/investigations/{id}/subjects` | write |
-| POST | `/investigations/{id}/notes` | write |
+| GET | `/assessment/cases` | read |
+| POST | `/assessment/cases` | write |
+| DELETE | `/assessment/cases/{case}` | write |
+| GET | `/assessment/cases/{case}/summary` | read |
+| GET | `/assessment/cases/{case}/analysis` | read |
+| GET | `/assessment/cases/{case}/findings` | read |
+| GET | `/assessment/cases/{case}/findings/{id}` | read |
+| GET | `/assessment/cases/{case}/identities` | read |
+| GET | `/assessment/cases/{case}/events` | read |
+| GET | `/assessment/cases/{case}/events/{id}` | read |
+| GET | `/assessment/cases/{case}/event-values` | read |
+| GET | `/assessment/cases/{case}/files` | read |
+| GET | `/assessment/cases/{case}/settings` | read |
+| GET | `/assessment/cases/{case}/admins` | read |
+| POST | `/assessment/cases/{case}/analyze` | write |
+| PUT | `/assessment/cases/{case}/findings/{id}/review` | write |
+| PUT | `/assessment/cases/{case}/accounts` | write |
+| PUT | `/assessment/cases/{case}/admins` | write |
+| POST | `/assessment/cases/{case}/allowlist` | write |
+| DELETE | `/assessment/cases/{case}/allowlist/{id}` | write |
+| POST | `/assessment/cases/{case}/upload` | write |
+| POST | `/assessment/cases/{case}/uploads` | write |
+| POST | `/assessment/cases/{case}/uploads/ack` | write |
+| POST | `/assessment/cases/{case}/uploads/complete` | write |
+| POST | `/assessment/cases/{case}/uploads/abort` | write |
+| GET | `/assessment/cases/{case}/analyze/status` | read |
+| GET | `/assessment/cases/{case}/uploads/parts` | write |
+| GET | `/assessment/cases/{case}/export/{name}` | export |
+| GET | `/assessment/upload-config` | read |
+
+`/assessment` is threat investigation. The `GET`s read the `awsca_*` tables; everything that changes something goes to the assessment service at `NHI_ASSESSMENT_SERVICE_URL`. Lists take `limit` and `offset`. The events take `actor`, `ip`, `key`, `source`, `region`, `type`, `error`, `account`, `event_name` and `session`, each also as `not_…`, and `range`, `from`, `to`, `errors=1`, `writes=1`, `file`, `finding`, `q` and `sort`. `event-values?field=…` counts what one of them holds within the other filters; `field=hour` and `field=day` are for the timeline.
 
 `/behaviour` answers for each identity what is normal and what is not: `seen` (how many actions, resources, networks and countries it is known for), `fresh` (by kind of anomaly in the last 30 days that nobody called expected: `count` and up to three `names`), `week` (the last 7 days: `peak`, `calls`, `failed`) and `by_hour`.
 

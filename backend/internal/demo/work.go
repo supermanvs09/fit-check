@@ -219,25 +219,13 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 	}
 	if len(odd.Data) > 0 {
 		a := odd.Data[0]
-		var inv struct {
-			ID string `json:"id"`
-		}
-		if err := aisha.call("POST", "/investigations", m{"title": a.Name + " behaves unlike before", "severity": "high", "principal_ids": []string{a.Principal},
-			"summary": "New calls from a network we have not seen before. We need to know whether a key left the company."}, &inv); err != nil {
-			return err
-		}
-		for _, n := range []string{"Asked the owning team whether somebody is testing from outside. No answer yet.", "The address belongs to a hosting provider. None of our offices or partners use it."} {
-			if err := aisha.call("POST", "/investigations/"+inv.ID+"/notes", m{"body": n}, nil); err != nil {
-				return err
-			}
-		}
 		var same []string
 		for _, x := range odd.Data {
 			if x.Principal == a.Principal && len(same) < 1 {
 				same = append(same, x.ID)
 			}
 		}
-		if err := aisha.call("POST", "/anomalies/actions", m{"ids": same, "action": "suspicious", "note": "Part of an investigation"}, nil); err != nil {
+		if err := aisha.call("POST", "/anomalies/actions", m{"ids": same, "action": "suspicious", "note": "The address belongs to a hosting provider. None of our offices or partners use it."}, nil); err != nil {
 			return err
 		}
 		for _, x := range odd.Data {
@@ -267,12 +255,6 @@ func Work(ctx context.Context, db *store.DB, t *store.Tenant, h http.Handler, pa
 					return err
 				}
 			}
-		}
-		if _, err := tx.Exec(ctx, t.Schema.SQL("UPDATE {investigation} SET created_at = created_at - interval '9 hours' WHERE tenant_id = $1"), t.ID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, t.Schema.SQL("UPDATE {investigation_note} n SET at = at - interval '1 hour' * (9 - 3 * (SELECT count(*) FROM {investigation_note} o WHERE o.investigation_id = n.investigation_id AND o.id < n.id)) WHERE tenant_id = $1"), t.ID); err != nil {
-			return err
 		}
 		_, err := tx.Exec(ctx, t.Schema.SQL("UPDATE {report} SET created_at = created_at - interval '1 day' * (row_number_) FROM (SELECT id AS rid, row_number() OVER (ORDER BY created_at DESC) * 3 AS row_number_ FROM {report}) x WHERE id = rid AND tenant_id = $1"), t.ID)
 		return err

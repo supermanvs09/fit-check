@@ -5,6 +5,7 @@
  */
 import { act } from "./act";
 import { activity, summary } from "./calls";
+import { readCases } from "./cases";
 import { incidentCounts, leak, leakCounts, readIncidents, readLeaks, readRepositories } from "./incidents";
 import { changeDays, changeSet, changeSets, touches } from "./changes";
 import { add, count, core, file, find, inScope, lists, missing, open, page, parts, pick, Refuse, view, views, work, type Ask, type Row } from "./store";
@@ -72,7 +73,6 @@ export function counts(name: string): Row {
   if (name === "exposure") return leakCounts();
   if (name === "incidents") return incidentCounts(c);
   if (name === "plans") return { by_status: Object.fromEntries(Object.keys(lists.plans.sets.status).map((s) => [s, n({ status: s })]).filter(([, x]) => x)), late: lists.plans.rows.filter((p) => late(p)).length, risky: n({ status: "in_review", risk_level: "high" }) };
-  if (name === "investigations") return { total: n({}), open: n({ status: "open" }), contained: n({ status: "contained" }), closed: n({ status: "closed" }), identities: new Set(lists.investigations.rows.flatMap((r) => r.subjects.map((s: Row) => s.id))).size };
   if (name === "posture/checks") return { ...Object.fromEntries(["failing", "passing", "no_data", "off"].map((s) => [s, n({ state: s })])), all: n({}) };
   if (name === "connections") return { ...c, paused: n({ status: "suspended" }) };
   if (name === "users") { const u = lists.users.rows.filter(Boolean), on = u.filter((x) => x.is_active); return { ...c, total: u.length, active: on.length, admins: on.filter((x) => x.role === "admin").length, second_step: on.filter((x) => x.mfa_enabled).length, roles: Object.fromEntries(["admin", "operator", "analyst", "viewer"].map((r) => [r, on.filter((x) => x.role === r).length])) }; }
@@ -87,7 +87,7 @@ function home() {
   const h = view("home"), sev = (s: string) => count("posture/findings", { status: "open", severity: s }), plans = within("plans");
   h.posture.open = Object.fromEntries(["critical", "high", "medium", "low"].map((s) => [s, sev(s)])); h.posture.total_findings = count("posture/findings", { status: "open" });
   const review = plans.filter((p) => p.status === "in_review" && !reviewed(p)), apply = plans.filter((p) => p.status === "approved" && p.way !== "one_click");
-  h.waiting = { alerts: count("alerts", { status: "open" }), critical_alerts: count("alerts", { status: "open", severity: "critical" }), plans_review: review.length, plans_apply: apply.length, plans_open: plans.filter((p) => OPEN_PLAN.includes(p.status)).length, anomalies: count("anomalies", { status: "new" }), leaks: may("exposure") ? count("exposure", { view: "review" }) : 0, incidents: count("incidents", { view: "open" }), investigations: count("investigations", { status: "open" }) };
+  h.waiting = { alerts: count("alerts", { status: "open" }), critical_alerts: count("alerts", { status: "open", severity: "critical" }), plans_review: review.length, plans_apply: apply.length, plans_open: plans.filter((p) => OPEN_PLAN.includes(p.status)).length, anomalies: count("anomalies", { status: "new" }), leaks: may("exposure") ? count("exposure", { view: "review" }) : 0, incidents: count("incidents", { view: "open" }) };
   const has = new Set(h.todo.map((t: Row) => t.id));
   for (const p of apply) if (!has.has(p.id)) h.todo.unshift({ kind: "plan_apply", id: p.id, title: p.title, detail: p.due_at ? `Due ${p.due_at.slice(0, 10)}` : null, severity: "high", platform: p.platform, at: p.created_at, rank: 1, type: p.type, subject_id: p.subject_id, what: "", ref: "" });
   const still: Record<string, (t: Row) => boolean> = { plan_review: (t) => may("approve") && review.some((p) => p.id === t.id), plan_apply: (t) => may("write") && apply.some((p) => p.id === t.id), alert: (t) => find("alerts", t.id)?.status === "open", anomaly: (t) => find("anomalies", t.id)?.status === "new", leak: (t) => { const x = leak(t.id); return may("exposure") && x?.detection_status === "active" && !x.decision; } };
@@ -189,6 +189,7 @@ async function read(path: string, q: Ask): Promise<any> {
     case "/search": return search(q);
   }
   if (two === "changes/sets") return changeSet(c, q);
+  if (a === "assessment") return readCases(path.split("/").slice(3).map(decodeURIComponent), q);
   if (a === "incidents") return readIncidents(b, c, q, b ? {} : counts("incidents"));
   if (a === "exposure") return readLeaks(b, q);
   if (!b && lists[a]) return list(a);
@@ -199,7 +200,6 @@ async function read(path: string, q: Ask): Promise<any> {
   if (two.startsWith("posture/findings")) { const f = (await file("findings")).findings[c]; if (!f) throw missing("This finding"); return findingFull(f); }
   if (two.startsWith("posture/checks")) { const g = (await file("guardrails")).guardrails[c]; if (!g) throw missing("This guardrail"); return { ...g, ...find("posture/checks", c), findings: g.findings.map((x: string) => find("posture/findings", x)).filter((x?: Row) => x?.status === "open") }; }
   if (a === "plans") { const p = work.plans[b]; if (!p) throw missing("This plan"); return planFull(p); }
-  if (a === "investigations") { const i = work.investigations[b]; if (!i) throw missing("This investigation"); return i; }
   if (a === "connections") { if (!work.connections[b]) throw missing("This connection"); return c === "fixes" ? work.fixes[b] : { ...work.connections[b], ...find("connections", b), last_run: work.connections[b].last_run }; }
   throw new Refuse(404, "NOT_FOUND", "The example has no answer for this");
 }

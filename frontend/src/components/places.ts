@@ -43,7 +43,7 @@ export const PLACES: Place[] = [
     { href: "/incidents/critical", empty: "Every single event of the highest severity, in an incident or not.", label: "Critical activity", icon: FireIcon, words: "itdr events mitre technique severity" },
     { href: "/incidents/rules", empty: "What your threat detection fired on, once for each account.", label: "Rules triggered", icon: LightningIcon, words: "itdr detections findings suppress accept" },
   ] },
-  { label: "Threat investigation", part: "Response", icon: BinocularsIcon, items: [{ href: "/investigations", empty: "One place for a suspicion: who is involved, what happened and what they could reach.", label: "Threat investigation", icon: BinocularsIcon, words: "incident case timeline" }] },
+  { label: "Threat investigation", part: "Response", icon: BinocularsIcon, items: [{ href: "/investigations", empty: "Add the logs of an AWS account and see whether somebody got in, how, and what they reached.", label: "Threat investigation", icon: BinocularsIcon, words: "incident case timeline cloudtrail logs aws forensics upload" }] },
   { label: "Remediation", part: "Response", icon: WrenchIcon, badge: "plans_review", items: [
     { href: "/findings", empty: "Everything that should be fixed, on what, and the steps that fix it.", label: "Findings", icon: WarningDiamondIcon, words: "issues problems failed posture" },
     { href: "/approvals", empty: "Fixes that wait for a second person, and approved ones that wait to be carried out.", label: "Approvals", icon: StampIcon, badge: "plans_review", words: "review approve decline" },

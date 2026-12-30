@@ -39,7 +39,7 @@ function QuickActions({ rail }: { rail: boolean }) {
   const can = useCan();
   const items = [
     ...(can("integrations") ? [{ label: "Connect a platform", icon: <PlugsConnectedIcon />, href: "/integrations?add=1" }] : []),
-    ...(can("write") ? [{ label: "Fix a finding", icon: <WrenchIcon />, href: "/findings?fix=1" }, { label: "Open an investigation", icon: <BinocularsIcon />, href: "/investigations?new=1" }] : []),
+    ...(can("write") ? [{ label: "Fix a finding", icon: <WrenchIcon />, href: "/findings?fix=1" }, { label: "Investigate logs", icon: <BinocularsIcon />, href: "/investigations?new=1" }] : []),
     ...(can("export") ? [{ label: "Make a report", icon: <FileTextIcon />, href: "/reports?new=1" }] : []),
     ...(can("users") ? [{ label: "Add a user", icon: <UserPlusIcon />, href: "/users?new=1" }] : []),
   ];

@@ -105,8 +105,7 @@ func (a *API) home(c *web.Ctx) (any, error) {
 		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status = 'approved' AND NOT EXISTS (SELECT 1 FROM {remediation_runs} u WHERE u.plan_id = r.plan_id AND u.status IN ('queued','running'))` + on("r.platform", "r.connection_id") + `) AS plans_apply,
 		(SELECT count(*) FROM {remediation_plans} r WHERE r.tenant_id = ` + t + ` AND r.status IN ('draft','in_review','approved','applied','not_fixed')` + on("r.platform", "r.connection_id") + `) AS plans_open,
 		(SELECT count(*) FROM {all_anomaly} x JOIN {principal} p ON p.id = x.principal_id WHERE x.tenant_id = ` + t + ` AND x.status = 'new'` + on("p.platform", "p.connection_id") + `) AS anomalies,
-		(SELECT count(*) FROM {all_leak} f WHERE f.tenant_id = ` + t + ` AND ` + leakViews["review"] + see(c.Can(authz.Exposure)) + `) AS leaks,
-		(SELECT count(*) FROM {investigation} i WHERE i.tenant_id = ` + t + ` AND i.status <> 'closed') AS investigations`
+		(SELECT count(*) FROM {all_leak} f WHERE f.tenant_id = ` + t + ` AND ` + leakViews["review"] + see(c.Can(authz.Exposure)) + `) AS leaks`
 	part("waiting", func() (any, error) {
 		raw, err := c.One(waiting, args.List...)
 		if err != nil {

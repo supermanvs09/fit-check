@@ -11,7 +11,7 @@ import { Badge, Page, Panel, Table, Tile } from "@/components/ui";
 const ALL = ["admin", "operator", "analyst", "viewer"], ROLES: [string, Icon, number][] = [["admin", CrownIcon, 300], ["operator", StampIcon, 262], ["analyst", MagnifyingGlassIcon, 185], ["viewer", EyeIcon, 232]];
 const MAY: [string, [what: string, about: string, who: string[]][]][] = [
   ["Look", [["See every page", "Except the secrets that were found in code", ALL], ["Download reports and tables", "PDF, Excel and CSV", ALL], ["See the audit log of everybody", "Others see what they did themselves", ["admin", "operator"]], ["See exposed secrets", "Where they were found, never their value", ["admin"]]]],
-  ["Work", [["Work on findings, alerts, fixes and investigations", "Assign, accept a risk, write a fix", ["admin", "analyst"]], ["Start assessments and reads", "Otherwise they run on their own", ["admin", "analyst"]]]],
+  ["Work", [["Work on findings, alerts, fixes and cases", "Assign, accept a risk, write a fix", ["admin", "analyst"]], ["Start assessments and reads", "Otherwise they run on their own", ["admin", "analyst"]]]],
   ["Decide", [["Approve fixes of others", "Nobody can approve their own", ["admin", "operator"]], ["Switch guardrails on and off, trust accounts", "Each with a reason in the audit log", ["admin", "operator"]]]],
   ["Set up", [["Connect platforms", "And switch one-click fixes on", ["admin"]], ["Add people and set roles", "And ask everybody for a second step", ["admin"]]]],
 ];

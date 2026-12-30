@@ -48,42 +48,6 @@ CREATE TABLE IF NOT EXISTS {{schema}}.alert (
 );
 CREATE INDEX IF NOT EXISTS idx_alert_list ON {{schema}}.alert (tenant_id, status, created_at DESC);
 
-CREATE TABLE IF NOT EXISTS {{schema}}.investigation (
-    id           varchar(64) PRIMARY KEY,
-    number       bigint GENERATED ALWAYS AS IDENTITY,
-    tenant_id    varchar(64) NOT NULL,
-    title        varchar(255) NOT NULL,
-    summary      text NOT NULL DEFAULT '',
-    severity     varchar(16) NOT NULL DEFAULT 'high',
-    status       varchar(16) NOT NULL DEFAULT 'open' CHECK (status IN ('open','contained','closed')),
-    verdict      varchar(16) CHECK (verdict IN ('compromised','misuse','harmless')),
-    lead         varchar(255),
-    window_from  timestamptz NOT NULL,
-    window_to    timestamptz NOT NULL,
-    created_by   varchar(255) NOT NULL,
-    created_at   timestamptz NOT NULL DEFAULT now(),
-    updated_at   timestamptz NOT NULL DEFAULT now(),
-    closed_at    timestamptz
-);
-CREATE TABLE IF NOT EXISTS {{schema}}.investigation_subject (
-    investigation_id varchar(64) NOT NULL REFERENCES {{schema}}.investigation (id) ON DELETE CASCADE,
-    tenant_id        varchar(64) NOT NULL,
-    principal_id     varchar(64) NOT NULL REFERENCES {{schema}}.principal (id) ON DELETE CASCADE,
-    added_by         varchar(255) NOT NULL,
-    added_at         timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (investigation_id, principal_id)
-);
-CREATE TABLE IF NOT EXISTS {{schema}}.investigation_note (
-    id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    investigation_id varchar(64) NOT NULL REFERENCES {{schema}}.investigation (id) ON DELETE CASCADE,
-    tenant_id        varchar(64) NOT NULL,
-    kind             varchar(16) NOT NULL DEFAULT 'note' CHECK (kind IN ('note','evidence','status')),
-    body             text NOT NULL,
-    event_id         varchar(64),
-    author           varchar(255) NOT NULL,
-    at               timestamptz NOT NULL DEFAULT now()
-);
-
 CREATE TABLE IF NOT EXISTS {{schema}}.report (
     id         varchar(64) PRIMARY KEY,
     tenant_id  varchar(64) NOT NULL,

@@ -73,7 +73,6 @@ func TestDecisionsOfEveryPage(t *testing.T) {
 	f := k.Text(s.SQL("SELECT finding_id FROM {ispm_nhi_findings} WHERE status = 'open' AND severity = 'high' ORDER BY finding_id"))
 	sid := k.Text(s.SQL("SELECT subject_id FROM {ispm_nhi_findings} WHERE finding_id = $1"), f)
 	k.API.Rescore = func(*store.Tenant) { k.Scan(ten, time.Now().UTC()) } // what the worker does
-	pid := k.Text(s.SQL("SELECT id FROM {principal} WHERE native_id = 'user/ci'"))
 	score := func() string {
 		return k.Text(s.SQL("SELECT score::text FROM {ispm_subject_posture} WHERE subject_id = $1"), sid)
 	}
@@ -129,13 +128,6 @@ func TestDecisionsOfEveryPage(t *testing.T) {
 	must(t, an("PUT", "/settings", m{"selected_platforms": []string{"mainframe"}}), 400, "INVALID_SETTING_VALUE")
 	must(t, an("PUT", "/settings", m{"selected_platforms": []string{}}), 200, "")
 	must(t, an("POST", "/posture/scan", nil), 200, "")
-
-	// an investigation
-	a := must(t, an("POST", "/investigations", m{"title": "odd country", "severity": "high", "principal_ids": []string{pid}}), 200, "")
-	inv := "/investigations/" + a.Data["id"].(string)
-	must(t, an("POST", inv+"/notes", m{"kind": "note", "body": "asked the team"}), 200, "")
-	must(t, an("PATCH", inv, m{"status": "closed"}), 400, "")
-	must(t, an("PATCH", inv, m{"status": "closed", "verdict": "harmless"}), 200, "")
 
 	// people
 	must(t, ad("POST", "/users", m{"email": "new@acme.example", "full_name": "New Person", "role": "viewer", "password": "quiet-harbour-71"}), 200, "")

@@ -31,7 +31,7 @@ const now = (w: Workspace): Record<string, string> => ({
   "/users": `${plural(w.people.active, "person", "people")}, ${plural(w.people.admins, "administrator")}`, "/access": "4 roles", "/audit": "Every sign-in and change", "/account": "Password, second step, look",
 });
 export default function Settings() {
-  const q = useGet<Workspace>("/workspace"), me = useMe().data!, can = useCan(), seen = useGet<PageOf<Entry>>("/audit", { area: "workspace,user,connection,trusted,check,plan,finding,report,record,investigation", page_size: 6 });
+  const q = useGet<Workspace>("/workspace"), me = useMe().data!, can = useCan(), seen = useGet<PageOf<Entry>>("/audit", { area: "workspace,user,connection,trusted,check,plan,finding,report,record,case", page_size: 6 });
   const pages = PLACES.find((p) => p.menu)!.items.filter((i) => i.href !== "/settings" && (!i.need || can(i.need)));
   return (
     <Page title="Overview" about="This workspace, what it needs, and where everything is set.">

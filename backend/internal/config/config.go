@@ -36,6 +36,7 @@ type Config struct {
 	RunWorker      bool
 	SecretDir      string // files with the sign-ins of readers, one folder per workspace
 	PrivateTargets bool   // connections may point into private networks
+	AssessmentURL  string // the service that analyses uploaded logs; empty: cases can only be read
 	Dev            bool
 }
 
@@ -102,6 +103,11 @@ func Load() (*Config, error) {
 		SecretDir:      env("NHI_SECRET_DIR", "/run/secrets/nhi"),
 		PrivateTargets: envBool("NHI_PRIVATE_ENDPOINTS", false),
 		Dev:            envBool("NHI_DEV", false),
+	}
+	if c.AssessmentURL = strings.TrimRight(env("NHI_ASSESSMENT_SERVICE_URL", ""), "/"); c.AssessmentURL != "" {
+		if u, err := url.Parse(c.AssessmentURL); err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" || u.RawQuery != "" {
+			return nil, errors.New("NHI_ASSESSMENT_SERVICE_URL must be an address such as http://10.0.0.5:8765")
+		}
 	}
 	for _, o := range strings.Split(env("NHI_ALLOWED_ORIGINS", ""), ",") {
 		if o = strings.TrimSpace(o); o != "" {

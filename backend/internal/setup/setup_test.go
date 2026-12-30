@@ -78,11 +78,11 @@ func TestOnTopOfExistingData(t *testing.T) {
 	if err := setup.Check(t.Context(), k.DB, ten, &out); err != nil {
 		t.Fatal(err)
 	}
-	// the threat detection has no tables here, and that is said for its four
-	// parts and for nothing else
+	// the threat detection has no tables here, and that is said for its four parts, for
+	// Threat investigation, whose tables the assessment service makes, and for nothing else
 	x := out.String()
 	_, last, _ := strings.Cut(x, "Incident management\n")
-	if strings.Contains(x, "ERROR") || strings.Count(x, "MISSING") != 4 || strings.Count(last, "MISSING") != 4 || !strings.Contains(x, "credentials (from discovery)") {
+	if strings.Contains(x, "ERROR") || strings.Count(x, "MISSING") != 5 || strings.Count(last, "MISSING") != 5 || !strings.Contains(x, "credentials (from discovery)") {
 		t.Errorf("check:\n%s", x)
 	}
 	t.Log(out.String())
@@ -176,7 +176,7 @@ func TestOnTopOfTheRealSchema(t *testing.T) {
 	k.User(ten, "ana@acme.example", "admin")
 	tok := k.Login("real", "ana@acme.example")
 	for _, p := range []string{"/home", "/identities", "/credentials", "/alerts", "/anomalies/identities", "/behaviour", "/behaviour/ana", "/activity", "/activity/summary", "/monitor", "/records/rol", "/records/app", "/posture/overview", "/posture/subjects", "/posture/checks", "/posture/checks/IAM-01", "/connections", "/connections/pc-a",
-		"/posture/findings", "/posture/findings/" + one, "/posture/scans", "/search?q=deploy", "/records/rol/links", "/trusted", "/users", "/graph?focus=rol&depth=2", "/graph", "/trends", "/filters", "/dashboard/overview", "/roles", "/groups", "/resources", "/changes", "/plans", "/investigations", "/reports", "/settings", "/exposure", "/repositories", "/connections/pc-a/fixes"} {
+		"/posture/findings", "/posture/findings/" + one, "/posture/scans", "/search?q=deploy", "/records/rol/links", "/trusted", "/users", "/graph?focus=rol&depth=2", "/graph", "/trends", "/filters", "/dashboard/overview", "/roles", "/groups", "/resources", "/changes", "/plans", "/assessment/cases", "/reports", "/settings", "/exposure", "/repositories", "/connections/pc-a/fixes"} {
 		if a := k.Call(tok, "GET", p, nil); a.Status != 200 {
 			t.Errorf("%s: %d %.300s", p, a.Status, a.Raw)
 		}

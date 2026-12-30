@@ -83,6 +83,21 @@ export const api = {
   del: async <T = unknown,>(path: string) => read<T>(await call("DELETE", url(path))),
   /** Requests before anybody is signed in. */
   open: async <T = unknown,>(method: "GET" | "POST", path: string, body?: unknown) => read<T>(await send(method, url(path), body, undefined, false)),
+  /** Sends files and tells how many bytes have left. Only XMLHttpRequest can say that. */
+  upload: async <T = unknown,>(path: string, form: FormData, sent: (bytes: number) => void): Promise<T> => {
+    const go = () => new Promise<Response>((done, no) => {
+      const x = new XMLHttpRequest();
+      x.open("POST", url(path)); x.setRequestHeader("Accept", "application/json"); if (token) x.setRequestHeader("Authorization", `Bearer ${token}`);
+      x.upload.onprogress = (e) => sent(e.loaded);
+      x.onload = () => done(new Response(x.responseText, { status: x.status }));
+      x.onerror = () => no(new ApiError(0, "OFFLINE", "The connection was lost. Check it, then add the same files again: those that arrived are recognised."));
+      x.send(form);
+    });
+    if (!token || until - Date.now() < 60_000) { until = 0; await renew(); }
+    let r = await go();
+    if (r.status === 401) { until = 0; if (await renew()) r = await go(); if (r.status === 401) toDoor(); }
+    return read<T>(r);
+  },
   /** Fetches a file with the token and hands it to the browser to save. */
   save: async (path: string, name: string) => {
     const r = await call("GET", url(path));

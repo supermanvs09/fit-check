@@ -11,6 +11,8 @@ docker run --rm -p 3000:3000 -e API_URL=http://nhi-api:8080 nhi-frontend
 
 Open http://localhost:3000. `API_URL` is the address of the backend as this container sees it. It is read when the container starts, so one image fits every environment. For a backend on your own machine: `API_URL=http://host.docker.internal:8080 docker compose up -d --build`. Backend, database and dashboard start together with the `docker-compose.yml` of the backend.
 
+Threat investigation can send large log files straight from the browser to S3, if your assessment service offers it. Then build with `--build-arg ASSESSMENT_S3_ORIGIN=https://my-bucket.s3.eu-west-1.amazonaws.com`; without it such files are blocked by the security header.
+
 ## Start it for development
 
 You need Node 22.

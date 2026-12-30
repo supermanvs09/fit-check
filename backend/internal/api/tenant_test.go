@@ -85,28 +85,26 @@ func rows(a testkit.Answer) []any {
 func TestCompaniesCannotReachEachOther(t *testing.T) {
 	k := testkit.New(t)
 	a, atok := workspace(k, "acme")
-	b, btok := workspace(k, "birch")
+	_, btok := workspace(k, "birch")
 	ref := func(q string) string { return k.Text(a.Schema.SQL(q)) }
 	plan := k.Call(atok["analyst"], "POST", "/plans", m{"finding_ids": []string{ref("SELECT min(finding_id) FROM {ispm_nhi_findings} WHERE status = 'open'")}, "submit": true})
 	if plan.Status != 200 {
 		t.Fatalf("%d %s", plan.Status, plan.Raw)
 	}
 	pid := ref("SELECT id FROM {principal} WHERE native_id = 'user/ci'")
-	inv := k.Call(atok["analyst"], "POST", "/investigations", m{"title": "acme only", "severity": "high", "principal_ids": []string{pid}})
 	rep := k.Call(atok["admin"], "POST", "/reports", m{"kind": "findings", "format": "csv"})
-	if inv.Status != 200 || rep.Status != 200 {
-		t.Fatalf("%s %s", inv.Raw, rep.Raw)
+	if rep.Status != 200 {
+		t.Fatalf("%s", rep.Raw)
 	}
 	id := map[string]string{
 		"/identities": pid, "/records": pid, "/credentials": ref("SELECT id FROM {credential}"), "/posture/findings": ref("SELECT min(finding_id) FROM {ispm_nhi_findings}"),
-		"/plans": ref("SELECT plan_id FROM {remediation_plans}"), "/exposure": "sec-acme", "/behaviour": pid, "/investigations": ref("SELECT id FROM {investigation}"),
+		"/plans": ref("SELECT plan_id FROM {remediation_plans}"), "/exposure": "sec-acme", "/behaviour": pid,
 		"/reports": ref("SELECT id FROM {report}"), "/connections": "con-acme", "/users": k.Text(k.DB.Registry.SQL("SELECT id FROM {dashboard_user} WHERE email = 'viewer@acme.example'")),
 		"/me/sessions": k.Text(k.DB.Registry.SQL("SELECT id FROM {user_session} WHERE tenant_id = $1 LIMIT 1"), a.ID),
 	}
 	src, _ := os.ReadFile("api.go")
 	bodies := map[string]any{
-		"PUT /records/{id}/owner": m{"owner_team": "Mine"}, "POST /plans/{id}/actions": m{"action": "approve"}, "PATCH /investigations/{id}": m{"title": "mine"},
-		"POST /investigations/{id}/subjects": m{"principal_ids": []string{k.Text(b.Schema.SQL("SELECT min(id) FROM {principal}"))}}, "POST /investigations/{id}/notes": m{"kind": "note", "body": "hello"},
+		"PUT /records/{id}/owner": m{"owner_team": "Mine"}, "POST /plans/{id}/actions": m{"action": "approve"},
 		"PATCH /connections/{id}": m{"display_name": "Mine"}, "PUT /connections/{id}/fixes": m{"enabled": true}, "PATCH /users/{id}": m{"role": "admin"},
 	}
 	n := 0
@@ -137,7 +135,7 @@ func TestCompaniesCannotReachEachOther(t *testing.T) {
 	for p, body := range map[string]any{
 		"/posture/findings/actions": m{"ids": []string{id["/posture/findings"]}, "action": "accept", "reason": "mine"}, "/alerts/actions": m{"ids": []string{ref("SELECT min(id) FROM {alert}")}, "action": "close"},
 		"/exposure/actions": m{"ids": []string{"sec-acme"}, "action": "false_alarm", "note": "mine"}, "/anomalies/actions": m{"ids": []string{"anm-acme"}, "action": "expected"},
-		"/plans": m{"finding_ids": []string{id["/posture/findings"]}}, "/fixes/preview": m{"finding_ids": []string{id["/posture/findings"]}}, "/investigations": m{"title": "x", "severity": "low", "principal_ids": []string{pid}},
+		"/plans": m{"finding_ids": []string{id["/posture/findings"]}}, "/fixes/preview": m{"finding_ids": []string{id["/posture/findings"]}},
 	} {
 		k.Call(btok["admin"], "POST", p, body)
 		k.Call(btok["analyst"], "POST", p, body)
@@ -158,7 +156,7 @@ func TestCompaniesCannotReachEachOther(t *testing.T) {
 }
 
 var pages = []string{"/me", "/users", "/people", "/audit", "/filters", "/home", "/trends", "/dashboard/overview", "/identities", "/credentials", "/roles", "/groups", "/resources", "/graph", "/graph/paths", "/changes", "/changes/days", "/changes/sets", "/search?q=a", "/posture/overview", "/posture/subjects", "/posture/findings", "/posture/findings/causes",
-	"/posture/scans", "/trusted", "/alerts", "/plans", "/exposure", "/repositories", "/activity", "/activity/summary", "/behaviour", "/anomalies", "/investigations", "/reports", "/connections"}
+	"/posture/scans", "/trusted", "/alerts", "/plans", "/exposure", "/repositories", "/activity", "/activity/summary", "/behaviour", "/anomalies", "/assessment/cases", "/reports", "/connections"}
 
 // The schema is not the only wall: rows of another tenant inside the same
 // schema stay invisible as well.

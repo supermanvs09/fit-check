@@ -1,6 +1,6 @@
 "use client";
 import { BellRingingIcon, ClockIcon, FingerprintIcon, LightningIcon, ShieldWarningIcon, UsersIcon, WarningIcon, WrenchIcon } from "@phosphor-icons/react";
-import { Binoculars, ShieldCheck } from "lucide-react";
+import { ScrollText, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ago, dateTime, plural } from "@/lib/format";
@@ -31,7 +31,7 @@ export default function Accounts() {
           </>)} />
       {open && (
         <Dialog open side onClose={() => setOpen(null)} face={<PlatformTile name={open.record?.platform ?? open.platform} type={type(open)} className="size-12" />} title={open.name} about={open.is_address ? "Address" : open.record ? n.type(open.record.type) : `Account on ${n.platform(open.platform)}`}
-          footer={<>{open.record && <LinkButton href={`/investigations?new=${open.record.id}`}><Binoculars />Investigate</LinkButton>}<LinkButton look="primary" href={`/incidents/${open.incident_id}`}>Open the incident</LinkButton></>}>
+          footer={<>{open.record && <LinkButton href={`/activity?identity=${open.record.id}`}><ScrollText />Its activity</LinkButton>}<LinkButton look="primary" href={`/incidents/${open.incident_id}`}>Open the incident</LinkButton></>}>
           <Rows className="gap-y-5 sm:grid-cols-[11rem_1fr]" items={[
             ["Worst incident", <span key="i" className="flex items-start gap-2.5"><Priority value={open.priority} /><Link href={`/incidents/${open.incident_id}`} className="hover:underline">{open.incident_title}</Link></span>, ShieldWarningIcon],
             ...(open.incidents > 1 ? [["All incidents", <span key="a" className="flex flex-wrap gap-x-3">{open.ids.map((x) => <Link key={x} href={`/incidents/${x}`} className="num text-brand-ink hover:underline">{x}</Link>)}</span>, UsersIcon] as Row] : []),

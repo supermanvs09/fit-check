@@ -83,7 +83,6 @@ export function Owner({ team, contact }: { team: string | null | undefined; cont
   return contact ? <Tip text={contact}>{body}</Tip> : body;
 }
 export const ROLE: Record<string, [string, string]> = { admin: ["Administrator", "Can do everything, including connections, users and exposed secrets."], operator: ["Operator", "Approves fixes, changes guardrails and trusted accounts, reads the whole audit log."], analyst: ["Analyst", "Works on findings, writes plans, starts reads and assessments."], viewer: ["Viewer", "Sees everything and downloads reports, changes nothing."] };
-export const VERDICT: Record<string, string> = { compromised: "Somebody got in", misuse: "Misused from inside", harmless: "Harmless" };
 /** ines.duarte@company.example is read as Ines Duarte; the full address stays in the tooltip. */
 export const spoken = (who: string) => who.replace(/@.*$/, "").split(who.includes("@") ? /[._-]+/ : /^$/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 /** A person by name, with their face. */

@@ -67,11 +67,10 @@ const LISTS = {
   incident_accounts_all: { id: "key", path: "/incidents/accounts", only: { view: "all" }, sets: { platform: detected } },
   incident_critical: { id: "id", path: "/incidents/critical", only: { days: 365 }, sets: { platform: detected, stage: stages, days: ["1", "7", "30", "90", "365"] } },
   incident_rules: { id: "id", path: "/incidents/rules", only: { status: "all" }, sets: { status: ["open", "resolved", "accepted", "paused"], severity: sevs, platform: detected, identity_class: ["HI", "NHI"], incident: ["with", "without"], days: ["1", "7", "30"] } },
-  investigations: { id: "id", sets: { status: ["open", "contained", "closed"] } },
   connections: { id: "id", sets: { platform: platforms, status: ["active", "bad", "degraded", "suspended"] } },
   users: { id: "id", sets: { role: ["admin", "operator", "analyst", "viewer"], state: ["active", "off", "locked"] } },
   trusted: { id: "scope_id", sets: { platform: platforms, scope_type: ["own", "vendor", "partner", "external"] } },
-  audit: { id: "id", sets: { outcome: ["success", "failure"], days: ["1", "7", "30", "90"], area: ["workspace", "user", "connection", "trusted", "check", "plan", "finding", "report", "record", "investigation", "anomaly", "alert", "leak", "incident", "triggered", "auth", "account", "example"] } },
+  audit: { id: "id", sets: { outcome: ["success", "failure"], days: ["1", "7", "30", "90"], area: ["workspace", "user", "connection", "trusted", "check", "plan", "finding", "report", "record", "case", "anomaly", "alert", "leak", "incident", "triggered", "auth", "account", "example"] } },
 };
 const order = (s) => { const [by, way] = s.split(" "); return { sort_by: by, sort_order: way }; };
 const lists = {};
@@ -127,7 +126,18 @@ const full = await by(conn, (id) => get(`/connections/${id}`)), runs = Object.va
 lists.changes.sets.sync_run_id = await by(runs, async (id) => (await pages("/changes", { sync_run_id: id })).rows.map((r) => place.get(r.id)).filter((i) => i !== undefined));
 save("lists", { made, lists });
 save("changes", { made, sets: await many((await pages("/changes/sets", { days: 3650 })).rows, (r) => get(`/changes/sets/${r.id}`)) });
-save("work", { made, preview, plans: await by(L("plans").map((r) => r.id), (id) => get(`/plans/${id}`)), investigations: await by(L("investigations").map((r) => r.id), (id) => get(`/investigations/${id}`)), connections: full, fixes: await by(conn, (id) => get(`/connections/${id}/fixes`)) });
+save("work", { made, preview, plans: await by(L("plans").map((r) => r.id), (id) => get(`/plans/${id}`)), connections: full, fixes: await by(conn, (id) => get(`/connections/${id}/fixes`)) });
+
+// threat investigation: everything about each case, and each of its events with its record
+const cases = {}, logs = {}, part = async (path, k, q = {}) => { const out = []; for (;;) { const x = await get(path, { ...q, limit: 500, offset: out.length }); out.push(...x[k]); if (!x[k].length || out.length >= x.total) return { ...x, [k]: out }; } };
+for (const row of (await get("/assessment/cases")).cases) {
+  const at = `/assessment/cases/${row.id}`, ids = (await part(`${at}/findings`, "findings", { status: "all" })).findings.map((f) => f.id), rows = (await part(`${at}/events`, "rows")).rows;
+  cases[row.id] = { row, summary: await get(`${at}/summary`), analysis: await get(`${at}/analysis`), settings: await get(`${at}/settings`), admins: (await get(`${at}/admins`)).admins, identities: (await get(`${at}/identities`)).identities, files: await part(`${at}/files`, "rows"),
+    findings: await by(ids, async (id) => ({ ...(await get(`${at}/findings/${id}`)), evidence: (await part(`${at}/events`, "rows", { finding: id })).rows.map((e) => e.event_id) })) };
+  logs[row.id] = await many(rows, async (e) => ({ ...e, more: await get(`${at}/events/${encodeURIComponent(e.event_id)}`) }));
+}
+save("cases", { made, cases });
+save("case-events", { made, events: logs });
 
 // one file of each kind and format, so that a report made here can be opened
 const reports = await get("/reports"), files = {};

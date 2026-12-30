@@ -9,8 +9,9 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 | Credential exposure | `secscan_findings`, `secscan_deep_findings`, `secscan_ledger_*`, `secscan_allowlist_*` | `client_id` = the connected account in `platform_connection` | `analyst_*` columns, `secscan_allowlist_dashboard` |
 | Incident management | `itdr_test_*`, `itdr_findings` | `tenant_id`, where the table has it | resolved (status, who, when), analyst fields of `itdr_findings` |
 | Genome | `events`, `baselines`, `baseline_values`, `rules`, `alerts` | `connection_id` through `platform_connection` | nothing |
+| Threat investigation | the nine `awsca_*` tables | the schema of the company, and `case_id` | nothing directly. Uploads, the analysis and decisions go through your assessment service, which writes them |
 
-- All of these tables, also those of the ITDR, are in the one schema of the company. There is no setting for another database or another schema.
+- All of these tables, also those of the ITDR and of the assessment service, are in the one schema of the company. There is no setting for another database or another schema.
 - A row of the ITDR is shown when its `tenant_id` is the `tenant_id` of the company in `on_prem_tenant_records.tenant`.
 - `nhi check -workspace <slug>` shows what was found and what does not fit.
 
@@ -18,7 +19,7 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 
 ### Ours: `nhi migrate` makes them
 
-56 tables, measured on the schema of `schema_info.txt`: 51 in the schema of the company, 5 beside `tenant`. No other service has to write to them. The backend shows a company only once they are there.
+53 tables, measured on the schema of `schema_info.txt`: 48 in the schema of the company, 5 beside `tenant`. No other service has to write to them. The backend shows a company only once they are there.
 
 **Incident page (5)**
 
@@ -49,14 +50,6 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 | `remediation_approvals` | who approved or refused it |
 | `remediation_events` | its history |
 | `remediation_runs` | every one-click run, and every undo |
-
-**Investigations (3)**
-
-| Table | What it is for |
-|---|---|
-| `investigation` | one case with its status and result |
-| `investigation_subject` | the identities in it |
-| `investigation_note` | its notes and evidence |
 
 **Alerts, activity and Genome (9)**
 
@@ -241,15 +234,46 @@ The bell uses another table, `incident_notifications`. It is not what this tab s
 2. One example of `entities`.
 3. Whether the tables and columns under [Wanted from the ITDR team](#wanted-from-the-itdr-team) exist already under another name, or can be added.
 
+## Threat investigation: which table fills which tab
+
+These nine tables belong to your assessment service. It makes them in the schema of the company with the first case; `nhi migrate` does not make them. Until they are there, the page says so and everything else works. Each case is kept apart by row security: the backend sets `awsca.case_id` before it reads, and filters on `case_id` as well.
+
+| Table | What it holds |
+|---|---|
+| `awsca_cases` | one case: name, when, and in `settings` the result of the analysis, the names of the accounts and the expected administrators |
+| `awsca_files` | the uploaded files: size, status, how many events were new, time range |
+| `awsca_digests` | the digest files of AWS that prove a log is complete |
+| `awsca_events` | every event that was read from the files |
+| `awsca_findings` | what the analysis found, with the ids of the events behind it |
+| `awsca_stories` | the incidents: findings that belong together, in steps |
+| `awsca_identities` | everybody who acts in the logs, with counts and the worst finding |
+| `awsca_review` | what a person decided about a finding |
+| `awsca_allowlist` | what is expected from now on |
+
+| Tab | Tables |
+|---|---|
+| Choice of the case, verdict | `awsca_cases`, `awsca_files` |
+| Overview | `awsca_cases` (`settings.analysis`), `awsca_stories`, `awsca_findings`, `awsca_identities`, `awsca_events` |
+| Incidents | `awsca_stories`, `awsca_findings` |
+| Findings | `awsca_findings`, `awsca_review`, `awsca_events` for the evidence |
+| Identities | `awsca_identities` |
+| Events | `awsca_events`, `awsca_files` |
+| Files | `awsca_files` |
+| Add logs, Read & analyse | the assessment service, see below |
+
+Reading needs only the tables. A new case, uploading, Read & analyse, decisions and the report are the work of the assessment service, as in your backend before. Give its address in `NHI_ASSESSMENT_SERVICE_URL`; without it the page only shows what is there. The service has no sign-in of its own, so it belongs in the private network, never on the internet.
+
+An earlier version of this dashboard made the tables `investigation`, `investigation_subject` and `investigation_note`. They are no longer made and no longer used. Where they exist, they are left alone.
+
 ## Why a migration, and what it does
 
-The dashboard saves things of its own: sessions, audit log, fixes, approvals, investigations, reports, incident notes. Measured on the schema of `schema_info.txt`:
+The dashboard saves things of its own: sessions, audit log, fixes, approvals, reports, incident notes. Measured on the schema of `schema_info.txt`:
 
-- 56 new tables, listed under [All new tables](#all-new-tables-and-what-each-one-is-for)
+- 53 new tables, listed under [All new tables](#all-new-tables-and-what-each-one-is-for)
 - 64 optional columns in 9 tables: `platform_connection`, `principal`, `credential`, `entitlement`, `binding`, `resource`, `secret_finding`, `sync_run`, `dashboard_user`
 - `principal_id` may be empty afterwards in `credential` and `entitlement`
 - no row and no column is removed
-- the tables of the secret scanner, ITDR, the genome monitor and `ispm_*` are not altered
+- the tables of the secret scanner, ITDR, the genome monitor, the assessment service and `ispm_*` are not altered
 
 It runs only when it is called, never at a start. Afterwards one connection cannot have two living rows with the same `native_id`. If there are such rows already, it stops and leaves the schema of the company as it was.
 

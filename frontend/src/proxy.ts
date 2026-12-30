@@ -8,4 +8,5 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   return NextResponse.rewrite(new URL(pathname + search, process.env.API_URL || "http://localhost:8080"));
 }
-export const config = { matcher: "/api/:path*" };
+/** Everything but what is too large or too slow for a proxy, see `lib/pass.ts`. */
+export const config = { matcher: "/api/((?!v1/assessment/cases/[^/]+/(?:upload|export)(?:/|$)).*)" };

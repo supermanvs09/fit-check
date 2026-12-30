@@ -20,7 +20,7 @@ One Go program, `nhi`: sign-in, API, readers, posture engine, one-click fixes an
 
 1. **Settings.** Copy `.env.example` to `.env` and fill in the first block: `NHI_DB_HOST`, `NHI_DB_NAME`, `NHI_DB_USER`, `NHI_DB_PASSWORD`, `NHI_JWT_SECRET` and `NHI_PUBLIC_URL`. The names are those of the backend before this one.
 
-2. **Once: add the tables of this service.** Your schema holds what discovery, the monitor and the scanners write. It has no tables for sessions, the audit log, plans, approvals, investigations and reports, because those come from this service.
+2. **Once: add the tables of this service.** Your schema holds what discovery, the monitor and the scanners write. It has no tables for sessions, the audit log, plans, approvals and reports, because those come from this service.
 
    ```sh
    docker compose run --rm migrate -workspace acme -print   # read the SQL first, nothing is changed

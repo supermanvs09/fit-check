@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
       ...["/checks", "/controls"].flatMap((was) => [{ source: was, destination: "/guardrails", permanent: true }, { source: `${was}/:id`, destination: "/guardrails/:id", permanent: true }]),
       { source: "/posture/standards", destination: "/posture", permanent: true },
       { source: "/genome/unusual", destination: "/genome?show=unusual", permanent: true }, { source: "/genome/sign-ins", destination: "/genome?show=sign-ins", permanent: true },
+      { source: "/investigations/:id", destination: "/investigations?case=:id", permanent: false },
       { source: "/alerts", destination: "/notifications/alerts", permanent: true }, { source: "/behaviour", destination: "/genome", permanent: true }, { source: "/behaviour/:id", destination: "/genome/:id", permanent: true },
     ];
   },
@@ -22,7 +23,8 @@ const nextConfig: NextConfig = {
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
-      `connect-src 'self'${process.env.NODE_ENV === "development" ? " ws:" : ""}`,
+      // Large log files may go straight from the browser to the store of the assessment service: only to this address, and only if it is given.
+      `connect-src 'self'${process.env.ASSESSMENT_S3_ORIGIN ? ` ${process.env.ASSESSMENT_S3_ORIGIN}` : ""}${process.env.NODE_ENV === "development" ? " ws:" : ""}`,
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

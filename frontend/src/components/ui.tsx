@@ -267,8 +267,8 @@ export function Rows({ items, className }: { items: Row[]; className?: string })
 
 /* ---- tables -------------------------------------------------------------------------------- */
 /** Columns with a `cut` step aside, lowest number first, while the table does not fit. Everything in them is in the quick look too. */
-type Column = React.ReactNode | { label: React.ReactNode; className?: string; cut?: number };
-const labelOf = (h: Column) => (h !== null && typeof h === "object" && "label" in h ? h.label : h) as React.ReactNode;
+type Column = React.ReactNode | { label: React.ReactNode; /** What it is called where the label is more than words. */ name?: string; className?: string; cut?: number };
+const labelOf = (h: Column) => (h !== null && typeof h === "object" && "label" in h ? ("name" in h && h.name) || h.label : h) as React.ReactNode;
 /** What explains itself without its name in front, once a row is an entry of its own. */
 const PLAIN = new Set(["Type", "Severity", "Status", "State", "Kind", "Result", "Rights", "Sensitivity", "Works", "Role", "When", "Found on", "Format", "Before and after", "Healthy to critical", "When it works", "Topic", "Person", "May", "Did"]);
 /**

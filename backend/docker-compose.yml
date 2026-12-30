@@ -34,7 +34,9 @@ services:
 
   web:
     profiles: [web]
-    build: ${FRONTEND_DIR:-../nhi-frontend}
+    build:
+      context: ${FRONTEND_DIR:-../nhi-frontend}
+      args: { ASSESSMENT_S3_ORIGIN: "${ASSESSMENT_S3_ORIGIN:-}" }
     image: nhi-frontend:${NHI_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment: { API_URL: "http://api:8080" }

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- see store.ts */
 /** What people do in the example. It follows the same rules as the server, on rows in this tab. */
 import { audit, findingFull, id, iso, may, me, now, planFull, planRow } from "./index";
-import { choose } from "./calls";
+import { actCases } from "./cases";
 import { actIncidents, actLeaks } from "./incidents";
 import { add, band, core, drop, file, find, lists, mark, missing, Refuse, views, work, type Row } from "./store";
 
@@ -23,7 +23,6 @@ export async function act(method: string, path: string, b: any): Promise<any> {
     case "POST /posture/scan": { need("operate"); const at = iso(), s = { ...lists["posture/scans"].rows[0], scan_id: id("scn"), started_at: at, completed_at: at, new_findings: 0, resolved_findings: 0, requested_by: me().email, duration_seconds: 1 }; add("posture/scans", s); for (const v of Object.values(views)) { v.home.posture.computed_at = at; for (const w of Object.values<Row>(v.posture)) { w.computed_at = at; w.last_scan = { ...w.last_scan, ...s }; } } audit("scan.run", "scan", s.scan_id, ""); return { new_findings: 0, resolved_findings: 0 }; }
     case "POST /fixes/preview": return { fixes: body.finding_ids.map((i: string) => preview(i, body.choices?.[i])) };
     case "POST /plans": return addPlans(body);
-    case "POST /investigations": return openCase(body);
     case "POST /reports": { need("export"); const k = core.reports.kinds.find((r: Row) => r.key === body.kind), f = core.reports.files[`${body.kind}.${body.format}`]; if (!k || !f) throw bad("There is no such report"); const r = { id: id("rep"), kind: body.kind, title: body.title || k.name, platform: "all", format: body.format, row_count: core.reports.data.find((d: Row) => d.kind === body.kind)?.row_count ?? 0, size: f.size, created_by: me().email, created_at: iso() }; core.reports.data.unshift(r); audit("report.created", "report", r.id, r.title); return r; }
     case "PUT /trusted": { need("policies"); if (!body.scope_id?.trim() || !body.scope_name?.trim()) throw bad("The account and its name are needed"); const u = lists.trusted.more.unknown.find((k: Row) => k.scope_id === body.scope_id), old = find("trusted", body.scope_id), r = { ...old, ...body, enabled: true, updated_at: iso(), used_by: old?.used_by ?? u?.used_by ?? 0 }; if (old) Object.assign(old, r); else add("trusted", r, { platform: r.platform }); mark("trusted", r.scope_id, "scope_type", r.scope_type); lists.trusted.more.unknown = lists.trusted.more.unknown.filter((k: Row) => k !== u); audit("trusted.saved", "trusted", r.scope_id, r.scope_name); return r; }
     case "POST /users": { need("users"); const e = String(body.email).trim().toLowerCase(); if (lists.users.rows.some((u) => u?.email === e)) throw no("USER_EXISTS", "Somebody with this email is here already"); const u = { id: id("usr"), email: e, full_name: body.full_name ?? "", role: body.role, auth_method: body.auth_method, is_active: true, mfa_enabled: false, created_at: iso(), created_by: me().email, last_login_at: null, last_login_ip: null, is_locked: null, sessions: 0 }; add("users", u, { role: u.role, state: "active" }); core.people_[e] = u.id; audit("user.created", "user", u.id, e, { role: u.role }); return u; }
@@ -51,7 +50,7 @@ export async function act(method: string, path: string, b: any): Promise<any> {
   }
   if (path.startsWith("/posture/checks/")) { need("policies"); const r = find("posture/checks", z); if (!r) throw missing("This guardrail"); if (body.enabled === false && !body.reason?.trim()) throw bad("Write down why, so that the next person understands it"); r.enabled = body.enabled; mark("posture/checks", z, "state", !r.enabled ? "off" : r.failed ? "failing" : r.evaluated ? "passing" : "no_data"); (await file("guardrails")).guardrails[z].updated_by = me().email; audit(r.enabled ? "check.enabled" : "check.disabled", "check", z, r.rule_name, body.reason ? { reason: body.reason } : null); return r; }
   if (x === "plans" && z === "actions") return onPlan(y, body);
-  if (x === "investigations") return onCase(method, y, z, body);
+  if (x === "assessment") return actCases(method, path.split("/").slice(3).map(decodeURIComponent), body);
   if (x === "trusted") { need("policies"); const r = find("trusted", z); if (!r) throw missing("This account"); if (r.used_by) lists.trusted.more.unknown.push({ platform: r.platform, scope_id: r.scope_id, used_by: r.used_by, last_used_at: null, of: r.used_by, identities: [] }); drop("trusted", z); audit("trusted.removed", "trusted", z, r.scope_name); return {}; }
   if (x === "reports") { const r = core.reports.data.find((d: Row) => d.id === y); core.reports.data = core.reports.data.filter((d: Row) => d !== r); audit("report.deleted", "report", y, r?.title ?? ""); return {}; }
   if (x === "repositories") { need("exposure"); throw no("ASK_THE_SCANNER", "A walk through the history is started in your secret scanner"); }
@@ -137,46 +136,6 @@ function onPlan(i: string, b: Row) {
   else if (a === "comment") { if (!b.comment?.trim()) throw bad("The comment is empty"); } else throw bad("There is no such action");
   p.steps_done = p.steps.filter((s: Row) => s.done_at).length; p.events.unshift({ event, actor: me().email, at: iso(), details }); planRow(p); audit(`plan.${event}`, "plan", p.id, p.title, details);
   return planFull(p);
-}
-
-async function person(i: string, c: Row): Promise<Row> {
-  const p = find("identities", i); if (!p) throw missing("This identity");
-  const q = { get: (k: string) => (({ principal_id: i, from: c.window_from, to: c.window_to }) as Record<string, string>)[k] ?? "", list: (k: string) => (k === "principal_id" ? [i] : []), all: [] };
-  return { id: i, name: p.display_name, platform: p.platform, type: p.principal_type, events: (await choose(q)).hits.length, anomalies: lists.anomalies.rows.filter((a) => a.principal_id === i).length, score: p.score, band: p.score === null ? null : band(p.score), is_privileged: p.is_privileged, owner_team: p.owner_team, last_active_at: p.last_active_at, added_by: me().email, added_at: iso() };
-}
-/** What is known about the people in an investigation: what was unusual, where the calls came from and what they can reach. */
-async function gather(c: Row) {
-  const ids: string[] = c.subjects.map((s: Row) => s.id), a = Date.parse(c.window_from), z = Date.parse(c.window_to), inside = (t: string) => { const at = Date.parse(t); return at >= a && at <= z; }, name = (i: string) => c.subjects.find((s: Row) => s.id === i)?.name ?? "";
-  c.timeline = [
-    ...lists.anomalies.rows.filter((x) => ids.includes(x.principal_id) && inside(x.last_at)).map((x) => ({ kind: "anomaly", id: x.id, at: x.last_at, principal_id: x.principal_id, name: name(x.principal_id), title: x.title, detail: x.observed, severity: x.severity })),
-    ...lists.alerts.rows.filter((x) => ids.includes(x.subject_id) && inside(x.created_at)).map((x) => ({ kind: "alert", id: x.id, at: x.created_at, principal_id: x.subject_id, name: x.subject_name, title: x.title, detail: x.detail, severity: x.severity })),
-    ...lists.changes.rows.filter((x) => ids.includes(x.principal_id) && inside(x.detected_at)).map((x) => ({ kind: "change", id: String(x.id), at: x.detected_at, principal_id: x.principal_id, name: x.principal_name ?? x.display_name, title: `${x.display_name} ${({ created: "added", deleted: "removed" } as Record<string, string>)[x.change_type] ?? "changed"}`, detail: x.fields.map((f: Row) => f.field).join(", "), severity: null })),
-  ].sort((p, q) => (p.at < q.at ? 1 : -1));
-  const from = new Map<string, Row>(), before = new Set<string>();
-  for (const i of ids) { const q = { get: (k: string) => (({ window: "90d" }) as Record<string, string>)[k] ?? "", list: (k: string) => (k === "principal_id" ? [i] : []), all: [] }, { c: l, hits } = await choose(q); for (const h of hits) { const at = l.end - l.when[h] * 1000, ip = l.ips[l.from[h]]; if (!ip) continue; if (at < a) { before.add(ip); continue; } if (at > z) continue; const no = Number(l.kinds[l.what[h]].result === "denied"), t = new Date(at).toISOString(), x = from.get(ip); if (x) { x.events++; x.denied += no; x.first_at = t; } else from.set(ip, { ip, country: l.kinds[l.what[h]].country, events: 1, denied: no, first_at: t, last_at: t }); } }
-  c.addresses = [...from.values()].map((x): Row => ({ ...x, is_new: !before.has(x.ip) })).sort((p, q) => Number(q.is_new) - Number(p.is_new) || q.events - p.events).slice(0, 50);
-  const g = await file("graph"), seen = new Set(ids), reach: Row[] = []; let front = new Set(ids);
-  for (let d = 0; d < 3 && front.size; d++) { const next = new Set<string>(); for (const e of g.edges as Row[]) if (front.has(e.from) && !seen.has(e.to)) { seen.add(e.to); next.add(e.to); const n = g.nodes[e.to]; if (n && n.kind === "resource") reach.push({ id: n.id, kind: n.kind, name: n.name, platform: n.platform, relation: e.relation, sensitivity: find("resources", n.id)?.sensitivity ?? null, type: n.native_type, writes: e.attributes?.write ?? null }); } front = next; }
-  c.reach = reach;
-}
-const caseRow = (c: Row) => { const r = find("investigations", c.id)!; Object.assign(r, { title: c.title, severity: c.severity, status: c.status, verdict: c.verdict, lead: c.lead, window_from: c.window_from, window_to: c.window_to, updated_at: c.updated_at, closed_at: c.closed_at, notes: c.notes.length, subjects: c.subjects.map((s: Row) => ({ id: s.id, name: s.name, platform: s.platform, type: s.type })) }); mark("investigations", c.id, "status", c.status); };
-async function openCase(b: Row) {
-  need("write"); if (!b.title?.trim() || !b.principal_ids?.length) throw bad("A title and between 1 and 50 identities are needed");
-  const c: Row = { id: id("inv"), number: Math.max(0, ...lists.investigations.rows.map((r) => r.number)) + 1, title: b.title.trim(), summary: b.summary ?? "", severity: b.severity ?? "high", status: "open", verdict: null, lead: b.lead || me().email, window_from: b.window_from ?? iso(now() - 7 * 864e5), window_to: b.window_to ?? iso(), created_by: me().email, created_at: iso(), updated_at: iso(), closed_at: null, notes: [], subjects: [] };
-  c.subjects = await Promise.all(b.principal_ids.map((i: string) => person(i, c))); await gather(c);
-  work.investigations[c.id] = c; add("investigations", { id: c.id, number: c.number, created_by: c.created_by, created_at: c.created_at }); caseRow(c); audit("investigation.opened", "investigation", c.id, c.title); return { id: c.id };
-}
-async function onCase(method: string, i: string, what: string | undefined, b: Row) {
-  need("write"); const c = work.investigations[i]; if (!c) throw missing("This investigation");
-  const note = (kind: string, body: string, event_id: string | null = null) => c.notes.unshift({ id: now(), author: me().email, at: iso(), body, kind, event_id });
-  if (method === "PATCH") {
-    if (b.status === "closed" && !b.verdict && !c.verdict) throw bad("Choose what it turned out to be before you close it");
-    if (b.status && b.status !== c.status) note("status", `Status: ${c.status} → ${b.status}${b.verdict ? `, ${b.verdict}` : ""}`);
-    const moved = b.window_from || b.window_to; for (const k of ["title", "summary", "severity", "status", "verdict", "window_from", "window_to"]) if (b[k] !== undefined && b[k] !== null) c[k] = b[k];
-    if ("lead" in b) c.lead = b.lead || null; c.closed_at = c.status === "closed" ? c.closed_at ?? iso() : null; if (moved) await gather(c); audit("investigation.changed", "investigation", i, c.title, b);
-  } else if (what === "notes") { if (!b.body?.trim()) throw bad("The note is empty or too long"); note(b.kind ?? "note", b.body.trim(), b.event_id ?? null); audit("investigation.noted", "investigation", i, c.title); }
-  else { const fresh = b.principal_ids.filter((p: string) => !c.subjects.some((s: Row) => s.id === p)); if (!fresh.length) throw bad("These identities are part of it already, or do not exist any more"); c.subjects.push(...(await Promise.all(fresh.map((p: string) => person(p, c))))); await gather(c); audit("investigation.identities_added", "investigation", i, c.title, { count: fresh.length }); }
-  c.updated_at = iso(); caseRow(c); return { id: i };
 }
 
 function onConnection(method: string, i: string, what: string | undefined, path: string, b: Row) {

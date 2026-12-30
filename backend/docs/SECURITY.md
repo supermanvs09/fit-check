@@ -33,7 +33,7 @@ A person who has to set up the second step while signing in gets no recovery cod
 | | Administrator | Operator | Analyst | Viewer |
 |---|---|---|---|---|
 | See everything except leaked secrets, download reports | yes | yes | yes | yes |
-| Work on findings, alerts, fixes and investigations | yes | | yes | |
+| Work on findings, alerts, fixes and threat investigation | yes | | yes | |
 | Start reads and checks | yes | | yes | |
 | Approve fixes | yes | yes | | |
 | Switch checks, keep trusted accounts, see the whole audit log | yes | yes | | |

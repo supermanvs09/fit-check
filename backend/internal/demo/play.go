@@ -389,6 +389,9 @@ func Play(ctx context.Context, db *store.DB, t *store.Tenant, now time.Time, tol
 	if err := w.incidents(ctx, db, t); err != nil {
 		return err
 	}
+	if err := w.investigations(ctx, db, t); err != nil {
+		return err
+	}
 	for ; w.day <= 0; w.day++ {
 		w.now = w.today.AddDate(0, 0, w.day)
 		w.who = map[string]string{}

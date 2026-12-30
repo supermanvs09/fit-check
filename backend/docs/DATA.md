@@ -11,9 +11,10 @@ Compared with the schema of December 2026 (`acme_app`, 41 tables, and the regist
 | Genome, unusual behaviour, sign-ins and changes | `events`, `baselines`, `baseline_values`, `baseline_decisions`, `rules`, `alerts`, `monitor_state` | NHI monitor, only read here |
 | Alerts | `alerts`, `alert_events` of the monitor, and our own `alert` | NHI monitor and this service |
 | Posture, findings, guardrails | `ispm_*` of your scanner where it has scored a connection; everything else is scored here | your scanner, this service |
-| Fixes, approvals, investigations, reports, settings, audit log | tables of our own, see below | people, in the dashboard |
+| Fixes, approvals, reports, settings, audit log | tables of our own, see below | people, in the dashboard |
 | Credential exposure | `secscan_findings`, `secscan_deep_findings`, `secscan_ledger_*`, `secscan_deepscan_*`, `secscan_allowlist_*` | your secret scanner; decisions are written back into its columns. Without these tables the page reads `secret_finding` |
 | Incident management | `itdr_test_*`, `itdr_findings` | your threat detection, see below |
+| Threat investigation | `awsca_*`, only read here | your assessment service; uploads and decisions go through it (`NHI_ASSESSMENT_SERVICE_URL`) |
 
 ## Threat detection (ITDR)
 
@@ -70,7 +71,6 @@ The dashboard fills these itself; you do not have to deliver anything. Every sin
 | Tables | For |
 |---|---|
 | `remediation_plans`, `_approvals`, `_events`, `_guides`, `_runs` | fixes, their approvals and their proof |
-| `investigation`, `investigation_subject`, `investigation_note` | threat investigation |
 | `alert`, `alert_decision` | alerts of posture, and who took care of an alert |
 | `activity_event`, `activity_daily`, `behaviour_baseline`, `behaviour_anomaly`, `monitor_seen`, `monitor_habit` | activity of platforms without the monitor, and sums that keep the pages fast |
 | `incident_owner`, `incident_note`, `incident_by_hand`, `incident_guide`, `incident_false_positive` | what people do about an incident: assigned to, notes, mitigations done by hand or not required, ticked steps, no attack |

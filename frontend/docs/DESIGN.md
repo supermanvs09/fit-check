@@ -46,7 +46,7 @@ Messages never say whether an account or a workspace exists. When company sign-i
 | **Risks**: Posture | Overview, Scores, Guardrails |
 | Credential exposure | only for those who may see it |
 | Incident management | Incidents, Affected identities, Critical activity, Rules triggered. An incident has Attack story, Triggered events, Mitigations, Blast radius, Lateral movement, Activity |
-| **Response**: Threat investigation | |
+| **Response**: Threat investigation | One case at a time: Overview, Incidents, Findings, Identities, Events, Files, Add logs |
 | Remediation | Findings, Approvals, Fixes, Fixed |
 | Reports | |
 | Low: Integrations, Settings | Settings has a menu of its own |

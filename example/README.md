@@ -18,10 +18,10 @@ On the sign-in page choose one of four people: Elena is an administrator, Priya 
 ## What works in it
 
 - Every page, tab, filter, search and report, for all platforms or for some.
-- Everything somebody can change: findings, fixes, approvals, one-click fixes, alerts, investigations, users and settings. To see a fix through, write it as Aisha and approve it as Priya. Changes are kept until the tab is closed. Nothing leaves the browser.
-- Dates move along, so the last read is always a moment ago.
+- Everything somebody can change: findings, fixes, approvals, one-click fixes, alerts, decisions about a threat investigation, users and settings. To see a fix through, write it as Aisha and approve it as Priya. Changes are kept until the tab is closed. Nothing leaves the browser.
+- Dates move along, so the last read is always a moment ago. Only the cases under Threat investigation keep theirs, because they are about logs of a certain time.
 
-Nothing here touches a real platform, so connecting one, reading one or testing an access is refused with a sentence that says so. Do not enter real passwords or data: nobody looks at them, and nothing protects them.
+Nothing here touches a real platform, so connecting one, reading one, testing an access or uploading logs is refused with a sentence that says so. Do not enter real passwords or data: nobody looks at them, and nothing protects them.
 
 ## How it differs from the real dashboard
 

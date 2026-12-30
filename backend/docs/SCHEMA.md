@@ -70,7 +70,7 @@ When a schema already holds the results of the ISPM engine (`ispm_nhi_findings` 
 |---|---|
 | `remediation_guides`, `_plans`, `_approvals`, `_events` | from a finding to a reviewed, carried out and proven fix |
 | `activity_event` (monthly partitions), `behaviour_baseline`, `behaviour_anomaly` | what identities do, what is normal for them and what is not |
-| `alert`, `investigation`, `_subject`, `_note`, `report`, `user_settings`, `owner_assignment` | what people see and decide in the dashboard |
+| `alert`, `report`, `user_settings`, `owner_assignment` | what people see and decide in the dashboard |
 
 An owner that a person sets wins over the one from a tag, and the next sync does not overwrite it.
 

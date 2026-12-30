@@ -17,6 +17,9 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi; npm ci --no-audit --no-fund
 COPY . .
+# Only if large log files go straight from the browser to S3: the origin of that bucket, for the security header.
+ARG ASSESSMENT_S3_ORIGIN=
+ENV ASSESSMENT_S3_ORIGIN=$ASSESSMENT_S3_ORIGIN
 RUN npm run build
 # A build that made nothing should fail here, not in front of people.
 RUN test -f .next/standalone/server.js

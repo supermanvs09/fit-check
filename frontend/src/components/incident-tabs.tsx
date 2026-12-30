@@ -1,6 +1,6 @@
 "use client";
 import { ArrowRightIcon, LightningIcon, RobotIcon, ShieldWarningIcon, UserIcon } from "@phosphor-icons/react";
-import { Binoculars, Check, ChevronDown, ChevronUp, Info, StickyNote, Undo2, X } from "lucide-react";
+import { ScrollText, Check, ChevronDown, ChevronUp, Info, StickyNote, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
@@ -32,7 +32,7 @@ function More({ all, shown, open, onOpen }: { all: number; shown: number; open: 
 export function Investigation({ d, can, go }: { d: IncidentFull; can: boolean; go: (tab: string) => void }) {
   return (
     <>
-      <Affected d={d} can={can} />
+      <Affected d={d} />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <Timeline d={d} />
         <div className="space-y-5"><Guide d={d} can={can} go={go} /><Notes d={d} can={can} /></div>
@@ -43,7 +43,7 @@ export function Investigation({ d, can, go }: { d: IncidentFull; can: boolean; g
 }
 /** The account the incident is about: the one most of it was done with. */
 const main = (d: IncidentFull) => d.accounts.find((a) => a.kind !== "ip") ?? d.accounts[0];
-function Affected({ d, can }: { d: IncidentFull; can: boolean }) {
+function Affected({ d }: { d: IncidentFull }) {
   const n = useNames(), a = main(d), rec = a?.record, steps = stepsOf(d), rest = d.accounts.filter((x) => x !== a), rules = [...new Set(d.alerts.filter((x) => x.actor === a?.name && x.rule_id).map((x) => x.rule_id!))], machines = new Set(d.hops.flatMap((h) => [h.source, h.target])).size;
   const Fact = (label: string, value: React.ReactNode, note?: string) => <div key={label} className="min-w-0"><dt className="text-sm text-ink-2">{label}</dt><dd><span className="figure block truncate text-lg">{value}</span>{note && <span className="block truncate text-sm text-ink-3">{note}</span>}</dd></div>;
   return (
@@ -56,7 +56,7 @@ function Affected({ d, can }: { d: IncidentFull; can: boolean }) {
             {rest.length > 0 && <Tip text={rest.slice(0, 20).map((x) => x.name).join(", ")}><span className="text-sm text-ink-2">and {plural(rest.length, "other account")}</span></Tip>}</div>
         </div>
         <dl className="grid grid-cols-2 gap-x-10 gap-y-4 max-sm:w-full sm:grid-cols-4">{Fact("Went on for", lasted(d.first_at, d.last_at))}{Fact("Signals", int(chain(d).length))}{Fact("Accounts", d.accounts.length)}{Fact("Machines", machines || "–")}</dl>
-        {can && rec && <LinkButton size="sm" href={`/investigations?new=${rec.id}`}><Binoculars />Investigate the identity</LinkButton>}
+        {rec && <LinkButton size="sm" href={`/activity?identity=${rec.id}`}><ScrollText />Its activity</LinkButton>}
       </div>
       {(d.summary || steps.length > 0) && <div className="border-t px-5 py-3.5">{d.summary ? <p className="max-w-[90ch] text-pretty">{d.summary}</p> : <Told d={d} />}</div>}
     </section>

@@ -1,58 +1,58 @@
 ﻿When,Change,Name,What,Platform,Connection,Fields,By
-2026-12-29T06:49:00Z,Changed,release,Entitlement,AWS,Production,actions,viktor.novak@aster.example
-2026-12-28T06:49:00Z,Added,,Binding,AWS,Production,,
-2026-12-26T06:49:00Z,Added,aster-customer-photos,Resource,AWS,Production,,
-2026-12-24T06:58:00Z,Changed,code-review-assistant,Entitlement,GitHub,aster-retail,actions,viktor.novak@aster.example
-2026-12-22T06:59:00Z,Changed,payments-consumer,Principal,Kafka,events-prod,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-22T06:59:00Z,Changed,orders-producer,Principal,Kafka,events-prod,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-22T06:58:00Z,Changed,aster-bot classic token,Credential,GitHub,aster-retail,last_rotated_at,viktor.novak@aster.example
-2026-12-22T06:58:00Z,Changed,renovate,Principal,GitHub,aster-retail,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-22T06:54:00Z,Changed,prometheus,Principal,Kubernetes,prod-eks-1,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-22T06:51:00Z,Changed,hr-sync-secret,Credential,Entra,Aster Entra ID,last_rotated_at,viktor.novak@aster.example
-2026-12-22T06:50:00Z,Changed,warehouse-loader,Principal,AWS,Data platform,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-22T06:49:00Z,Changed,session-cleaner,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-22T06:49:00Z,Changed,image-resizer,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-22T06:49:00Z,Changed,image-resizer,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-21T06:59:00Z,Changed,connect,Principal,Kafka,events-prod,"owner_team, owner_contact",priya.nair@aster.example
-2026-12-21T06:51:00Z,Changed,teams-alert-bot,Principal,Entra,Aster Entra ID,"owner_team, owner_contact",priya.nair@aster.example
-2026-12-20T07:00:00Z,Changed,Grants of orders_app,Entitlement,PostgreSQL,orders-db,actions,priya.nair@aster.example
-2026-12-18T06:49:00Z,Added,AmazonS3FullAccess,Entitlement,AWS,Production,,marcus.bell@aster.example
-2026-12-16T06:52:00Z,Changed,okta.apps.manage,Entitlement,Okta,Aster Okta,actions,aisha.khan@aster.example
-2026-12-15T06:49:00Z,Changed,support-console,Principal,AWS,Production,raw_payload,
-2026-12-14T07:01:00Z,Changed,thumbnailer,Principal,RabbitMQ,Task queue,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-14T06:56:00Z,Changed,TEST_DB_PASSWORD,Credential,Jenkins,Build server,last_rotated_at,viktor.novak@aster.example
-2026-12-14T06:56:00Z,Changed,npm-publish,Credential,Jenkins,Build server,last_rotated_at,viktor.novak@aster.example
-2026-12-14T06:55:00Z,Changed,products-api,Principal,Kong,Public API gateway,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-14T06:54:00Z,Changed,external-secrets,Principal,Kubernetes,prod-eks-1,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-14T06:52:00Z,Changed,terraform-token,Credential,Okta,Aster Okta,last_rotated_at,viktor.novak@aster.example
-2026-12-14T06:49:00Z,Changed,support-tools,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-14T06:49:00Z,Changed,order-worker,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-13T07:01:00Z,Changed,thumbnailer password,Credential,RabbitMQ,Task queue,last_rotated_at,viktor.novak@aster.example
-2026-12-13T07:01:00Z,Changed,mail-worker password,Credential,RabbitMQ,Task queue,last_rotated_at,viktor.novak@aster.example
-2026-12-13T07:01:00Z,Changed,invoice-worker password,Credential,RabbitMQ,Task queue,last_rotated_at,viktor.novak@aster.example
-2026-12-13T06:59:00Z,Changed,payments-consumer password,Credential,Kafka,events-prod,last_rotated_at,viktor.novak@aster.example
-2026-12-13T06:59:00Z,Changed,orders-producer password,Credential,Kafka,events-prod,last_rotated_at,viktor.novak@aster.example
-2026-12-13T06:59:00Z,Changed,connect password,Credential,Kafka,events-prod,last_rotated_at,viktor.novak@aster.example
-2026-12-13T06:49:00Z,Removed,AdministratorAccess,Entitlement,AWS,Production,,priya.nair@aster.example
-2026-12-13T06:49:00Z,Changed,svc-report-mailer,Principal,AWS,Production,is_privileged,
-2026-12-12T06:49:00Z,Added,AdministratorAccess,Entitlement,AWS,Production,,marcus.bell@aster.example
-2026-12-12T06:49:00Z,Changed,svc-report-mailer,Principal,AWS,Production,is_privileged,
-2026-12-10T06:49:00Z,Added,arn:aws:lambda:eu-west-1:111122223333:function:returns-portal,Binding,AWS,Production,,
-2026-12-10T06:49:00Z,Added,returns-portal,Principal,AWS,Production,,
-2026-12-09T06:49:00Z,Changed,deploy,Entitlement,AWS,Production,actions,marcus.bell@aster.example
-2026-12-06T06:51:00Z,Removed,Microsoft Graph,Entitlement,Entra,Aster Entra ID,,
-2026-12-06T06:51:00Z,Removed,newsletter-connector,Principal,Entra,Aster Entra ID,,aisha.khan@aster.example
-2026-12-04T07:01:00Z,Changed,invoice-worker,Principal,RabbitMQ,Task queue,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-04T06:59:00Z,Changed,kafka-admin,Principal,Kafka,events-prod,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-04T06:54:00Z,Changed,prometheus,Principal,Kubernetes,prod-eks-1,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-04T06:52:00Z,Changed,siem-log-reader,Principal,Okta,Aster Okta,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-04T06:51:00Z,Changed,terraform-azure,Principal,Entra,Aster Entra ID,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-04T06:50:00Z,Changed,lake-compact,Principal,AWS,Data platform,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-04T06:49:00Z,Changed,AKIAEXAMPLETERRAFORM,Credential,AWS,Production,last_rotated_at,viktor.novak@aster.example
-2026-12-04T06:49:00Z,Changed,catalog-import,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-04T06:49:00Z,Changed,payments-api,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-04T06:49:00Z,Changed,datadog-integration,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
-2026-12-03T06:49:00Z,Changed,aster-releases,Resource,AWS,Production,is_public,priya.nair@aster.example
-2026-12-01T06:50:00Z,Changed,warehouse/snowflake,Credential,AWS,Data platform,last_rotated_at,viktor.novak@aster.example
-2026-12-01T06:49:00Z,Changed,payments/stripe-key,Credential,AWS,Production,last_rotated_at,viktor.novak@aster.example
-2026-12-01T06:49:00Z,Changed,payments/orders-db,Credential,AWS,Production,last_rotated_at,viktor.novak@aster.example
+2026-12-29T07:59:00Z,Changed,release,Entitlement,AWS,Production,actions,viktor.novak@aster.example
+2026-12-28T07:59:00Z,Added,,Binding,AWS,Production,,
+2026-12-26T07:59:00Z,Added,aster-customer-photos,Resource,AWS,Production,,
+2026-12-24T08:08:00Z,Changed,code-review-assistant,Entitlement,GitHub,aster-retail,actions,viktor.novak@aster.example
+2026-12-22T08:09:00Z,Changed,payments-consumer,Principal,Kafka,events-prod,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-22T08:09:00Z,Changed,orders-producer,Principal,Kafka,events-prod,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-22T08:08:00Z,Changed,aster-bot classic token,Credential,GitHub,aster-retail,last_rotated_at,viktor.novak@aster.example
+2026-12-22T08:08:00Z,Changed,renovate,Principal,GitHub,aster-retail,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-22T08:04:00Z,Changed,prometheus,Principal,Kubernetes,prod-eks-1,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-22T08:01:00Z,Changed,hr-sync-secret,Credential,Entra,Aster Entra ID,last_rotated_at,viktor.novak@aster.example
+2026-12-22T08:00:00Z,Changed,warehouse-loader,Principal,AWS,Data platform,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-22T07:59:00Z,Changed,session-cleaner,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-22T07:59:00Z,Changed,image-resizer,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-22T07:59:00Z,Changed,image-resizer,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-21T08:09:00Z,Changed,connect,Principal,Kafka,events-prod,"owner_team, owner_contact",priya.nair@aster.example
+2026-12-21T08:01:00Z,Changed,teams-alert-bot,Principal,Entra,Aster Entra ID,"owner_team, owner_contact",priya.nair@aster.example
+2026-12-20T08:10:00Z,Changed,Grants of orders_app,Entitlement,PostgreSQL,orders-db,actions,priya.nair@aster.example
+2026-12-18T07:59:00Z,Added,AmazonS3FullAccess,Entitlement,AWS,Production,,marcus.bell@aster.example
+2026-12-16T08:02:00Z,Changed,okta.apps.manage,Entitlement,Okta,Aster Okta,actions,aisha.khan@aster.example
+2026-12-15T07:59:00Z,Changed,support-console,Principal,AWS,Production,raw_payload,
+2026-12-14T08:11:00Z,Changed,thumbnailer,Principal,RabbitMQ,Task queue,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-14T08:06:00Z,Changed,TEST_DB_PASSWORD,Credential,Jenkins,Build server,last_rotated_at,viktor.novak@aster.example
+2026-12-14T08:06:00Z,Changed,npm-publish,Credential,Jenkins,Build server,last_rotated_at,viktor.novak@aster.example
+2026-12-14T08:05:00Z,Changed,products-api,Principal,Kong,Public API gateway,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-14T08:04:00Z,Changed,external-secrets,Principal,Kubernetes,prod-eks-1,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-14T08:02:00Z,Changed,terraform-token,Credential,Okta,Aster Okta,last_rotated_at,viktor.novak@aster.example
+2026-12-14T07:59:00Z,Changed,support-tools,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-14T07:59:00Z,Changed,order-worker,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-13T08:11:00Z,Changed,thumbnailer password,Credential,RabbitMQ,Task queue,last_rotated_at,viktor.novak@aster.example
+2026-12-13T08:11:00Z,Changed,mail-worker password,Credential,RabbitMQ,Task queue,last_rotated_at,viktor.novak@aster.example
+2026-12-13T08:11:00Z,Changed,invoice-worker password,Credential,RabbitMQ,Task queue,last_rotated_at,viktor.novak@aster.example
+2026-12-13T08:09:00Z,Changed,payments-consumer password,Credential,Kafka,events-prod,last_rotated_at,viktor.novak@aster.example
+2026-12-13T08:09:00Z,Changed,orders-producer password,Credential,Kafka,events-prod,last_rotated_at,viktor.novak@aster.example
+2026-12-13T08:09:00Z,Changed,connect password,Credential,Kafka,events-prod,last_rotated_at,viktor.novak@aster.example
+2026-12-13T07:59:00Z,Removed,AdministratorAccess,Entitlement,AWS,Production,,priya.nair@aster.example
+2026-12-13T07:59:00Z,Changed,svc-report-mailer,Principal,AWS,Production,is_privileged,
+2026-12-12T07:59:00Z,Added,AdministratorAccess,Entitlement,AWS,Production,,marcus.bell@aster.example
+2026-12-12T07:59:00Z,Changed,svc-report-mailer,Principal,AWS,Production,is_privileged,
+2026-12-10T07:59:00Z,Added,arn:aws:lambda:eu-west-1:111122223333:function:returns-portal,Binding,AWS,Production,,
+2026-12-10T07:59:00Z,Added,returns-portal,Principal,AWS,Production,,
+2026-12-09T07:59:00Z,Changed,deploy,Entitlement,AWS,Production,actions,marcus.bell@aster.example
+2026-12-06T08:01:00Z,Removed,Microsoft Graph,Entitlement,Entra,Aster Entra ID,,
+2026-12-06T08:01:00Z,Removed,newsletter-connector,Principal,Entra,Aster Entra ID,,aisha.khan@aster.example
+2026-12-04T08:11:00Z,Changed,invoice-worker,Principal,RabbitMQ,Task queue,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-04T08:09:00Z,Changed,kafka-admin,Principal,Kafka,events-prod,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-04T08:04:00Z,Changed,prometheus,Principal,Kubernetes,prod-eks-1,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-04T08:02:00Z,Changed,siem-log-reader,Principal,Okta,Aster Okta,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-04T08:01:00Z,Changed,terraform-azure,Principal,Entra,Aster Entra ID,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-04T08:00:00Z,Changed,lake-compact,Principal,AWS,Data platform,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-04T07:59:00Z,Changed,AKIAEXAMPLETERRAFORM,Credential,AWS,Production,last_rotated_at,viktor.novak@aster.example
+2026-12-04T07:59:00Z,Changed,catalog-import,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-04T07:59:00Z,Changed,payments-api,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-04T07:59:00Z,Changed,datadog-integration,Principal,AWS,Production,"owner_team, owner_contact",elena.rossi@aster.example
+2026-12-03T07:59:00Z,Changed,aster-releases,Resource,AWS,Production,is_public,priya.nair@aster.example
+2026-12-01T08:00:00Z,Changed,warehouse/snowflake,Credential,AWS,Data platform,last_rotated_at,viktor.novak@aster.example
+2026-12-01T07:59:00Z,Changed,payments/stripe-key,Credential,AWS,Production,last_rotated_at,viktor.novak@aster.example
+2026-12-01T07:59:00Z,Changed,payments/orders-db,Credential,AWS,Production,last_rotated_at,viktor.novak@aster.example

@@ -7,12 +7,12 @@ import { toast } from "sonner";
 import { api, ApiError, forget, type Query } from "./api";
 import type { Can, Place, Filters, Home, Me, Meta, Sample, Settings } from "./types";
 
-export function useGet<T>(path: string | null, query?: Query, o: { every?: number | ((data?: T) => number); keep?: boolean; stale?: number } = {}) {
+export function useGet<T>(path: string | null, query?: Query, o: { every?: number | ((data?: T, error?: ApiError | null) => number); keep?: boolean; stale?: number } = {}) {
   return useQuery<T, ApiError>({
     queryKey: [path, query ?? {}],
     queryFn: ({ signal }) => api.get<T>(path!, query, signal),
     enabled: path !== null,
-    refetchInterval: typeof o.every === "function" ? ((f) => (q: { state: { data?: T } }) => f(q.state.data))(o.every) : o.every,
+    refetchInterval: typeof o.every === "function" ? ((f) => (q: { state: { data?: T; error: ApiError | null } }) => f(q.state.data, q.state.error))(o.every) : o.every,
     staleTime: o.stale,
     placeholderData: o.keep === false ? undefined : keepPreviousData,
   });

@@ -28,7 +28,7 @@ type Capability string
 const (
 	Read         Capability = "read"         // every screen
 	Export       Capability = "export"       // download tables and reports
-	Write        Capability = "write"        // work findings, alerts, plans, investigations
+	Write        Capability = "write"        // work findings, alerts, plans, threat investigation
 	Operate      Capability = "operate"      // run syncs and checks
 	Approve      Capability = "approve"      // second review of a plan
 	Policies     Capability = "policies"     // checks on or off, trusted accounts

@@ -1,10 +1,10 @@
 "use client";
-import { ArrowLeft, Binoculars, ChevronLeft, ChevronRight, Dna, FlaskConical, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ScrollText, ChevronLeft, ChevronRight, Dna, FlaskConical, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { ago, country, dateTime, dayMonth, human, plural, time } from "@/lib/format";
-import { useCan, useGet, useNames, useParam } from "@/lib/hooks";
+import { useGet, useNames, useParam } from "@/lib/hooks";
 import type { Anomaly, BehaveFull, Event, Odd, OddCounts, PageOf } from "@/lib/types";
 import { bare, Evidence, factor, kindOf, ODD_KINDS, seen, signOf } from "./anomaly";
 import { PlatformTile } from "./brand";
@@ -85,7 +85,7 @@ const hourOf = (t: string) => { const d = new Date(t); return ((d.getUTCDay() + 
 
 /** One identity: what happened in a sentence, the evidence, and when it was. */
 function One({ id, rows, trial, go }: { id: string; rows: Odd[]; trial: boolean; go: (id: string) => void }) {
-  const n = useNames(), can = useCan()("write"), q = useGet<PageOf<Anomaly>>("/anomalies", { principal_id: id, page_size: 100, mode: trial ? "trial" : undefined }, { keep: false }), b = useGet<BehaveFull>(`/behaviour/${id}`, undefined, { keep: false }).data, [pick, setPick] = useState("0");
+  const n = useNames(), q = useGet<PageOf<Anomaly>>("/anomalies", { principal_id: id, page_size: 100, mode: trial ? "trial" : undefined }, { keep: false }), b = useGet<BehaveFull>(`/behaviour/${id}`, undefined, { keep: false }).data, [pick, setPick] = useState("0");
   const items = q.data?.data ?? [], open = items.filter((a) => a.status === "new"), at = rows.findIndex((r) => r.principal_id === id), row = rows[at], a = items[0], name = row?.name ?? a?.principal_name ?? b?.name ?? "", type = row?.type ?? a?.type, platform = row?.platform ?? a?.platform, person = (row?.about ?? a?.about) === "user", watched = a?.source === "monitor";
   const when = moments(open.length ? open : items), m = when[Number(pick)] ?? when[0], signals = new Set((m?.items ?? []).map((x) => x.kind)).size, what = watched ? "sign-ins" : "calls", next = rows[at + 1] ?? rows.find((r) => r.principal_id !== id);
   return (
@@ -98,7 +98,7 @@ function One({ id, rows, trial, go }: { id: string; rows: Odd[]; trial: boolean;
             <div className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 pt-5">
               {platform && <PlatformTile name={platform} type={type} className="size-11" />}
               <div className="min-w-0 flex-1 basis-44"><h2 className="truncate text-lg font-semibold" title={name}><Link href={`/genome/${id}`} className="hover:underline">{name}</Link></h2><p className="flex flex-wrap items-center gap-x-2.5 text-ink-2">{type && n.type(type)}{row?.is_privileged && <Badge tone="bad">Administrator</Badge>}</p></div>
-              <span className="flex flex-wrap gap-2"><LinkButton href={`/genome/${id}`}><Dna />Genome</LinkButton>{can && <LinkButton look="primary" href={`/investigations?new=${id}`}><Binoculars />Investigate</LinkButton>}</span>
+              <span className="flex flex-wrap gap-2"><LinkButton href={`/genome/${id}`}><Dna />Genome</LinkButton><LinkButton look="primary" href={`/activity?identity=${id}`}><ScrollText />Its activity</LinkButton></span>
             </div>
             <p className="max-w-[85ch] text-pretty px-5 py-5 text-md">{told(m, person)}</p>
             <dl className="grid grid-cols-2 gap-px border-t bg-line *:bg-surface max-sm:[&>:last-child]:col-span-2 sm:grid-cols-5">{([["Severity", <Severity key="v" value={SEVS.find((s) => m.items.some((x) => x.severity === s)) ?? "low"} />], ["Signals at once", signals > 1 ? `${signals} kinds` : kindOf(m.items[0].kind)], [open.length && !trial ? "To decide" : "Decided", open.length && !trial ? plural(open.length, "signal") : trial ? "On trial" : <Status key="d" value={items[0].status} />], ["Owner", <Owner key="o" team={row?.owner_team} />], ["Posture score", row?.score === null || row?.score === undefined ? "–" : <Score key="s" value={row.score} />]] as [string, React.ReactNode][]).map(([k, v]) => <div key={k} className="min-w-0 px-5 py-3"><dt className="text-sm text-ink-2">{k}</dt><dd className="mt-0.5 truncate">{v}</dd></div>)}</dl>

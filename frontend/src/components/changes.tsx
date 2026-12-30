@@ -1,6 +1,6 @@
 "use client";
 import { ArrowRight, Minus, Plus } from "lucide-react";
-import { BinocularsIcon, CheckCircleIcon, GearFineIcon, GraphIcon, LockKeyIcon, LockKeyOpenIcon, PlusMinusIcon, WarningDiamondIcon, type Icon } from "@phosphor-icons/react";
+import { ScrollIcon, CheckCircleIcon, GearFineIcon, GraphIcon, LockKeyIcon, LockKeyOpenIcon, PlusMinusIcon, WarningDiamondIcon, type Icon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
@@ -8,11 +8,10 @@ import { date, dateTime, human, plural } from "@/lib/format";
 import { useCan, useGet, useNames } from "@/lib/hooks";
 import type { Change, ChangeFull, ChangeSet, Effect, Field, PageOf, Touched } from "@/lib/types";
 import { PlatformStack, PlatformTile } from "./brand";
-import { CaseDialog } from "./case-form";
 import { FindingDrawer } from "./finding";
 import { Face, Owner, Score, Severity, Status, Who } from "./labels";
 import { BIND, FACT, fact, SENSE, SOURCE, STORE } from "./record";
-import { Badge, Button, Empty, LinkButton, Load, Pager, Table } from "./ui";
+import { Badge, Empty, LinkButton, Load, Pager, Table } from "./ui";
 
 /** What a change means for who can do what. This is what somebody looks for first. */
 export const EFFECT: Record<Effect, { name: string; about: string; icon: Icon; color: string; text: string; soft: string }> = {
@@ -114,7 +113,7 @@ function Compare({ d }: { d: ChangeFull }) {
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="min-w-0"><dt className="text-sm text-ink-3">{label}</dt><dd className="mt-0.5 min-w-0">{children}</dd></div>;
 /** Everything about one change, or about the same change on many things. */
 export function ChangeDetail({ d, plain }: { d: ChangeFull; plain?: boolean }) {
-  const it = d.items[0], many = d.n > 1, n = useNames(), can = useCan(), [open, setOpen] = useState(""), [ask, setAsk] = useState(false), a = d.after;
+  const it = d.items[0], many = d.n > 1, n = useNames(), can = useCan(), [open, setOpen] = useState(""), a = d.after;
   const E = EFFECT[d.effect], what = deed(d, it.fields), id = it.principal_id ?? it.object_id, there = a?.there !== false, moved = a && a.score_before !== null && a.score_after !== null && Math.round(a.score_before) !== Math.round(a.score_after);
   const quiet = a && !moved && !a.opened.length && !a.closed.length && !a.with.length && !a.plan;
   return (
@@ -152,10 +151,9 @@ export function ChangeDetail({ d, plain }: { d: ChangeFull; plain?: boolean }) {
         </section>
       )}
       {!many && d.effect === "more" && d.object_class !== "resource" && there && can("write") && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft px-4 py-3.5"><p className="flex items-center gap-2.5"><WarningDiamondIcon aria-hidden className="size-5 text-ink-2" />Not expected?</p><Button size="sm" onClick={() => setAsk(true)}><BinocularsIcon />Investigate</Button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-soft px-4 py-3.5"><p className="flex items-center gap-2.5"><WarningDiamondIcon aria-hidden className="size-5 text-ink-2" />Not expected?</p><LinkButton size="sm" href={`/activity?identity=${id}`}><ScrollIcon />Its activity</LinkButton></div>
       )}
       {open && <FindingDrawer id={open} onClose={() => setOpen("")} />}
-      {ask && <CaseDialog start={id} onClose={() => setAsk(false)} />}
     </div>
   );
 }

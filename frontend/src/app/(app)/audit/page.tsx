@@ -10,7 +10,7 @@ import { Status, usePerson, Who } from "@/components/labels";
 import { FilterBar, ListTable, useList } from "@/components/lists";
 import { Badge, Dialog, Note, Page, Rows, type Row } from "@/components/ui";
 
-const AREA: [string, string][] = [["auth", "Signing in"], ["account", "Own account"], ["user", "People and roles"], ["connection", "Connections"], ["plan", "Fixes"], ["finding", "Findings"], ["alert", "Alerts"], ["anomaly", "Behaviour"], ["leak", "Exposed secrets"], ["incident", "Incidents"], ["triggered", "Triggered rules"], ["investigation", "Investigations"], ["check", "Guardrails"], ["trusted", "Trusted accounts"], ["workspace", "Workspace"], ["report", "Reports"], ["record", "Owners"], ["example", "Example company"]];
+const AREA: [string, string][] = [["auth", "Signing in"], ["account", "Own account"], ["user", "People and roles"], ["connection", "Connections"], ["plan", "Fixes"], ["finding", "Findings"], ["alert", "Alerts"], ["anomaly", "Behaviour"], ["leak", "Exposed secrets"], ["incident", "Incidents"], ["triggered", "Triggered rules"], ["case", "Threat investigation"], ["check", "Guardrails"], ["trusted", "Trusted accounts"], ["workspace", "Workspace"], ["report", "Reports"], ["record", "Owners"], ["example", "Example company"]];
 const show = (v: unknown): string => (v === null || v === undefined || v === "" ? "–" : typeof v === "boolean" ? (v ? "Yes" : "No") : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? ("from" in v && "to" in v ? `${show((v as { from: unknown }).from)} to ${show((v as { to: unknown }).to)}` : Object.entries(v).map(([k, x]) => `${human(k)}: ${show(x)}`).join(", ")) : String(v));
 
 type Line = Entry & { times?: Entry[] };

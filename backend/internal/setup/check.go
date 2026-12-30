@@ -96,6 +96,9 @@ func Check(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer) er
 	if err := incidents(ctx, db, t, out, &missing, &lost); err != nil {
 		return err
 	}
+	if err := investigations(ctx, db, t, out, &missing); err != nil {
+		return err
+	}
 	if t.Schema.Secrets() {
 		var n int
 		if err := db.Pool.QueryRow(ctx, t.Schema.SQL("SELECT count(*) FROM {secscan_findings} WHERE client_id NOT IN (SELECT x.client_id FROM "+store.Accounts+" x WHERE x.tenant_id = $1)"), t.ID).Scan(&n); err != nil {
@@ -206,6 +209,42 @@ func incidents(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer
 	}
 	if gone := t.Schema.UnknownIncidentColumns(); len(gone) > 0 {
 		*lost = append(*lost, "incident tables: "+strings.Join(gone, "; "))
+	}
+	return nil
+}
+
+// investigations looks at the tables of the assessment service. All nine are
+// made together, with the first case.
+func investigations(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer, missing *[]string) error {
+	fmt.Fprintln(out, "Threat investigation")
+	var gone, closed *string
+	if err := db.Pool.QueryRow(ctx, `SELECT string_agg(x, ', ') FILTER (WHERE to_regclass($1 || '.' || x) IS NULL), string_agg(x, ', ') FILTER (WHERE to_regclass($1 || '.' || x) IS NOT NULL AND NOT has_table_privilege(to_regclass($1 || '.' || x), 'SELECT'))
+		FROM unnest(ARRAY['awsca_cases','awsca_events','awsca_files','awsca_digests','awsca_findings','awsca_stories','awsca_identities','awsca_review','awsca_allowlist']) x`, t.Schema.String()).Scan(&gone, &closed); err != nil {
+		return err
+	}
+	switch {
+	case gone != nil:
+		fmt.Fprintf(out, "  %-8s %-36s not found: %s\n", "MISSING", "cases", *gone)
+		*missing = append(*missing, "Threat investigation: the tables "+*gone+" (from the assessment service, with the first case)")
+	case closed != nil:
+		fmt.Fprintf(out, "  %-8s %-36s this login may not read %s\n", "ERROR", "cases", *closed)
+		*missing = append(*missing, "Threat investigation: GRANT SELECT on "+*closed)
+	default:
+		return db.Tx(ctx, func(tx pgx.Tx) error {
+			var n, analysed int
+			if _, err := tx.Exec(ctx, "SELECT set_config('awsca.case_id', '*', true)"); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(ctx, t.Schema.SQL("SELECT count(*), count(*) FILTER (WHERE settings ? 'analysis') FROM {awsca_cases}")).Scan(&n, &analysed); err != nil {
+				return err
+			}
+			state := "ok"
+			if n == 0 {
+				state = "EMPTY"
+			}
+			fmt.Fprintf(out, "  %-8s %-36s %d, %d analysed\n", state, "cases", n, analysed)
+			return nil
+		})
 	}
 	return nil
 }

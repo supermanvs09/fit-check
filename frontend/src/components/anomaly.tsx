@@ -72,7 +72,7 @@ export function Evidence({ items, trial, className }: { items: Anomaly[]; trial?
       {ask && (
         <Dialog open onClose={() => setAsk(null)} title={ask.length > 1 ? `Mark ${ask.length} signals as suspicious` : "Mark as suspicious"} about={ask.length > 1 ? undefined : items.find((a) => a.id === ask[0])?.title} footer={<><Button onClick={() => setAsk(null)}>Cancel</Button><Button look="primary" busy={decide.isPending} onClick={() => decide.mutate({ ids: ask, action: "suspicious", note }, { onSuccess: () => setAsk(null) })}>Mark as suspicious</Button></>}>
           <Field label="What makes it suspicious" optional><Textarea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-          <p className="mt-3 text-sm text-ink-2">To look into it with others, <Link href={`/investigations?new=${items[0]?.principal_id}`} className="underline">open an investigation</Link>.</p>
+          <p className="mt-3 text-sm text-ink-2">To look closer, open <Link href={`/activity?identity=${items[0]?.principal_id}`} className="underline">everything it did</Link>.</p>
         </Dialog>
       )}
     </div>

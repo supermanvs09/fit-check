@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/deepalgorithms/nhi/internal/assessment"
 	"github.com/deepalgorithms/nhi/internal/audit"
 	"github.com/deepalgorithms/nhi/internal/authn"
 	"github.com/deepalgorithms/nhi/internal/authz"
@@ -167,12 +168,45 @@ func (a *API) Handler() http.Handler {
 	on("GET /anomalies/identities", authz.Read, "ANOMALIES_LOAD_FAILED", a.anomalous)
 	on("GET /monitor", authz.Read, "MONITOR_LOAD_FAILED", a.monitor)
 	on("POST /anomalies/actions", authz.Write, "ANOMALY_SAVE_FAILED", a.actOnAnomalies)
-	on("GET /investigations", authz.Read, "INVESTIGATIONS_LOAD_FAILED", a.investigations)
-	on("POST /investigations", authz.Write, "INVESTIGATION_SAVE_FAILED", a.addInvestigation)
-	on("GET /investigations/{id}", authz.Read, "INVESTIGATION_LOAD_FAILED", a.investigation)
-	on("PATCH /investigations/{id}", authz.Write, "INVESTIGATION_SAVE_FAILED", a.changeInvestigation)
-	on("POST /investigations/{id}/subjects", authz.Write, "INVESTIGATION_SAVE_FAILED", a.addSuspects)
-	on("POST /investigations/{id}/notes", authz.Write, "INVESTIGATION_SAVE_FAILED", a.addNote)
+
+	// threat investigation: cases with uploaded logs, see internal/assessment
+	at := assessment.New(a.db, a.cfg.AssessmentURL)
+	reads := func(pattern string, need authz.Capability, f func(*web.Ctx, string) (any, error)) {
+		on("GET /assessment/cases/{case}/"+pattern, need, "ASSESSMENT_FAILED", at.Reads(f))
+	}
+	changes := func(pattern string, f func(*web.Ctx, string) (any, error)) {
+		method, path, _ := strings.Cut(pattern, " ")
+		on(method+" /assessment/cases/{case}"+path, authz.Write, "ASSESSMENT_FAILED", at.Changes(f))
+	}
+	on("GET /assessment/cases", authz.Read, "ASSESSMENT_FAILED", at.Cases)
+	on("POST /assessment/cases", authz.Write, "ASSESSMENT_FAILED", at.Create)
+	on("GET /assessment/upload-config", authz.Read, "ASSESSMENT_FAILED", at.UploadWays)
+	reads("summary", authz.Read, at.Summary)
+	reads("settings", authz.Read, at.Settings)
+	reads("analysis", authz.Read, at.Analysis)
+	reads("findings", authz.Read, at.Findings)
+	reads("findings/{id}", authz.Read, at.Finding)
+	reads("identities", authz.Read, at.Identities)
+	reads("events", authz.Read, at.Events)
+	reads("event-values", authz.Read, at.EventValues)
+	reads("events/{id}", authz.Read, at.Event)
+	reads("files", authz.Read, at.Files)
+	reads("analyze/status", authz.Read, at.Progress)
+	reads("admins", authz.Read, at.Admins)
+	reads("uploads/parts", authz.Write, at.DirectParts)
+	on("GET /assessment/cases/{case}/export/{name}", authz.Export, "ASSESSMENT_FAILED", at.Changes(at.Export))
+	changes("DELETE ", at.Delete)
+	changes("POST /analyze", at.Analyze)
+	changes("PUT /findings/{id}/review", at.Review)
+	changes("PUT /accounts", at.SaveAccounts)
+	changes("PUT /admins", at.SaveAdmins)
+	changes("POST /allowlist", at.Expect)
+	changes("DELETE /allowlist/{id}", at.Unexpect)
+	changes("POST /upload", at.Upload)
+	changes("POST /uploads", at.DirectStart)
+	changes("POST /uploads/ack", at.DirectAck)
+	changes("POST /uploads/complete", at.DirectFinish)
+	changes("POST /uploads/abort", at.DirectStop)
 
 	// reports and connections
 	on("GET /reports", authz.Read, "REPORTS_LOAD_FAILED", a.reports)
@@ -207,7 +241,7 @@ func (a *API) Handler() http.Handler {
 // the work is done again with what is true now.
 func (a *API) guard(need authz.Capability, module string, h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		reads := r.Method == http.MethodGet && !strings.HasSuffix(r.URL.Path, "/file") // handing out a file is written down
+		reads := r.Method == http.MethodGet && !strings.HasSuffix(r.URL.Path, "/file") && !strings.Contains(r.URL.Path, "/export/") // handing out a file is written down
 		u, t, sure, err := a.auth.Identify(r, reads)
 		if err != nil {
 			web.Fail(w, r, err, "UNAUTHORIZED")
@@ -250,6 +284,12 @@ func (a *API) guard(need authz.Capability, module string, h handler) http.Handle
 			w.Header().Set("Content-Type", f.Type)
 			w.Header().Set("Content-Disposition", `attachment; filename="`+f.Name+`"`)
 			if _, err := w.Write(f.Body); err != nil {
+				slog.Warn("download interrupted", "err", err)
+			}
+			return
+		}
+		if f, ok := out.(*web.Stream); ok {
+			if err := f.Send(w); err != nil {
 				slog.Warn("download interrupted", "err", err)
 			}
 			return
