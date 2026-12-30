@@ -169,30 +169,6 @@ export function Split({ parts, label }: { parts: { key: string; label: string; v
   );
 }
 
-/** The same share of a whole as a ring, with the whole in its middle and every part as a line beside it. */
-export function Wheel({ parts, label, unit, className }: { parts: { key: string; label: string; value: number; color: string; href?: string }[]; label: string; unit: string; className?: string }) {
-  const total = parts.reduce((a, b) => a + b.value, 0), some = parts.filter((p) => p.value > 0), gap = some.length > 1 ? 1.4 : 0, least = 1.6;
-  // the smallest part can still be seen; what it takes, the others give
-  const raw = some.map((p) => Math.max(least, (p.value / total) * 100)), sum = raw.reduce((a, b) => a + b, 0), size = raw.map((v) => (v / sum) * 100), from = size.map((_, i) => size.slice(0, i).reduce((a, b) => a + b, 0));
-  if (!total) return null;
-  return (
-    <figure className={cn("@container", className)}>
-      <div className="flex flex-col items-center gap-x-7 gap-y-5 @min-[19rem]:flex-row">
-        <div className="relative size-36 shrink-0">
-          <svg viewBox="0 0 100 100" role="img" aria-label={`${label}: ${parts.map((p) => `${p.label} ${p.value}`).join(", ")}`} className="parts -rotate-90 overflow-visible">
-            {some.map((p, i) => <circle key={p.key} className="dim" cx="50" cy="50" r="43" fill="none" stroke={p.color} strokeWidth="11" pathLength={100} strokeDasharray={`${Math.max(0.4, size[i] - gap)} 100`} strokeDashoffset={-from[i] - gap / 2}><title>{`${p.label}: ${int(p.value)}`}</title></circle>)}
-          </svg>
-          <div aria-hidden className="absolute inset-0 grid place-content-center text-center"><span className="figure text-2xl">{int(total)}</span><span className="text-sm text-ink-3">{unit}</span></div>
-        </div>
-        <ul className="w-full min-w-0 flex-1 divide-y">
-          {parts.map((p) => { const line = <><span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: p.color }} /><span className="min-w-0 flex-1 truncate text-ink-2">{p.label}</span><span className="num font-semibold">{int(p.value)}</span></>;
-            return <li key={p.key}>{p.href ? <Link href={p.href} className="pick -mx-2 flex items-center gap-2.5 rounded-md px-2 py-2">{line}</Link> : <span className="flex items-center gap-2.5 py-2">{line}</span>}</li>; })}
-        </ul>
-      </div>
-    </figure>
-  );
-}
-
 /** The shape of a day or a period, small enough for a row of a table: one line over a flat tint. */
 export function Shape({ data, label, title, className }: { data: number[]; label: string; title?: string; className?: string }) {
   const top = Math.max(1, ...data), p = data.map((v, i): [number, number] => [(i / Math.max(1, data.length - 1)) * 144, 30 - (v / top) * 27]), d = curve(p);

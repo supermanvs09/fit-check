@@ -84,7 +84,7 @@ const FIRST = 12;
 function Timeline({ d }: { d: IncidentFull }) {
   const n = useNames(), by = useBy(), person = usePerson(), [all, setAll] = useState(false), [open, setOpen] = useState<Fired | null>(null), rows = signals(d, by, person), who = main(d)?.name, sources = new Set(rows.map((r) => r.source)).size, list = all ? rows : rows.slice(0, FIRST);
   return (
-    <Panel title="Correlated signals timeline" about={<>Signals from {plural(sources, "source")}{who && <> joined on the identity <b className="font-semibold text-ink">{who}</b></>}, oldest first</>} body="p-0 pt-5">
+    <Panel title="Correlated signals timeline" about={<>Signals from {plural(sources, "source")}{who && <> joined on the identity <b className="font-semibold text-ink">{who}</b></>}, oldest first</>} body="p-0 pt-1">
       {!rows.length ? <Empty title="No signals" icon={Info} className="py-8">Your threat detection wrote no single events for this incident.</Empty> : <ol className="px-5 pb-2">{list.map((r, i) => (
         <li key={r.id} className="relative flex gap-4 pb-5">
           {i < list.length - 1 && <span aria-hidden className="absolute bottom-[-3px] left-[7px] top-5 w-0.5 bg-line" />}

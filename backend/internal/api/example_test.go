@@ -193,7 +193,7 @@ func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
 	pathsAreReal(t, k, in, ola)
 	causesAgree(t, k, in, ola)
 
-	// every square of the grid on Posture opens exactly as many findings as it says
+	// the numbers by area and severity are exactly the open findings
 	for _, scope := range []string{"", "platform=aws&"} {
 		areas, all := k.Call(in, "GET", "/posture/overview?"+scope, nil).Data["areas"].([]any), 0
 		for _, x := range areas {
@@ -206,7 +206,7 @@ func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
 			}
 		}
 		if _, rows := counts(in, "/posture/findings?"+scope+"status=open"); rows != all || all == 0 {
-			t.Errorf("the grid has %d findings, the list %d", all, rows)
+			t.Errorf("the areas have %d findings, the list %d", all, rows)
 		}
 	}
 

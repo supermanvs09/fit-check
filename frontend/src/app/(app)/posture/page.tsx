@@ -3,22 +3,20 @@ import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { ago, dayMonth, human, int } from "@/lib/format";
+import { ago, dayMonth, int } from "@/lib/format";
 import { useAct, useCan, useConnections, useGet, useParam } from "@/lib/hooks";
 import type { Moved, PageOf, Posture, RuleRow, Subject } from "@/lib/types";
-import { Lines, Split, Wheel } from "@/components/charts";
+import { Lines, Split } from "@/components/charts";
 import { PlatformTile } from "@/components/brand";
 import { Gauge } from "@/components/gauge";
-import { BAND, BANDS, Score, SEVS } from "@/components/labels";
-import { Areas, Wins } from "@/components/score";
+import { BAND, BANDS, Score } from "@/components/labels";
+import { Open, Pillars, Wins } from "@/components/score";
 import { Start } from "@/components/start";
 import { Change } from "@/components/stats";
 import { Button, Empty, LinkButton, Load, Page, Panel, Segmented } from "@/components/ui";
 
 const WINDOWS = [["7d", "7 days"], ["30d", "30 days"], ["90d", "90 days"]];
 
-/** Day by day, together with all days before it. */
-const sum = (flow: Posture["flow"]) => { let found = 0, fixed = 0; return flow.map((x) => ({ date: x.date, found: (found += x.found), fixed: (fixed += x.fixed) })); };
 export default function PosturePage() {
   const [window, setWindow] = useParam("window", "30d"), q = useGet<Posture>("/posture/overview", { window }), can = useCan(), list = useConnections().data;
   const scan = useAct(() => api.post<{ new_findings: number; resolved_findings: number }>("/posture/scan", {}), { done: (r) => `Assessed. ${int(r?.new_findings ?? 0)} new, ${int(r?.resolved_findings ?? 0)} fixed` });
@@ -37,21 +35,21 @@ export default function PosturePage() {
                   <Gauge score={d.score} grade={d.grade} note={by !== null && Math.abs(by) >= 0.1 ? <span className="inline-flex items-center gap-1.5"><Change by={by} digits={1} about={`Compared with ${name} ago`} />in {name}</span> : `No change in ${name}`} />
                   <span className="min-h-6 flex-1" /><Split label="Identities and credentials by score" parts={BANDS.map((b) => ({ key: b, label: BAND[b][0], value: d.bands[b], color: `var(--band-${b})` }))} />
                 </Panel>
-                <Panel title={`Score over ${name}`} about="Every identity and credential counts the same. Each starts at 100 and loses points for what is not in order." actions={<LinkButton size="sm" look="quiet" href="/posture/assessments">All assessments</LinkButton>}><Lines label={`Score over ${name}`} data={line} series={[{ key: "score", label: "Score", color: "var(--series-1)" }]} min={line.some((x) => x.score !== null && x.score < 70) ? 0 : 70} max={100} height={262} when={dayMonth} band={[80, 100, "Healthy"]} /></Panel>
+                <Panel title={`Score over ${name}`} about="Every identity and credential counts the same. Each starts at 100 and loses points for what is not in order." actions={<LinkButton size="sm" look="quiet" href="/posture/assessments">All assessments</LinkButton>}><Lines label={`Score over ${name}`} data={line} series={[{ key: "score", label: "Score", color: "var(--series-1)" }]} min={60} max={100} height={262} when={dayMonth} band={[80, 100, "Healthy"]} /></Panel>
               </div>
-              <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_25rem]">
-                <Panel title="What the score is made of" about="Every area with its score and its open findings" actions={<LinkButton size="sm" look="quiet" href="/guardrails">Guardrails</LinkButton>}><Areas items={d.pillars} open={d.areas} /></Panel>
-                <Panel title="Open findings" about={`${int(d.new_last_7d)} new and ${int(d.resolved_last_7d)} fixed in 7 days`} actions={<LinkButton size="sm" look="quiet" href="/findings">All</LinkButton>}>
-                  <Wheel label="Open findings by severity" unit="open" parts={SEVS.map((s) => ({ key: s, label: human(s), value: d.open[s], color: `var(--sev-${s})`, href: `/findings?severity=${s}` }))} />
-                  <ul className="mt-5 border-t pt-3">{([["Administrators", d.with.privileged, "/identities?privileged=1"], ["Without an owner", d.with.no_owner, "/identities?unowned=1"], ["Not used for 90 days", d.with.inactive_90d, "/identities?idle=90"], ["Expire within 30 days", d.with.expiring_30d, "/credentials?expires=30"]] as const).map(([l, v, to]) => <li key={l}><Link href={to} className="pick -mx-2 flex justify-between gap-3 rounded-md px-2 py-1.5"><span className="text-ink-2">{l}</span><span className="num font-semibold">{int(v)}</span></Link></li>)}</ul>
+              <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+                <Panel title="What the score is made of" actions={<LinkButton size="sm" look="quiet" href="/guardrails">Guardrails</LinkButton>}><Pillars items={d.pillars} /></Panel>
+                <Panel title="Found and fixed" about={`Per day, ${name}`}><Lines area label="Findings found and fixed each day" height={186} data={d.flow} series={[{ key: "found", label: "Found", color: "var(--series-2)" }, { key: "fixed", label: "Fixed", color: "var(--series-1)" }]} when={dayMonth} /></Panel>
+                <Panel title="Open findings" actions={<LinkButton size="sm" look="quiet" href="/findings">All</LinkButton>}>
+                  <p className="figure text-3xl">{int(d.total_findings)}</p><p className="mt-0.5 text-sm text-ink-2">{int(d.new_last_7d)} new and {int(d.resolved_last_7d)} fixed in 7 days</p><Open counts={d.open} className="mt-5" />
+                  <ul className="mt-5 space-y-2.5">{([["Administrators", d.with.privileged, "/identities?privileged=1"], ["Without an owner", d.with.no_owner, "/identities?unowned=1"], ["Not used for 90 days", d.with.inactive_90d, "/identities?idle=90"], ["Expire within 30 days", d.with.expiring_30d, "/credentials?expires=30"]] as const).map(([l, v, to]) => <li key={l}><Link href={to} className="flex justify-between gap-3 hover:underline"><span className="text-ink-2">{l}</span><span className="num font-medium">{int(v)}</span></Link></li>)}</ul>
                 </Panel>
               </div>
               <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
-                <Panel title="Found and fixed" about={`Added up over ${name}. Fixed should stay above found.`}><Lines label="Findings found and fixed, added up" height={252} data={sum(d.flow)} series={[{ key: "found", label: "Found", color: "var(--series-2)" }, { key: "fixed", label: "Fixed", color: "var(--series-1)" }]} when={dayMonth} /></Panel>
-                <Panel title="Biggest gains" about="Fixes that raise the score most"><Wins items={d.wins.slice(0, 5)} /></Panel>
-                <Weakest /><Missed />
+                <Panel title="Biggest gains" about="Fixes that raise the score most"><Wins items={d.wins.slice(0, 6)} /></Panel><Weakest />
+                <Missed />
+                <Moves fell={d.fell} rose={d.rose} name={name} />
               </div>
-              <div className="mt-4"><Moves fell={d.fell} rose={d.rose} name={name} /></div>
             </>
           );
         }}
