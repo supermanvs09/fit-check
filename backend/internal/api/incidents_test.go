@@ -18,8 +18,9 @@ func TestIncidents(t *testing.T) {
 	acme, birch := k.Tenant("acme"), k.Tenant("birch")
 	k.User(acme, "ana@acme.example", "analyst")
 	k.User(acme, "vera@acme.example", "viewer")
+	k.User(acme, "olga@acme.example", "admin")
 	k.User(birch, "bo@birch.example", "analyst")
-	ana, vera, bo := k.Login("acme", "ana@acme.example"), k.Login("acme", "vera@acme.example"), k.Login("birch", "bo@birch.example")
+	ana, olga, vera, bo := k.Login("acme", "ana@acme.example"), k.Login("acme", "olga@acme.example"), k.Login("acme", "vera@acme.example"), k.Login("birch", "bo@birch.example")
 	if a := must(t, k.Call(ana, "GET", "/incidents", nil), 200, ""); a.Data["available"] != false {
 		t.Errorf("without a detection engine: %s", a.Raw)
 	}
@@ -115,8 +116,65 @@ func TestIncidents(t *testing.T) {
 	must(t, k.Call(ana, "POST", "/incidents/7/steps/m2", m{"done": true, "note": "reset twice on DC01"}), 200, "")
 	must(t, k.Call(ana, "POST", "/incidents/7/steps/m2", m{"done": false}), 200, "")
 	must(t, act(ana, m{"action": "resolve"}), 409, "MITIGATIONS_OPEN")
+
+	// not required is for an administrator, and it holds nothing back
+	must(t, k.Call(ana, "POST", "/incidents/7/steps/m2", m{"done": true, "not_required": true, "note": "no domain here"}), 403, "FORBIDDEN")
+	must(t, k.Call(olga, "POST", "/incidents/7/steps/m2", m{"done": true, "not_required": true}), 400, "")
+	must(t, k.Call(olga, "POST", "/incidents/7/steps/m2", m{"done": true, "not_required": true, "note": "no domain here"}), 200, "")
+	if a := must(t, k.Call(vera, "GET", "/incidents/7", nil), 200, ""); num(a.Data["left"]) != 0 || a.Data["actions"].([]any)[0].(m)["by_hand"].(m)["not_required"] != true {
+		t.Errorf("not required: %s", a.Raw)
+	}
+	must(t, k.Call(ana, "POST", "/incidents/7/steps/m2", m{"done": false}), 200, "")
+
+	// the guided investigation
+	must(t, k.Call(vera, "POST", "/incidents/7/guide/confirm", m{"done": true}), 403, "")
+	must(t, k.Call(bo, "POST", "/incidents/7/guide/confirm", m{"done": true}), 404, "INCIDENT_NOT_FOUND")
+	must(t, k.Call(ana, "POST", "/incidents/8/guide/confirm", m{"done": true}), 404, "INCIDENT_NOT_FOUND")
+	must(t, k.Call(ana, "POST", "/incidents/7/guide/anything", m{"done": true}), 404, "STEP_NOT_FOUND")
+	for _, x := range []m{{"done": true}, {"done": true}} {
+		must(t, k.Call(ana, "POST", "/incidents/7/guide/confirm", x), 200, "")
+	}
+	must(t, k.Call(ana, "POST", "/incidents/7/guide/source", m{"done": true}), 200, "")
+	must(t, k.Call(ana, "POST", "/incidents/7/guide/source", m{"done": false}), 200, "")
+	if g := must(t, k.Call(vera, "GET", "/incidents/7", nil), 200, "").Data["guide"].([]any); len(g) != 1 || g[0].(m)["step"] != "confirm" || g[0].(m)["by"] != "ana@acme.example" {
+		t.Errorf("ticked: %v", g)
+	}
+
+	// no attack: over here, untouched in the tables of the engine
+	open := func() [4]int {
+		l, home, who := must(t, k.Call(vera, "GET", "/incidents", nil), 200, ""), must(t, k.Call(vera, "GET", "/home", nil), 200, ""), must(t, k.Call(vera, "GET", "/incidents/accounts", nil), 200, "")
+		return [4]int{len(rows(l)), num(l.Data["counts"].(m)["open"]), num(home.Data["waiting"].(m)["incidents"]), len(rows(who))}
+	}
+	must(t, act(vera, m{"action": "false_positive", "note": "a test"}), 403, "")
+	must(t, act(bo, m{"action": "false_positive", "note": "a test"}), 404, "")
+	must(t, act(ana, m{"action": "false_positive"}), 400, "")
+	must(t, act(ana, m{"action": "reopen"}), 409, "NOT_FALSE_POSITIVE")
+	was := open()
+	must(t, act(ana, m{"action": "false_positive", "note": "a test of the red team"}), 200, "")
+	if is := open(); is != [4]int{was[0] - 1, was[1] - 1, was[2] - 1, 0} {
+		t.Errorf("open before %v, after %v", was, is)
+	}
+	if a := must(t, k.Call(vera, "GET", "/incidents/7", nil), 200, ""); a.Data["state"] != "resolved" || a.Data["status"] != "FALSE_POSITIVE" || a.Data["resolved_by"] != "ana@acme.example" || a.Data["false_positive"].(m)["reason"] != "a test of the red team" {
+		t.Errorf("a false positive: %s", a.Raw)
+	}
+	if n := rows(must(t, k.Call(vera, "GET", "/incidents?view=resolved", nil), 200, "")); len(n) != 1 || n[0].(m)["false_positive"] == nil {
+		t.Errorf("the resolved ones: %v", n)
+	}
+	for _, x := range []string{"false_positive", "resolve"} {
+		must(t, act(ana, m{"action": x, "note": "again"}), 409, "INCIDENT_CLOSED")
+	}
+	must(t, k.Call(ana, "POST", "/incidents/7/steps/m2", m{"done": true, "note": "x"}), 409, "MITIGATION_DONE")
+	if x := k.Text("SELECT status FROM " + ad + ".itdr_test_correlated_incidents WHERE id = '7'"); x != "OPEN" {
+		t.Errorf("the engine's own incident was changed to %s", x)
+	}
+	must(t, act(ana, m{"action": "reopen"}), 200, "")
+	if is := open(); is != was {
+		t.Errorf("opened again: %v, was %v", is, was)
+	}
+
 	must(t, k.Call(ana, "POST", "/incidents/7/steps/m2", m{"done": true, "note": "reset twice on DC01"}), 200, "")
 	must(t, act(ana, m{"action": "resolve"}), 200, "")
+	must(t, act(ana, m{"action": "false_positive", "note": "late"}), 409, "INCIDENT_CLOSED")
 	if x := k.Text("SELECT concat_ws(' ', status, resolved_by, left(resolved_at, 2)) FROM " + ad + ".itdr_test_correlated_incidents WHERE id = '7'"); x != "RESOLVED ana@acme.example 20" {
 		t.Errorf("written: %s", x)
 	}

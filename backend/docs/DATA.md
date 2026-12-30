@@ -65,7 +65,7 @@ The tables are made by our migration, so nothing breaks. They stay empty until d
 
 ## 3. Made by us, not in your database before
 
-The dashboard fills these itself; you do not have to deliver anything.
+The dashboard fills these itself; you do not have to deliver anything. Every single table with its purpose is in [DATABASE.md](../../DATABASE.md#all-new-tables-and-what-each-one-is-for).
 
 | Tables | For |
 |---|---|
@@ -73,6 +73,7 @@ The dashboard fills these itself; you do not have to deliver anything.
 | `investigation`, `investigation_subject`, `investigation_note` | threat investigation |
 | `alert`, `alert_decision` | alerts of posture, and who took care of an alert |
 | `activity_event`, `activity_daily`, `behaviour_baseline`, `behaviour_anomaly`, `monitor_seen`, `monitor_habit` | activity of platforms without the monitor, and sums that keep the pages fast |
+| `incident_owner`, `incident_note`, `incident_by_hand`, `incident_guide`, `incident_false_positive` | what people do about an incident: assigned to, notes, mitigations done by hand or not required, ticked steps, no attack |
 | `report`, `user_settings`, `owner_assignment` | reports, choices of a person, owners set by hand |
 | `console_ispm_*`, `scanner_seen` | our side of posture, beside your `ispm_*` tables |
 | Registry: `user_session`, `refresh_token`, `sso_state`, `audit_log`, `schema_migration` | sign-in and the audit log. Your `refresh_tokens` stays as it is and is not used |

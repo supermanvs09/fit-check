@@ -13,21 +13,136 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 - ITDR may be in another database: `NHI_ITDR_DB_NAME`. Another schema name or tenant id: `itdr_schema` and `itdr_tenant_id` in `tenant.settings`. The other tables have to be in the main database.
 - `nhi check -workspace <slug>` shows what was found and what does not fit.
 
+## All new tables, and what each one is for
+
+### Ours: `nhi migrate` makes them
+
+56 tables, measured on the schema of `schema_info.txt`: 51 in the schema of the company, 5 beside `tenant`. No other service has to write to them. The backend shows a company only once they are there.
+
+**Incident page (5)**
+
+| Table | What it is for |
+|---|---|
+| `incident_owner` | who an incident is assigned to, by whom, when |
+| `incident_note` | findings and notes that people write |
+| `incident_by_hand` | a mitigation that a person carried out, or that an administrator marked Not required, with the reason |
+| `incident_guide` | which of the seven steps of the guided investigation are ticked, by whom, when |
+| `incident_false_positive` | incidents that were no attack: reason, by whom, when |
+
+**Sign-in and audit (5, beside `tenant`)**
+
+| Table | What it is for |
+|---|---|
+| `user_session` | who is signed in, from where, until when |
+| `refresh_token` | keeps a session alive; only a hash of the token |
+| `sso_state` | one sign-in through SSO while it is under way |
+| `audit_log` | who did what, and when |
+| `schema_migration` | which migration files were run |
+
+**Fixes under Remediation (5)**
+
+| Table | What it is for |
+|---|---|
+| `remediation_guides` | the text of a guided fix for each guardrail |
+| `remediation_plans` | one fix: what, for which findings, how far it is |
+| `remediation_approvals` | who approved or refused it |
+| `remediation_events` | its history |
+| `remediation_runs` | every one-click run, and every undo |
+
+**Investigations (3)**
+
+| Table | What it is for |
+|---|---|
+| `investigation` | one case with its status and result |
+| `investigation_subject` | the identities in it |
+| `investigation_note` | its notes and evidence |
+
+**Alerts, activity and Genome (9)**
+
+| Table | What it is for |
+|---|---|
+| `alert` | the alerts of the dashboard itself |
+| `alert_decision` | what people decided about an alert of the genome monitor. The monitor's own row stays as it is |
+| `activity_event`, `activity_event_default` | the log of what identities did, for platforms the monitor does not cover. One part per month |
+| `activity_daily` | the same added up per day, so that the pages open fast |
+| `behaviour_baseline` | what is normal for an identity, for those platforms |
+| `behaviour_anomaly` | what was not normal |
+| `monitor_habit` | active hours and networks of an identity, worked out from the monitor's tables |
+| `monitor_seen` | how far the monitor's events were added up |
+
+**Discovery (6)**
+
+| Table | What it is for |
+|---|---|
+| `access_role` | roles |
+| `role_assignment` | who has which role |
+| `directory_group` | groups |
+| `group_member` | who is in which group |
+| `object_change` | what each sync found new, changed or gone: the Changes page |
+| `code_repository` | which code was scanned, so that "nothing found" is not mixed up with "never scanned" |
+
+Roles, groups and Changes stay empty until a collector writes them.
+
+**Posture (18)**
+
+Your scanner already has tables called `ispm_…`. Ours are called `console_ispm_…`, so yours stay as they are.
+
+| Table | What it is for |
+|---|---|
+| `console_ispm_rule_weights` | the guardrails: weight, severity, on or off |
+| `console_ispm_pillars`, `console_ispm_categories`, `console_ispm_subject_types` | how they are grouped, and for which kind of identity |
+| `console_ispm_nhi_findings`, `console_ispm_finding_history` | the findings, and every change of their status |
+| `console_ispm_subject_checks` | passed or failed, for each identity and guardrail |
+| `console_ispm_rule_evaluations` | how many were looked at and failed, for each guardrail |
+| `console_ispm_subject_posture` | the score of each identity now |
+| `console_ispm_subject_posture_hourly`, `console_ispm_subject_posture_daily`, `console_ispm_subject_posture_daily_default` | the score over time |
+| `console_ispm_posture_snapshots`, `console_ispm_nhi_dashboard_cache` | the totals on Home and Posture, over time |
+| `console_ispm_scan_history` | every scan |
+| `console_ispm_subject_links` | what an identity can reach: Access graph and Blast Radius |
+| `console_ispm_scope_registry` | outside accounts that are trusted |
+| `console_ispm_connection_settings` | settings of a connection: one-click fixes, approvals needed |
+
+**The rest (5)**
+
+| Table | What it is for |
+|---|---|
+| `leak_decision` | what was done about an exposed secret, and why |
+| `scanner_seen` | which scan of your posture scanner was taken over last |
+| `owner_assignment` | an owner that a person set. The next sync does not overwrite it |
+| `user_settings` | chosen platforms and other choices of a person |
+| `report` | reports that were made |
+
+### Wanted from the ITDR team
+
+These are not there as far as we know, and we do not make them, because they belong to the threat detection. The names are proposals. The page works without them; the part in the last column is simply not shown.
+
+| Table or column | What it has to hold | What it is for |
+|---|---|---|
+| `itdr_test_correlated_incidents.sla_due_at` (time) | by when an answer is due | "SLA breached" in the timeline |
+| `itdr_test_incident_activity.status` | `COMPLETED`, `IN_PROGRESS` or `FAILED` | the column Status in Alerts Raised |
+| `itdr_test_alerts.log_source` | Authentication, Honeypot and so on | the source in the timeline |
+| new table `itdr_test_mitigation_evidence` | `mitigation_id`, `event_id`, `seen_at`, `text` | "Observed in logs" at a mitigation |
+| new table `itdr_test_blast_objects` | `incident_id`, `object_name`, `object_type`, `state` (suspected or verified unaffected), `reason`, `checked_at` | "Suspected" and "Verified unaffected" in Blast Radius |
+| `itdr_test_correlated_incidents`: `playbook`, `ticket_id` | the playbook that ran, the number of the ticket | the line under Mitigation |
+
+The first three are read as soon as the column is there. The other three also need a small change in the dashboard.
+
 ## Incident page: which table fills which tab
 
-`…` stands for `itdr_test_`. All of these tables belong to the threat detection (ITDR). One incident is one row in `…correlated_incidents`; everything else is found by its `incident_id`.
+`…` stands for `itdr_test_`. These tables belong to the threat detection (ITDR). One incident is one row in `…correlated_incidents`; everything else is found by its `incident_id`.
 
 | Mark | Meaning |
 |---|---|
 | **Known** | the ITDR document names this table and column |
 | **Confirm** | the table is known, the name of the column is not. The backend tries the likely names; one that is not there leaves a blank |
+| **Ours** | saved in a table of our dashboard, nothing is needed from you |
 | **Missing** | none of the documents we have names a table for it |
 
 | Tab | Main table | Also read |
 |---|---|---|
 | Top of the page | `…correlated_incidents` | |
-| Investigation | `…alerts` | `…incident_activity`, `incident_assigns` |
-| Mitigation | `…incident_mitigations` | `…incident_activity` |
+| Investigation | `…alerts` | `…incident_activity`, and ours: `incident_owner`, `incident_guide`, `incident_note` |
+| Mitigation | `…incident_mitigations` | ours: `incident_by_hand` |
 | MITRE Attack Map | `…alerts` | nothing; the map is worked out, not stored |
 | Blast Radius | `…alerts`, `…movement_hops` | `…incident_mitigations`, `principal`, `ispm_subject_links` |
 | Triggered Events | `…alerts` | |
@@ -42,7 +157,7 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 | Critical activity | the same: `critical_activity_count` | Known |
 | Detected | the same: `first_seen` | Confirm |
 | Resolved, by whom | the same: `resolved_at`, `resolved_by` | Confirm |
-| False Positive | which value of `status` it writes, and where the reason goes | Missing |
+| False Positive | `incident_false_positive`. The row of the ITDR stays as it is | Ours |
 
 ### 1. Investigation
 
@@ -55,10 +170,11 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 | Timeline: time, title, text | `…alerts`: `first_seen`, `rule_name`, `description` | Confirm |
 | Timeline: source (Authentication, Honeypot) | `…alerts`: `log_source` or `rule_category` | Confirm |
 | Timeline: machine | `…alerts`: `entities` (JSON) | Known, its keys to confirm |
-| SLA breached | worked out from `priority`, first time and `status` | Missing: the hours for each priority |
-| Owner | `incident_assigns`: `user_id`, `assigned_at`. Our dashboard keeps its own in `incident_owner` | Known |
+| SLA breached | `…correlated_incidents`: `sla_due_at`. Shown when it has passed; without the column nothing is shown | Missing |
+| Owner | `incident_owner`. The ITDR has `incident_assigns`, which we do not write | Ours |
 | Guided investigation, the steps | fixed text, no table needed | |
-| Guided investigation, what is ticked, by whom, when | | Missing: a small table of ours |
+| Guided investigation, what is ticked, by whom, when | `incident_guide` | Ours |
+| Findings and notes | `incident_note` | Ours |
 
 ### 2. Mitigation
 
@@ -69,8 +185,8 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 | Name, text, target | the same: `action_name`, `description`, `target_name` | Confirm |
 | Time, by whom, result | the same: `executed_at`, `executed_by`, `result` | Confirm |
 | Cannot be resolved yet | counted: every row of the incident that is not `EXECUTED` | Known |
-| Confirm & Execute | carried out by the ITDR backend, which writes the result and a row in `…incident_activity`. Our dashboard only marks an action as done by hand, in `incident_by_hand` | Known |
-| Not required, by an admin | which `status`, and the reason | Missing |
+| Confirm & Execute | carried out by the ITDR backend, which writes the result and a row in `…incident_activity`. Our dashboard has no such button: it marks an action as done by hand, in `incident_by_hand` | Ours |
+| Not required, by an admin | `incident_by_hand`: `not_required`, with the reason | Ours |
 | Observed in logs (event 4724 and so on) | the link from a mitigation to the log event that proves it | Missing |
 | Playbook, ticket number | | Missing |
 
@@ -114,7 +230,7 @@ The ITDR document says that this tab reads no incident table: a separate service
 |---|---|---|
 | Notification | `…incident_activity`: `message` or `activity_type` | Confirm |
 | Timeline | the same: `created_at` | Confirm |
-| Completed, In Progress | the same: is there a `status`? | Missing |
+| Completed, In Progress | the same: `status`. Without it the column is not shown | Missing |
 
 The bell uses another table, `incident_notifications`. It is not what this tab shows.
 
@@ -122,13 +238,13 @@ The bell uses another table, `incident_notifications`. It is not what this tab s
 
 1. The `CREATE TABLE` of `…correlated_incidents`, `…alerts`, `…incident_mitigations`, `…incident_activity` and `…movement_hops`. That settles every "Confirm".
 2. One example of `entities`.
-3. Where these are stored, or that they are not yet: False Positive, Not required, Observed in logs, playbook and ticket, SLA hours, status of a notification, suspected and verified unaffected.
+3. Whether the tables and columns under [Wanted from the ITDR team](#wanted-from-the-itdr-team) exist already under another name, or can be added.
 
 ## Why a migration, and what it does
 
 The dashboard saves things of its own: sessions, audit log, fixes, approvals, investigations, reports, incident notes. Measured on the schema of `schema_info.txt`:
 
-- 55 new tables
+- 56 new tables, listed under [All new tables](#all-new-tables-and-what-each-one-is-for)
 - 64 optional columns in 9 tables: `platform_connection`, `principal`, `credential`, `entitlement`, `binding`, `resource`, `secret_finding`, `sync_run`, `dashboard_user`
 - `principal_id` may be empty afterwards in `credential` and `entitlement`
 - no row and no column is removed

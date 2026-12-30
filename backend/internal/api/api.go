@@ -151,6 +151,7 @@ func (a *API) Handler() http.Handler {
 	on("GET /incidents/{id}", authz.Read, "INCIDENT_LOAD_FAILED", a.incident)
 	on("POST /incidents/actions", authz.Write, "INCIDENT_SAVE_FAILED", a.actOnIncidents)
 	on("POST /incidents/{id}/steps/{step}", authz.Write, "INCIDENT_SAVE_FAILED", a.doneByHand)
+	on("POST /incidents/{id}/guide/{step}", authz.Write, "INCIDENT_SAVE_FAILED", a.tickGuide)
 	on("GET /incidents/accounts", authz.Read, "INCIDENTS_LOAD_FAILED", a.affected)
 	on("GET /incidents/critical", authz.Read, "INCIDENTS_LOAD_FAILED", a.criticalActivity)
 	on("GET /incidents/rules", authz.Read, "RULES_LOAD_FAILED", a.triggered)

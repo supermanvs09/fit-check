@@ -170,14 +170,19 @@ Read from the tables of your threat detection, see [DATA.md](DATA.md#threat-dete
 | GET | `/incidents` | read |
 | GET | `/incidents/{id}` | read |
 | POST | `/incidents/actions` | write |
-| POST | `/incidents/{id}/steps/{step}` | write |
+| POST | `/incidents/{id}/steps/{step}` | write; `not_required` needs an administrator |
+| POST | `/incidents/{id}/guide/{step}` | write |
 | GET | `/incidents/accounts` | read |
 | GET | `/incidents/critical` | read |
 | GET | `/incidents/rules` | read |
 | GET | `/incidents/rules/{id}` | read |
 | POST | `/incidents/rules/actions` | write |
 
-`/incidents/{id}` carries the whole page: `alerts`, `actions` (mitigations), `accounts`, `hops`, `events`, `related`, `story` (the attacks that were seen, in order) and `next` (what usually follows, see [ATTACKS.md](ATTACKS.md)). An incident can be resolved only when every mitigation is `EXECUTED` or somebody said that it was done by hand.
+`/incidents/{id}` carries the whole page: `alerts`, `actions` (mitigations), `accounts`, `hops`, `events`, `related`, `story` (the attacks that were seen, in order) and `next` (what usually follows, see [ATTACKS.md](ATTACKS.md)). An incident can be resolved only when every mitigation is `EXECUTED` or somebody said that it was done by hand or is not required.
+
+It also carries `due_at` (by when an answer is due, where the threat detection says so) and `guide` (the ticked steps of the guided investigation: `confirm`, `timeline`, `source`, `changes`, `contain`, `passwords`, `findings`).
+
+`/incidents/actions` takes `ids` and an `action`: `assign`, `note`, `resolve`, `false_positive` (needs a `note` with the reason) and `reopen` (only for a false positive). `/steps/{step}` takes `done`, `not_required` and `note`; `/guide/{step}` takes `done`.
 
 ## Leaked secrets
 

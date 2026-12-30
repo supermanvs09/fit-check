@@ -17,7 +17,7 @@ let state = { who: "", done: [] as Done[] }, clock = 0, start: Promise<void> | n
 export const now = () => clock || Date.now();
 export const iso = (t = now()) => new Date(t).toISOString();
 export const me = (): Row => find("users", core.people_[state.who])!;
-const GRANTS: Record<string, string[]> = { read: ["admin", "operator", "analyst", "viewer"], export: ["admin", "operator", "analyst", "viewer"], write: ["admin", "analyst"], operate: ["admin", "analyst"], approve: ["admin", "operator"], policies: ["admin", "operator"], integrations: ["admin"], exposure: ["admin"], users: ["admin"], "audit.all": ["admin", "operator"] };
+const GRANTS: Record<string, string[]> = { read: ["admin", "operator", "analyst", "viewer"], export: ["admin", "operator", "analyst", "viewer"], write: ["admin", "analyst"], operate: ["admin", "analyst"], approve: ["admin", "operator"], policies: ["admin", "operator"], integrations: ["admin"], exposure: ["admin"], users: ["admin"], waive: ["admin"], "audit.all": ["admin", "operator"] };
 export const may = (c: string) => GRANTS[c].includes(me().role);
 let last = 100_000;
 export const id = (kind: string) => `${kind}-example${++last}`;

@@ -1,106 +1,106 @@
 ﻿Name,Platform,Type,Connection,Owner,Environment,Privileged,Last used,First seen,Score
-guest,RabbitMQ,User,Task queue,,production,Yes,2026-12-29T16:34:00Z,2026-09-30T20:26:00Z,41
-ops-automation,Vault,AppRole,vault-prod,Platform,production,No,2026-12-29T13:46:00Z,2026-09-30T20:22:00Z,41
-helpdesk-automation,Okta,Service app,Aster Okta,,production,No,2026-06-10T20:34:00Z,2026-09-30T20:17:00Z,52
-data-breakglass,AWS,IAM role,Data platform,Security,production,Yes,2025-12-04T20:34:00Z,2026-09-30T20:15:00Z,54
-github-actions-deploy,AWS,IAM role,Production,Platform,production,No,2026-12-29T10:10:00Z,2026-09-30T20:14:00Z,54
-legacy-admin,AWS,IAM role,Production,Platform,production,Yes,2026-04-15T20:34:00Z,2026-09-30T20:14:00Z,54
-web-build,AWS,CodeBuild project,Production,Platform,production,No,2026-12-29T12:58:00Z,2026-09-30T20:14:00Z,54
-code-review-assistant,GitHub,GitHub App,aster-retail,,,No,2026-12-29T20:10:00Z,2026-09-30T20:23:00Z,61
-support-console,AWS,EC2 instance,Production,Storefront,production,No,2026-12-29T08:34:00Z,2026-09-30T20:14:00Z,61
-support-tools,AWS,IAM role,Production,Storefront,production,No,2026-12-29T16:10:00Z,2026-09-30T20:14:00Z,61
-argocd-controller,Kubernetes,Service account,prod-eks-1,Platform,production,Yes,2026-12-29T14:58:00Z,2026-09-30T20:19:00Z,66
-bastion-old,AWS,EC2 instance,Production,,production,No,2026-12-29T18:10:00Z,2026-09-30T20:14:00Z,66
-platform-shared,AWS,IAM role,Production,,production,No,2026-12-29T18:58:00Z,2026-09-30T20:14:00Z,66
-default,Kubernetes,Service account,prod-eks-1,Logistics,production,No,2026-12-29T09:46:00Z,2026-09-30T20:19:00Z,68
-argocd-application-controller,Kubernetes,Workload,prod-eks-1,Platform,production,No,,2026-09-30T20:19:00Z,70
-automation,Jenkins,User,Build server,Platform,production,Yes,2026-12-29T07:22:00Z,2026-09-30T20:21:00Z,70
-customer-export,Ping,Worker app,Customer sign-in,Marketing,production,Yes,2026-12-28T11:22:00Z,2026-09-30T20:18:00Z,70
-kafka-admin,Kafka,Principal,events-prod,Platform,production,Yes,2026-12-29T13:46:00Z,2026-09-30T20:24:00Z,70
-migrator,PostgreSQL,Login role,orders-db,Platform,production,Yes,2026-12-29T06:10:00Z,2026-09-30T20:25:00Z,70
-svc-okta-terraform,Okta,Service user,Aster Okta,Platform,production,Yes,2026-12-29T10:10:00Z,2026-09-30T20:17:00Z,70
-svc-terraform,AWS,IAM user,Production,Platform,production,Yes,2026-12-29T13:46:00Z,2026-09-30T20:14:00Z,70
-terraform-azure,Entra,Service principal,Aster Entra ID,Platform,production,Yes,2026-12-29T06:10:00Z,2026-09-30T20:16:00Z,70
-connect,Kafka,Principal,events-prod,Data,production,No,2026-12-29T04:34:00Z,2026-09-30T20:24:00Z,71
-customer-portal,Entra,App registration,Aster Entra ID,Storefront,production,No,2026-12-29T17:46:00Z,2026-09-30T20:16:00Z,71
-svc-jenkins-deploy,AWS,IAM user,Production,Platform,production,No,2026-12-29T07:22:00Z,2026-09-30T20:14:00Z,71
-checkout-web,AWS,ECS task,Production,Storefront,production,No,2026-12-29T08:34:00Z,2026-09-30T20:14:00Z,75
-checkout-web,AWS,IAM role,Production,Storefront,production,No,2026-12-29T17:46:00Z,2026-09-30T20:14:00Z,75
-nightly-tests,Jenkins,Pipeline,Build server,,production,No,2026-12-29T17:22:00Z,2026-09-30T20:21:00Z,75
-price-feed,AWS,Lambda function,Production,,production,No,2026-12-29T12:58:00Z,2026-09-30T20:14:00Z,75
-svc-legacy-sftp,AWS,IAM user,Production,Logistics,production,No,2026-03-10T20:34:00Z,2026-09-30T20:14:00Z,75
-etl_loader,PostgreSQL,Login role,orders-db,Data,production,No,2026-12-29T08:34:00Z,2026-09-30T20:25:00Z,80
-asset-sync,AWS,Lambda function,Production,Storefront,production,No,2026-12-29T12:10:00Z,2026-09-30T20:14:00Z,84
-catalog-import,AWS,Lambda function,Production,Logistics,production,No,2026-12-29T10:10:00Z,2026-09-30T20:14:00Z,84
-external-secrets,Kubernetes,Workload,prod-eks-1,Platform,production,No,,2026-09-30T20:19:00Z,84
-external-secrets,Kubernetes,Service account,prod-eks-1,Platform,production,No,2026-12-29T17:22:00Z,2026-09-30T20:19:00Z,84
-infra-apply,Jenkins,Pipeline,Build server,Platform,production,No,2026-12-29T16:58:00Z,2026-09-30T20:21:00Z,84
-invoice-approval,Entra,App registration,Aster Entra ID,Finance,production,No,2026-12-29T04:58:00Z,2026-09-30T20:16:00Z,84
-mi-app-secrets,Entra,Managed identity,Aster Entra ID,Platform,production,No,2026-12-29T13:46:00Z,2026-09-30T20:16:00Z,84
-ml-training,AWS,IAM role,Data platform,Data,production,No,2026-12-29T18:58:00Z,2026-09-30T20:15:00Z,84
-order-worker,AWS,ECS task,Production,Logistics,production,No,2026-12-29T08:10:00Z,2026-09-30T20:14:00Z,84
-order-worker,AWS,IAM role,Production,Logistics,production,No,2026-12-29T10:10:00Z,2026-09-30T20:14:00Z,84
-partner-feed,AWS,IAM role,Production,Logistics,production,No,2026-12-29T14:58:00Z,2026-09-30T20:14:00Z,84
-payments-release,Jenkins,Pipeline,Build server,Payments,production,No,2026-12-29T04:34:00Z,2026-09-30T20:21:00Z,84
-price-import,Kubernetes,Workload,prod-eks-1,Logistics,production,No,,2026-09-30T20:19:00Z,84
-release-bot,Jenkins,User,Build server,Platform,production,No,2026-12-29T16:58:00Z,2026-09-30T20:21:00Z,84
-returns-portal,AWS,Lambda function,Production,Storefront,production,No,2026-12-29T14:34:00Z,2026-12-09T20:14:00Z,84
-reviews-api,Kong,Service,Public API gateway,Storefront,production,No,2026-12-29T14:58:00Z,2026-09-30T20:20:00Z,84
-session-cleaner,AWS,Lambda function,Production,Platform,production,No,2026-12-29T06:10:00Z,2026-09-30T20:14:00Z,84
-sitemap,Kubernetes,Workload,prod-eks-1,Logistics,production,No,,2026-09-30T20:19:00Z,84
-stock-alerts,AWS,Lambda function,Production,Logistics,production,No,2026-12-29T10:10:00Z,2026-09-30T20:14:00Z,84
-stock-sync,Kubernetes,Workload,prod-eks-1,Logistics,production,No,,2026-09-30T20:19:00Z,84
-teams-alert-bot,Entra,App registration,Aster Entra ID,Security,production,No,2026-12-29T18:34:00Z,2026-09-30T20:16:00Z,84
-training-node,AWS,EC2 instance,Data platform,Data,production,No,2026-12-29T12:34:00Z,2026-09-30T20:15:00Z,84
-web-release,Jenkins,Pipeline,Build server,Storefront,production,No,2026-12-29T08:10:00Z,2026-09-30T20:21:00Z,84
-price-comparison,Kong,Consumer,Public API gateway,,production,No,2026-12-29T08:34:00Z,2026-09-30T20:20:00Z,87
-loyalty-export,AWS,IAM role,Production,Marketing,production,No,2026-12-29T12:10:00Z,2026-09-30T20:14:00Z,91
-old-reports/build.yml,GitHub,Workflow,aster-retail,Data,,No,2026-02-02T20:34:00Z,2026-09-30T20:23:00Z,91
-marketplace-partner,Kong,Consumer,Public API gateway,Logistics,production,No,2026-12-29T10:10:00Z,2026-09-30T20:20:00Z,92
-analytics,Kafka,Principal,events-prod,Data,production,No,2026-12-29T10:34:00Z,2026-09-30T20:24:00Z,96
-aster-bot,GitHub,Machine user,aster-retail,Platform,,No,2026-12-29T07:46:00Z,2026-09-30T20:23:00Z,96
-mobile-app,Kong,Consumer,Public API gateway,Storefront,production,No,2026-12-29T04:34:00Z,2026-09-30T20:20:00Z,96
-reporting,PostgreSQL,Login role,orders-db,Finance,production,No,2026-12-29T04:58:00Z,2026-09-30T20:25:00Z,96
-bi-dashboards,AWS,IAM role,Data platform,Finance,production,No,2026-12-29T04:58:00Z,2026-09-30T20:15:00Z,100
-cart,Kubernetes,Workload,prod-eks-1,Storefront,production,No,,2026-09-30T20:19:00Z,100
-cart,Kubernetes,Service account,prod-eks-1,Storefront,production,No,,2026-09-30T20:19:00Z,100
-customer-notices,AWS,Lambda function,Production,Marketing,production,No,2026-12-29T06:34:00Z,2026-09-30T20:14:00Z,100
-datadog-integration,AWS,IAM role,Production,Platform,production,No,2026-12-29T07:22:00Z,2026-09-30T20:14:00Z,100
-fraud-check,Ping,Worker app,Customer sign-in,Payments,production,No,2026-12-28T15:46:00Z,2026-09-30T20:18:00Z,100
-frontend,Kubernetes,Workload,prod-eks-1,Storefront,production,No,,2026-09-30T20:19:00Z,100
-hr-sync,Entra,Service principal,Aster Entra ID,Finance,production,No,2026-12-29T06:58:00Z,2026-09-30T20:16:00Z,100
-image-resizer,AWS,Lambda function,Production,Storefront,production,No,2026-12-29T18:58:00Z,2026-09-30T20:14:00Z,100
-image-resizer,AWS,IAM role,Production,Storefront,production,No,2026-12-29T11:46:00Z,2026-09-30T20:14:00Z,100
-invoice-worker,RabbitMQ,User,Task queue,Finance,production,No,2026-12-29T09:46:00Z,2026-09-30T20:26:00Z,100
-lake-compact,AWS,Lambda function,Data platform,Data,production,No,2026-12-29T07:46:00Z,2026-09-30T20:15:00Z,100
-lake-ingest,AWS,Lambda function,Data platform,Data,production,No,2026-12-29T10:58:00Z,2026-09-30T20:15:00Z,100
-mail-worker,RabbitMQ,User,Task queue,Marketing,production,No,2026-12-29T13:22:00Z,2026-09-30T20:26:00Z,100
-mi-github-deploy,Entra,Managed identity,Aster Entra ID,Platform,production,No,2026-12-29T17:22:00Z,2026-09-30T20:16:00Z,100
-mobile-login,Ping,OAuth client,Customer sign-in,Storefront,production,No,2026-12-28T09:22:00Z,2026-09-30T20:18:00Z,100
-nightly-backup,AWS,IAM role,Production,Platform,production,No,2026-12-29T08:10:00Z,2026-09-30T20:14:00Z,100
-nightly-backup,AWS,Lambda function,Production,Platform,production,No,2026-12-29T17:22:00Z,2026-09-30T20:14:00Z,100
-notifications,AWS,IAM role,Production,Marketing,production,No,2026-12-29T16:58:00Z,2026-09-30T20:14:00Z,100
-okta-provisioning,Entra,Service principal,Aster Entra ID,Security,production,No,2026-12-29T19:22:00Z,2026-09-30T20:16:00Z,100
-order-worker,Vault,AppRole,vault-prod,Logistics,production,No,2026-12-29T09:46:00Z,2026-09-30T20:22:00Z,100
-orders-api,Kong,Service,Public API gateway,Logistics,production,No,2026-12-29T13:46:00Z,2026-09-30T20:20:00Z,100
-orders-producer,Kafka,Principal,events-prod,Logistics,production,No,2026-12-29T15:46:00Z,2026-09-30T20:24:00Z,100
-orders_app,PostgreSQL,Login role,orders-db,Logistics,production,No,2026-12-29T12:10:00Z,2026-09-30T20:25:00Z,100
-payments-api,Vault,AppRole,vault-prod,Payments,production,No,2026-12-29T17:22:00Z,2026-09-30T20:22:00Z,100
-payments-api,AWS,ECS task,Production,Payments,production,No,2026-12-29T14:58:00Z,2026-09-30T20:14:00Z,100
-payments-api,AWS,IAM role,Production,Payments,production,No,2026-12-29T04:58:00Z,2026-09-30T20:14:00Z,100
-payments-consumer,Kafka,Principal,events-prod,Payments,production,No,2026-12-29T12:34:00Z,2026-09-30T20:24:00Z,100
-payments_app,PostgreSQL,Login role,orders-db,Payments,production,No,2026-12-29T07:46:00Z,2026-09-30T20:25:00Z,100
-products-api,Kong,Service,Public API gateway,Storefront,production,No,2026-12-29T13:46:00Z,2026-09-30T20:20:00Z,100
-prometheus,Kubernetes,Service account,prod-eks-1,Platform,production,No,2026-12-29T06:58:00Z,2026-09-30T20:19:00Z,100
-prometheus,Kubernetes,Workload,prod-eks-1,Platform,production,No,,2026-09-30T20:19:00Z,100
-renovate,GitHub,GitHub App,aster-retail,Platform,,No,2026-12-29T08:34:00Z,2026-09-30T20:23:00Z,100
-shop-frontend,Kubernetes,Service account,prod-eks-1,Storefront,production,No,2026-12-29T07:46:00Z,2026-09-30T20:19:00Z,100
-shop-login,Ping,OAuth client,Customer sign-in,Storefront,production,No,2026-12-28T09:46:00Z,2026-09-30T20:18:00Z,100
-siem-log-reader,Okta,API service integration,Aster Okta,Security,production,No,2026-12-29T15:22:00Z,2026-09-30T20:17:00Z,100
-svc-report-mailer,AWS,IAM user,Production,Finance,production,No,2026-12-29T20:10:00Z,2026-09-30T20:14:00Z,100
-svc-tableau,AWS,IAM user,Data platform,Finance,production,No,2026-12-29T05:22:00Z,2026-09-30T20:15:00Z,100
-thumbnailer,RabbitMQ,User,Task queue,Storefront,production,No,2026-12-29T17:46:00Z,2026-09-30T20:26:00Z,100
-warehouse-loader,AWS,IAM role,Data platform,Data,production,No,2026-12-29T14:10:00Z,2026-09-30T20:15:00Z,100
-warehouse-scanner,Kong,Consumer,Public API gateway,Logistics,production,No,2026-12-29T08:34:00Z,2026-09-30T20:20:00Z,100
-web/deploy.yml,GitHub,Workflow,aster-retail,Storefront,,No,2026-12-29T10:58:00Z,2026-09-30T20:23:00Z,100
-workday-sync,Okta,Service app,Aster Okta,Finance,production,No,2026-12-29T05:46:00Z,2026-09-30T20:17:00Z,100
+guest,RabbitMQ,User,Task queue,,production,Yes,2026-12-30T03:09:00Z,2026-10-01T07:01:00Z,41
+ops-automation,Vault,AppRole,vault-prod,Platform,production,No,2026-12-30T00:21:00Z,2026-10-01T06:57:00Z,41
+helpdesk-automation,Okta,Service app,Aster Okta,,production,No,2026-06-11T07:09:00Z,2026-10-01T06:52:00Z,52
+data-breakglass,AWS,IAM role,Data platform,Security,production,Yes,2025-12-05T07:09:00Z,2026-10-01T06:50:00Z,54
+github-actions-deploy,AWS,IAM role,Production,Platform,production,No,2026-12-29T20:45:00Z,2026-10-01T06:49:00Z,54
+legacy-admin,AWS,IAM role,Production,Platform,production,Yes,2026-04-16T07:09:00Z,2026-10-01T06:49:00Z,54
+web-build,AWS,CodeBuild project,Production,Platform,production,No,2026-12-29T23:33:00Z,2026-10-01T06:49:00Z,54
+code-review-assistant,GitHub,GitHub App,aster-retail,,,No,2026-12-30T06:45:00Z,2026-10-01T06:58:00Z,61
+support-console,AWS,EC2 instance,Production,Storefront,production,No,2026-12-29T19:09:00Z,2026-10-01T06:49:00Z,61
+support-tools,AWS,IAM role,Production,Storefront,production,No,2026-12-30T02:45:00Z,2026-10-01T06:49:00Z,61
+argocd-controller,Kubernetes,Service account,prod-eks-1,Platform,production,Yes,2026-12-30T01:33:00Z,2026-10-01T06:54:00Z,66
+bastion-old,AWS,EC2 instance,Production,,production,No,2026-12-30T04:45:00Z,2026-10-01T06:49:00Z,66
+platform-shared,AWS,IAM role,Production,,production,No,2026-12-30T05:33:00Z,2026-10-01T06:49:00Z,66
+default,Kubernetes,Service account,prod-eks-1,Logistics,production,No,2026-12-29T20:21:00Z,2026-10-01T06:54:00Z,68
+argocd-application-controller,Kubernetes,Workload,prod-eks-1,Platform,production,No,,2026-10-01T06:54:00Z,70
+automation,Jenkins,User,Build server,Platform,production,Yes,2026-12-29T17:57:00Z,2026-10-01T06:56:00Z,70
+customer-export,Ping,Worker app,Customer sign-in,Marketing,production,Yes,2026-12-28T21:57:00Z,2026-10-01T06:53:00Z,70
+kafka-admin,Kafka,Principal,events-prod,Platform,production,Yes,2026-12-30T00:21:00Z,2026-10-01T06:59:00Z,70
+migrator,PostgreSQL,Login role,orders-db,Platform,production,Yes,2026-12-29T16:45:00Z,2026-10-01T07:00:00Z,70
+svc-okta-terraform,Okta,Service user,Aster Okta,Platform,production,Yes,2026-12-29T20:45:00Z,2026-10-01T06:52:00Z,70
+svc-terraform,AWS,IAM user,Production,Platform,production,Yes,2026-12-30T00:21:00Z,2026-10-01T06:49:00Z,70
+terraform-azure,Entra,Service principal,Aster Entra ID,Platform,production,Yes,2026-12-29T16:45:00Z,2026-10-01T06:51:00Z,70
+connect,Kafka,Principal,events-prod,Data,production,No,2026-12-29T15:09:00Z,2026-10-01T06:59:00Z,71
+customer-portal,Entra,App registration,Aster Entra ID,Storefront,production,No,2026-12-30T04:21:00Z,2026-10-01T06:51:00Z,71
+svc-jenkins-deploy,AWS,IAM user,Production,Platform,production,No,2026-12-29T17:57:00Z,2026-10-01T06:49:00Z,71
+checkout-web,AWS,ECS task,Production,Storefront,production,No,2026-12-29T19:09:00Z,2026-10-01T06:49:00Z,75
+checkout-web,AWS,IAM role,Production,Storefront,production,No,2026-12-30T04:21:00Z,2026-10-01T06:49:00Z,75
+nightly-tests,Jenkins,Pipeline,Build server,,production,No,2026-12-30T03:57:00Z,2026-10-01T06:56:00Z,75
+price-feed,AWS,Lambda function,Production,,production,No,2026-12-29T23:33:00Z,2026-10-01T06:49:00Z,75
+svc-legacy-sftp,AWS,IAM user,Production,Logistics,production,No,2026-03-11T07:09:00Z,2026-10-01T06:49:00Z,75
+etl_loader,PostgreSQL,Login role,orders-db,Data,production,No,2026-12-29T19:09:00Z,2026-10-01T07:00:00Z,80
+asset-sync,AWS,Lambda function,Production,Storefront,production,No,2026-12-29T22:45:00Z,2026-10-01T06:49:00Z,84
+catalog-import,AWS,Lambda function,Production,Logistics,production,No,2026-12-29T20:45:00Z,2026-10-01T06:49:00Z,84
+external-secrets,Kubernetes,Service account,prod-eks-1,Platform,production,No,2026-12-30T03:57:00Z,2026-10-01T06:54:00Z,84
+external-secrets,Kubernetes,Workload,prod-eks-1,Platform,production,No,,2026-10-01T06:54:00Z,84
+infra-apply,Jenkins,Pipeline,Build server,Platform,production,No,2026-12-30T03:33:00Z,2026-10-01T06:56:00Z,84
+invoice-approval,Entra,App registration,Aster Entra ID,Finance,production,No,2026-12-29T15:33:00Z,2026-10-01T06:51:00Z,84
+mi-app-secrets,Entra,Managed identity,Aster Entra ID,Platform,production,No,2026-12-30T00:21:00Z,2026-10-01T06:51:00Z,84
+ml-training,AWS,IAM role,Data platform,Data,production,No,2026-12-30T05:33:00Z,2026-10-01T06:50:00Z,84
+order-worker,AWS,ECS task,Production,Logistics,production,No,2026-12-29T18:45:00Z,2026-10-01T06:49:00Z,84
+order-worker,AWS,IAM role,Production,Logistics,production,No,2026-12-29T20:45:00Z,2026-10-01T06:49:00Z,84
+partner-feed,AWS,IAM role,Production,Logistics,production,No,2026-12-30T01:33:00Z,2026-10-01T06:49:00Z,84
+payments-release,Jenkins,Pipeline,Build server,Payments,production,No,2026-12-29T15:09:00Z,2026-10-01T06:56:00Z,84
+price-import,Kubernetes,Workload,prod-eks-1,Logistics,production,No,,2026-10-01T06:54:00Z,84
+release-bot,Jenkins,User,Build server,Platform,production,No,2026-12-30T03:33:00Z,2026-10-01T06:56:00Z,84
+returns-portal,AWS,Lambda function,Production,Storefront,production,No,2026-12-30T01:09:00Z,2026-12-10T06:49:00Z,84
+reviews-api,Kong,Service,Public API gateway,Storefront,production,No,2026-12-30T01:33:00Z,2026-10-01T06:55:00Z,84
+session-cleaner,AWS,Lambda function,Production,Platform,production,No,2026-12-29T16:45:00Z,2026-10-01T06:49:00Z,84
+sitemap,Kubernetes,Workload,prod-eks-1,Logistics,production,No,,2026-10-01T06:54:00Z,84
+stock-alerts,AWS,Lambda function,Production,Logistics,production,No,2026-12-29T20:45:00Z,2026-10-01T06:49:00Z,84
+stock-sync,Kubernetes,Workload,prod-eks-1,Logistics,production,No,,2026-10-01T06:54:00Z,84
+teams-alert-bot,Entra,App registration,Aster Entra ID,Security,production,No,2026-12-30T05:09:00Z,2026-10-01T06:51:00Z,84
+training-node,AWS,EC2 instance,Data platform,Data,production,No,2026-12-29T23:09:00Z,2026-10-01T06:50:00Z,84
+web-release,Jenkins,Pipeline,Build server,Storefront,production,No,2026-12-29T18:45:00Z,2026-10-01T06:56:00Z,84
+price-comparison,Kong,Consumer,Public API gateway,,production,No,2026-12-29T19:09:00Z,2026-10-01T06:55:00Z,87
+loyalty-export,AWS,IAM role,Production,Marketing,production,No,2026-12-29T22:45:00Z,2026-10-01T06:49:00Z,91
+old-reports/build.yml,GitHub,Workflow,aster-retail,Data,,No,2026-02-03T07:09:00Z,2026-10-01T06:58:00Z,91
+marketplace-partner,Kong,Consumer,Public API gateway,Logistics,production,No,2026-12-29T20:45:00Z,2026-10-01T06:55:00Z,92
+analytics,Kafka,Principal,events-prod,Data,production,No,2026-12-29T21:09:00Z,2026-10-01T06:59:00Z,96
+aster-bot,GitHub,Machine user,aster-retail,Platform,,No,2026-12-29T18:21:00Z,2026-10-01T06:58:00Z,96
+mobile-app,Kong,Consumer,Public API gateway,Storefront,production,No,2026-12-29T15:09:00Z,2026-10-01T06:55:00Z,96
+reporting,PostgreSQL,Login role,orders-db,Finance,production,No,2026-12-29T15:33:00Z,2026-10-01T07:00:00Z,96
+bi-dashboards,AWS,IAM role,Data platform,Finance,production,No,2026-12-29T15:33:00Z,2026-10-01T06:50:00Z,100
+cart,Kubernetes,Workload,prod-eks-1,Storefront,production,No,,2026-10-01T06:54:00Z,100
+cart,Kubernetes,Service account,prod-eks-1,Storefront,production,No,,2026-10-01T06:54:00Z,100
+customer-notices,AWS,Lambda function,Production,Marketing,production,No,2026-12-29T17:09:00Z,2026-10-01T06:49:00Z,100
+datadog-integration,AWS,IAM role,Production,Platform,production,No,2026-12-29T17:57:00Z,2026-10-01T06:49:00Z,100
+fraud-check,Ping,Worker app,Customer sign-in,Payments,production,No,2026-12-29T02:21:00Z,2026-10-01T06:53:00Z,100
+frontend,Kubernetes,Workload,prod-eks-1,Storefront,production,No,,2026-10-01T06:54:00Z,100
+hr-sync,Entra,Service principal,Aster Entra ID,Finance,production,No,2026-12-29T17:33:00Z,2026-10-01T06:51:00Z,100
+image-resizer,AWS,IAM role,Production,Storefront,production,No,2026-12-29T22:21:00Z,2026-10-01T06:49:00Z,100
+image-resizer,AWS,Lambda function,Production,Storefront,production,No,2026-12-30T05:33:00Z,2026-10-01T06:49:00Z,100
+invoice-worker,RabbitMQ,User,Task queue,Finance,production,No,2026-12-29T20:21:00Z,2026-10-01T07:01:00Z,100
+lake-compact,AWS,Lambda function,Data platform,Data,production,No,2026-12-29T18:21:00Z,2026-10-01T06:50:00Z,100
+lake-ingest,AWS,Lambda function,Data platform,Data,production,No,2026-12-29T21:33:00Z,2026-10-01T06:50:00Z,100
+mail-worker,RabbitMQ,User,Task queue,Marketing,production,No,2026-12-29T23:57:00Z,2026-10-01T07:01:00Z,100
+mi-github-deploy,Entra,Managed identity,Aster Entra ID,Platform,production,No,2026-12-30T03:57:00Z,2026-10-01T06:51:00Z,100
+mobile-login,Ping,OAuth client,Customer sign-in,Storefront,production,No,2026-12-28T19:57:00Z,2026-10-01T06:53:00Z,100
+nightly-backup,AWS,Lambda function,Production,Platform,production,No,2026-12-30T03:57:00Z,2026-10-01T06:49:00Z,100
+nightly-backup,AWS,IAM role,Production,Platform,production,No,2026-12-29T18:45:00Z,2026-10-01T06:49:00Z,100
+notifications,AWS,IAM role,Production,Marketing,production,No,2026-12-30T03:33:00Z,2026-10-01T06:49:00Z,100
+okta-provisioning,Entra,Service principal,Aster Entra ID,Security,production,No,2026-12-30T05:57:00Z,2026-10-01T06:51:00Z,100
+order-worker,Vault,AppRole,vault-prod,Logistics,production,No,2026-12-29T20:21:00Z,2026-10-01T06:57:00Z,100
+orders-api,Kong,Service,Public API gateway,Logistics,production,No,2026-12-30T00:21:00Z,2026-10-01T06:55:00Z,100
+orders-producer,Kafka,Principal,events-prod,Logistics,production,No,2026-12-30T02:21:00Z,2026-10-01T06:59:00Z,100
+orders_app,PostgreSQL,Login role,orders-db,Logistics,production,No,2026-12-29T22:45:00Z,2026-10-01T07:00:00Z,100
+payments-api,AWS,IAM role,Production,Payments,production,No,2026-12-29T15:33:00Z,2026-10-01T06:49:00Z,100
+payments-api,Vault,AppRole,vault-prod,Payments,production,No,2026-12-30T03:57:00Z,2026-10-01T06:57:00Z,100
+payments-api,AWS,ECS task,Production,Payments,production,No,2026-12-30T01:33:00Z,2026-10-01T06:49:00Z,100
+payments-consumer,Kafka,Principal,events-prod,Payments,production,No,2026-12-29T23:09:00Z,2026-10-01T06:59:00Z,100
+payments_app,PostgreSQL,Login role,orders-db,Payments,production,No,2026-12-29T18:21:00Z,2026-10-01T07:00:00Z,100
+products-api,Kong,Service,Public API gateway,Storefront,production,No,2026-12-30T00:21:00Z,2026-10-01T06:55:00Z,100
+prometheus,Kubernetes,Service account,prod-eks-1,Platform,production,No,2026-12-29T17:33:00Z,2026-10-01T06:54:00Z,100
+prometheus,Kubernetes,Workload,prod-eks-1,Platform,production,No,,2026-10-01T06:54:00Z,100
+renovate,GitHub,GitHub App,aster-retail,Platform,,No,2026-12-29T19:09:00Z,2026-10-01T06:58:00Z,100
+shop-frontend,Kubernetes,Service account,prod-eks-1,Storefront,production,No,2026-12-29T18:21:00Z,2026-10-01T06:54:00Z,100
+shop-login,Ping,OAuth client,Customer sign-in,Storefront,production,No,2026-12-28T20:21:00Z,2026-10-01T06:53:00Z,100
+siem-log-reader,Okta,API service integration,Aster Okta,Security,production,No,2026-12-30T01:57:00Z,2026-10-01T06:52:00Z,100
+svc-report-mailer,AWS,IAM user,Production,Finance,production,No,2026-12-30T06:45:00Z,2026-10-01T06:49:00Z,100
+svc-tableau,AWS,IAM user,Data platform,Finance,production,No,2026-12-29T15:57:00Z,2026-10-01T06:50:00Z,100
+thumbnailer,RabbitMQ,User,Task queue,Storefront,production,No,2026-12-30T04:21:00Z,2026-10-01T07:01:00Z,100
+warehouse-loader,AWS,IAM role,Data platform,Data,production,No,2026-12-30T00:45:00Z,2026-10-01T06:50:00Z,100
+warehouse-scanner,Kong,Consumer,Public API gateway,Logistics,production,No,2026-12-29T19:09:00Z,2026-10-01T06:55:00Z,100
+web/deploy.yml,GitHub,Workflow,aster-retail,Storefront,,No,2026-12-29T21:33:00Z,2026-10-01T06:58:00Z,100
+workday-sync,Okta,Service app,Aster Okta,Finance,production,No,2026-12-29T16:21:00Z,2026-10-01T06:52:00Z,100

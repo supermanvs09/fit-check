@@ -35,6 +35,7 @@ const (
 	Integrations Capability = "integrations" // connect and remove platforms
 	Exposure     Capability = "exposure"     // leaked secrets
 	Users        Capability = "users"        // people and their roles
+	Waive        Capability = "waive"        // say that a mitigation of an incident is not needed
 	AuditAll     Capability = "audit.all"    // everyone's entries, not only one's own
 )
 
@@ -48,6 +49,7 @@ var grants = map[Capability][]Role{
 	Integrations: {Admin},
 	Exposure:     {Admin},
 	Users:        {Admin},
+	Waive:        {Admin},
 	AuditAll:     {Admin, Operator},
 }
 

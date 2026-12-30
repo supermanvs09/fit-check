@@ -1,199 +1,75 @@
 ﻿When,What,Person,On,Result,Address
-2026-12-29T21:09:06Z,"Report, Deleted",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T21:09:06Z,"Report, Created",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T21:09:06Z,"Report, Deleted",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T21:09:06Z,"Report, Created",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T21:09:06Z,"Report, Deleted",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T21:09:06Z,"Report, Created",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T21:09:06Z,"Report, Deleted",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T21:09:06Z,"Report, Created",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T21:09:06Z,"Report, Deleted",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T21:09:06Z,"Report, Created",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Deleted",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
-2026-12-29T21:09:05Z,"Report, Created",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
-2026-12-29T21:08:56Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:08:56Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:07:10Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:07:09Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:07:09Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:07:09Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:07:00Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:05:46Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:05:46Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:05:46Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:05:46Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:05:33Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:04:08Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:04:08Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:04:08Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:04:08Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:03:17Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:03:02Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:01:26Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:01:26Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T21:00:11Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:56:40Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:54:06Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:53:56Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:52:48Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:49:58Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:49:58Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:49:57Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:49:57Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:49:56Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:49:56Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:49:04Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:49:04Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:49:03Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:48:02Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:48:02Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:48:01Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:47:21Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:47:21Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:47:20Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:46:10Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:46:10Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:46:08Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:44:50Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:44:49Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:44:30Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:44:30Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:41:56Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:43Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:43Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:43Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:43Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:42Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:42Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:41Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:41Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:39Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:39Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:39Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:39:39Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:38:55Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:38:41Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:38:15Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Changes,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Deleted",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
-2026-12-29T20:37:53Z,"Report, Created",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
-2026-12-29T20:37:42Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:37:10Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:36:29Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:36:29Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:36:00Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:36:00Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:35:46Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:35:46Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:35:46Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:35:08Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:35:08Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:35:08Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
-2026-12-29T20:35:04Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,192.0.2.1
-2026-12-29T20:35:04Z,"Report, Created",elena.rossi@aster.example,Compliance,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Report, Created",elena.rossi@aster.example,Posture summary for the board,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Anomaly, Expected",aisha.khan@aster.example,svc-jenkins-deploy was used from a new country,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Anomaly, Suspicious",aisha.khan@aster.example,mi-github-deploy signed in from a network it has not used before,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Investigation, Noted",aisha.khan@aster.example,mi-github-deploy behaves unlike before,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Investigation, Noted",aisha.khan@aster.example,mi-github-deploy behaves unlike before,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Investigation, Opened",aisha.khan@aster.example,mi-github-deploy behaves unlike before,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Ran",aisha.khan@aster.example,cart: stop mounting the token,Worked,
-2026-12-29T20:35:03Z,"Plan, Created",aisha.khan@aster.example,aster-customer-photos: close the bucket to the internet,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Created",aisha.khan@aster.example,cart: stop mounting the token,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Created",aisha.khan@aster.example,svc-terraform: replace the administrator rights with the few it uses,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Applied",aisha.khan@aster.example,guest: replace the administrator rights with the few it uses,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Approved",priya.nair@aster.example,guest: replace the administrator rights with the few it uses,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Created",aisha.khan@aster.example,guest: replace the administrator rights with the few it uses,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Rejected",priya.nair@aster.example,"partner-feed: remove the account, or add it to your trusted list",Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Created",aisha.khan@aster.example,"partner-feed: remove the account, or add it to your trusted list",Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Created",elena.rossi@aster.example,svc-okta-terraform: replace the administrator rights with the few it uses,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Created",aisha.khan@aster.example,migrator: replace the administrator rights with the few it uses,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Step Done",aisha.khan@aster.example,argocd-controller: replace the administrator rights with the few it uses,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Approved",priya.nair@aster.example,argocd-controller: replace the administrator rights with the few it uses,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Plan, Created",aisha.khan@aster.example,argocd-controller: replace the administrator rights with the few it uses,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Auth, Login",aisha.khan@aster.example,,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Auth, Login",priya.nair@aster.example,,Worked,192.0.2.1
-2026-12-29T20:35:03Z,"Auth, Login",elena.rossi@aster.example,,Worked,192.0.2.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Audit log,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Exposed secrets,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Changes,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Changes,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Changes,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Changes,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Changes,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Changes,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Privileged access,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Credentials,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Non-human identities,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Compliance,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Deleted",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
+2026-12-30T07:09:51Z,"Report, Created",elena.rossi@aster.example,Posture summary,Worked,127.0.0.1
+2026-12-30T07:09:45Z,"Auth, Login",elena.rossi@aster.example,,Worked,127.0.0.1
+2026-12-30T07:09:44Z,"Report, Created",elena.rossi@aster.example,Open findings,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Report, Created",elena.rossi@aster.example,Compliance,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Report, Created",elena.rossi@aster.example,Posture summary for the board,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Anomaly, Expected",aisha.khan@aster.example,svc-jenkins-deploy was used from a new country,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Anomaly, Suspicious",aisha.khan@aster.example,mi-github-deploy signed in from a network it has not used before,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Investigation, Noted",aisha.khan@aster.example,mi-github-deploy behaves unlike before,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Investigation, Noted",aisha.khan@aster.example,mi-github-deploy behaves unlike before,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Investigation, Opened",aisha.khan@aster.example,mi-github-deploy behaves unlike before,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Ran",aisha.khan@aster.example,cart: stop mounting the token,Worked,
+2026-12-30T07:09:44Z,"Plan, Created",aisha.khan@aster.example,aster-customer-photos: close the bucket to the internet,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Created",aisha.khan@aster.example,cart: stop mounting the token,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Created",aisha.khan@aster.example,svc-terraform: replace the administrator rights with the few it uses,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Applied",aisha.khan@aster.example,guest: replace the administrator rights with the few it uses,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Approved",priya.nair@aster.example,guest: replace the administrator rights with the few it uses,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Created",aisha.khan@aster.example,guest: replace the administrator rights with the few it uses,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Rejected",priya.nair@aster.example,"partner-feed: remove the account, or add it to your trusted list",Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Created",aisha.khan@aster.example,"partner-feed: remove the account, or add it to your trusted list",Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Created",elena.rossi@aster.example,svc-okta-terraform: replace the administrator rights with the few it uses,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Created",aisha.khan@aster.example,migrator: replace the administrator rights with the few it uses,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Step Done",aisha.khan@aster.example,argocd-controller: replace the administrator rights with the few it uses,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Approved",priya.nair@aster.example,argocd-controller: replace the administrator rights with the few it uses,Worked,192.0.2.1
+2026-12-30T07:09:44Z,"Plan, Created",aisha.khan@aster.example,argocd-controller: replace the administrator rights with the few it uses,Worked,192.0.2.1
+2026-12-30T07:09:43Z,"Auth, Login",aisha.khan@aster.example,,Worked,192.0.2.1
+2026-12-30T07:09:43Z,"Auth, Login",priya.nair@aster.example,,Worked,192.0.2.1
+2026-12-30T07:09:43Z,"Auth, Login",elena.rossi@aster.example,,Worked,192.0.2.1

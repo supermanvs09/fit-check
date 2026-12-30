@@ -13,7 +13,7 @@ import { PlatformTile } from "./brand";
  */
 export type Spot = { id: string; name: string; line?: React.ReactNode; /** A service with its own sign, or a plain one. */ face?: { platform: string; type?: string }; sign?: Icon; end?: React.ReactNode; /** What it is, in one word: things of one kind fold together. */ kind: string; /** The higher, the later it is folded away. */ weight?: number; hot?: boolean };
 export type Lane = { key: string; title: string; spots: Spot[] };
-export type Tie = { from: string; to: string; hot?: boolean; heavy?: boolean; /** What it says on the other card when one end is chosen. */ words?: [onTarget: string, onSource: string] };
+export type Tie = { from: string; to: string; hot?: boolean; heavy?: boolean; /** Two things of one column: the line is there without choosing one of them. */ stay?: boolean; /** What it says on the other card when one end is chosen. */ words?: [onTarget: string, onSource: string] };
 type Row = { id: string; lane: number; h: number; spots: Spot[]; pile?: string; way?: boolean };
 
 const H = 56, GAP = 14, TOP = 54, LINE = 38, SHOWN = 7, LINES = 20;
@@ -92,7 +92,7 @@ export function Lanes({ label, lanes, ties, picked, onPick, start = 0, most = 8,
 
   const curve = (x1: number, y1: number, x2: number, y2: number) => { const c = (x2 - x1) / 2; return `C${x1 + c} ${y1} ${x2 - c} ${y2} ${x2} ${y2}`; };
   /** One line for all that runs from one card to another. */
-  const lines = new Map<string, { d: string; ends: [number, number][]; hot: boolean; heavy: boolean; lit: boolean; aside: boolean }>();
+  const lines = new Map<string, { d: string; ends: [number, number][]; hot: boolean; heavy: boolean; lit: boolean; aside: boolean; stay: boolean }>();
   if (room) for (const t of ties) {
     const a = g.home.get(t.from), b = g.home.get(t.to); if (!a || !b || a === b) continue;
     const k = `${a.id}>${b.id}`, old = lines.get(k), on = Boolean(lit?.on.has(t)); if (old) { old.hot ||= Boolean(t.hot); old.heavy ||= Boolean(t.heavy); old.lit ||= on; continue; }
@@ -101,9 +101,9 @@ export function Lanes({ label, lanes, ties, picked, onPick, start = 0, most = 8,
     else if (b.lane === a.lane) { const r = Math.min(gap * 0.7, 26 + Math.abs(y2 - y1) / 8); d = `M${x1} ${y1}C${x1 + r} ${y1} ${x1 + r} ${y2} ${x1} ${y2}`; ends = [[x1, y1], [x1, y2]]; }
     else if (b.lane === a.lane - 1) { d = `M${x(a.lane)} ${y1}${curve(x(a.lane), y1, x(b.lane) + W, y2)}`; ends = [[x(a.lane), y1], [x(b.lane) + W, y2]]; }
     else continue;
-    lines.set(k, { d, ends, hot: Boolean(t.hot), heavy: Boolean(t.heavy), lit: on, aside: b.lane <= a.lane });
+    lines.set(k, { d, ends, hot: Boolean(t.hot), heavy: Boolean(t.heavy), lit: on, aside: b.lane <= a.lane, stay: Boolean(t.stay) });
   }
-  const drawn = [...lines].filter(([, l]) => !l.aside || l.lit).sort((a, b) => Number(a[1].lit) - Number(b[1].lit) || Number(a[1].hot) - Number(b[1].hot));
+  const drawn = [...lines].filter(([, l]) => !l.aside || l.lit || l.stay).sort((a, b) => Number(a[1].lit) - Number(b[1].lit) || Number(a[1].hot) - Number(b[1].hot));
   const color = (l: { hot: boolean; lit: boolean }) => (l.hot ? "var(--bad)" : l.lit ? "var(--brand)" : "var(--wire)");
 
   return (

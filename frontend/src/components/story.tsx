@@ -61,9 +61,9 @@ export function Story({ d }: { d: IncidentFull }) {
   };
   const view = { d, steps, next, pick, order, setPick: (k: string) => { setPlay(-1); setPick(k); } }, top = Math.max(...steps.map((s) => s.reach || 1)), [ci, ck] = pick.slice(1).split(".").map(Number), chosen: Move | undefined = pick[0] === "s" ? steps[ci] : ck === undefined ? next[ci] : next[ci]?.then[ck];
   return (
-    <section aria-label="Attack story" ref={ref} className="panel overflow-clip rounded-lg border bg-surface">
+    <section aria-label="MITRE attack map" ref={ref} className="panel overflow-clip rounded-lg border bg-surface">
       <header className={cn("flex flex-wrap items-center gap-x-3 gap-y-3 px-5 py-4 sm:px-6", graph && "border-b")}>
-        <div className="min-w-0 flex-1 basis-56"><h2 className="text-md">{graph ? "How the attack went" : "How far the attack came"}</h2><p className="text-sm text-ink-2">{plural(steps.length, "step")} in {lasted(d.first_at, d.last_at)}{d.first_at && `, ${dayMonth(d.first_at)}`}{graph && `. Came to stage ${top} of 5`}</p></div>
+        <div className="min-w-0 flex-1 basis-56"><h2 className="text-md">{graph ? "MITRE attack map" : "How far the attack came"}</h2><p className="text-sm text-ink-2">{plural(steps.length, "step")} in {lasted(d.first_at, d.last_at)}{d.first_at && `, ${dayMonth(d.first_at)}`}{graph && `. Came to stage ${top} of 5`}</p></div>
         {room >= 620 && steps.length > 1 && (graph || beside) && <Button size="sm" aria-pressed={play >= 0} onClick={() => { if (play >= 0) return setPlay(-1); setPick("s0"); setPlay(0); }}>{play >= 0 ? <StopIcon weight="fill" /> : <PlayIcon weight="fill" />}{play >= 0 ? "Stop" : "Play it"}</Button>}
         {room >= 620 && <Segmented label="How to show it" value={way} onChange={(v) => { setPlay(-1); setWay(v); }} items={[{ key: "graph", label: "Graph" }, { key: "steps", label: "Step by step" }]} />}
       </header>
@@ -214,7 +214,7 @@ function Close({ next, steps, onLight }: { next: Possible[]; steps: Seen[]; onLi
         <li key={x.by ?? x.text} onPointerEnter={() => onLight(x.ways)} onPointerLeave={() => onLight(null)} className="flex items-start gap-3 border-b py-2.5 last:border-0 lg:[&:nth-last-child(2):nth-child(odd)]:border-0">
           <Circle aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" />
           <span className="min-w-0 flex-1"><span className="block font-medium">{x.by ? x.by.replace(/_/g, " ") : x.text}</span><Tip text={[...x.ways].join(", ")}><span className="text-sm text-ink-2">Holds back {x.ways.size === open ? (open === 1 ? "the way that is open" : `all ${open} ways`) : `${x.ways.size} of ${open} ways`}</span></Tip></span>
-          {x.todo ? <Badge tone="wait">In mitigations</Badge> : <Tip text="Your threat detection did not propose this. Do it yourself or add it there."><span><Badge>Not planned yet</Badge></span></Tip>}
+          {x.todo ? <Badge tone="wait">In Mitigation</Badge> : <Tip text="Your threat detection did not propose this. Do it yourself or add it there."><span><Badge>Not planned yet</Badge></span></Tip>}
         </li>))}</ul>
     </footer>
   );

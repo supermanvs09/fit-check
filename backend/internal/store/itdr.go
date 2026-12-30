@@ -217,14 +217,14 @@ func (s Schema) incidents(name string) (string, bool) {
 			"CASE WHEN " + r.text("priority", "incident_priority") + " ~ '[1-4]' THEN 'P' || substring(" + r.text("priority", "incident_priority") + " from '[1-4]') ELSE CASE lower(" + sev + ") WHEN 'critical' THEN 'P1' WHEN 'high' THEN 'P2' WHEN 'medium' THEN 'P3' ELSE 'P4' END END AS priority, " +
 			status + " AS status, CASE WHEN " + status + " = 'MERGED' THEN 'merged' WHEN " + status + " IN ('RESOLVED','CLOSED','DONE') THEN 'resolved' ELSE 'open' END AS state, " +
 			r.time("first_seen", "started_at", "created_at") + " AS first_at, " + r.time("last_seen", "last_activity", "updated_at") + " AS last_at, " + r.number("critical_activity_count") + " AS critical, " +
-			r.text("merged_into", "merged_into_incident_id", "merged_into_id", "parent_incident_id") + " AS merged_into, " + r.time("resolved_at", "closed_at") + " AS resolved_at, " + r.text("resolved_by", "closed_by") + " AS resolved_by FROM " + from
+			r.text("merged_into", "merged_into_incident_id", "merged_into_id", "parent_incident_id") + " AS merged_into, " + r.time("resolved_at", "closed_at") + " AS resolved_at, " + r.text("resolved_by", "closed_by") + " AS resolved_by, " + r.time("sla_due_at", "sla_deadline", "response_due_at", "due_at") + " AS due_at FROM " + from
 	case "incident_alert":
 		rule, tech := "coalesce("+r.text("rule_name", "rule_title", "use_case", "title", "name")+", "+r.text("rule_id")+", 'Rule')", r.text("mitre_id", "mitre_technique_id", "technique_id")
 		q = "SELECT " + r.text("alert_id", "id") + " AS id, " + r.company() + " AS tenant_id, " + r.text("incident_id") + " AS incident_id, " + r.text("rule_id") + " AS rule_id, " + rule + " AS rule_name, " + level(r.text("severity", "risk_level")) + " AS severity, " +
 			r.text("mitre_tactic", "tactic", "tactic_name", "attack_stage") + " AS tactic, " + r.text("technique_name", "technique") + " AS technique, " + tech + " AS mitre_id, coalesce(" + clean(r.text("actor_name")) + ", " + clean(r.text("actor_email")) + ") AS actor, " +
 			"CASE WHEN " + r.text("actor_email") + " LIKE '%_@_%' THEN lower(" + r.text("actor_email") + ") END AS mail, " + r.json("entities") + " AS entities, coalesce(" + r.number("occurrence_count", "event_count") + ", 1) AS times, " +
 			"coalesce(" + r.time("first_seen", "created_at", "detected_at") + ", " + r.time("last_seen", "updated_at") + ") AS first_at, coalesce(" + r.time("last_seen", "updated_at") + ", " + r.time("first_seen", "created_at") + ") AS last_at, " +
-			platformOf(r.text("platform", "provider", "log_source", "source"), "concat_ws(' ', "+r.text("rule_category", "category")+", "+r.text("rule_id")+", "+rule+")") + " AS platform, " + r.text("description", "detail", "message", "summary") + " AS detail, " + r.text("command_line", "process_command_line") + " AS command, coalesce(" +
+			platformOf(r.text("platform", "provider", "log_source", "source"), "concat_ws(' ', "+r.text("rule_category", "category")+", "+r.text("rule_id")+", "+rule+")") + " AS platform, " + r.text("description", "detail", "message", "summary") + " AS detail, " + r.text("command_line", "process_command_line") + " AS command, " + r.text("log_source", "source_category", "rule_category", "category", "data_source") + " AS source, coalesce(" +
 			rule + " ~* '^step:', false) AS step FROM " + from
 	case "incident_action":
 		q = "SELECT " + r.text("mitigation_id", "id") + " AS id, " + r.text("incident_id") + " AS incident_id, coalesce(" + r.text("action_name", "title", "mitigation_name", "name", "action", "mitigation_action", "action_type") + ", 'Mitigation') AS name, " + r.text("description", "details", "reason") + " AS detail, " +
@@ -232,7 +232,7 @@ func (s Schema) incidents(name string) (string, bool) {
 			r.time("executed_at", "completed_at") + " AS at, " + r.text("executed_by", "performed_by") + " AS by, " + r.text("error_message", "error", "result", "result_message") + " AS result FROM " + from
 	case "incident_event":
 		q = "SELECT " + r.text("activity_id", "id") + " AS id, " + r.text("incident_id") + " AS incident_id, " + r.text("activity_type", "event_type", "type", "action") + " AS kind, " + r.text("message", "description", "title", "details", "summary", "note") + " AS text, " + r.time("created_at", "occurred_at", "timestamp", "at") + " AS at, " +
-			r.text("performed_by", "actor", "user_name", "created_by", "user_id") + " AS by FROM " + from
+			r.text("performed_by", "actor", "user_name", "created_by", "user_id") + " AS by, upper(" + r.text("status", "state") + ") AS status FROM " + from
 	case "incident_relation":
 		q = "SELECT " + r.text("incident_id", "source_incident_id", "incident_a") + " AS a, " + r.text("related_incident_id", "target_incident_id", "incident_b") + " AS b, " + r.text("reason", "relation_type", "shared_entity", "description") + " AS reason FROM " + from
 	case "incident_hop":

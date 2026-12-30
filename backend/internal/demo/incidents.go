@@ -182,6 +182,9 @@ var alone = []fired{
 	{6 * 24 * time.Hour, "PING-ADM-01", "New administrator in the environment", "high", "T1098.003", "Additional Cloud Roles", "ping", "fraud-check", "", at{"target": "Environment admin"}, "", "", 1, "Ping: Privilege Escalation", "2af917d4-a60c-485d-9f93-0003cc5014df", "app", nil},
 }
 
+// answer is how soon the example wants an incident looked at.
+var answer = map[string]time.Duration{"P1": 4 * time.Hour, "P2": 8 * time.Hour, "P3": 24 * time.Hour, "P4": 72 * time.Hour}
+
 var worth = map[string]int{"critical": 100, "high": 75, "medium": 50, "low": 25}
 
 // incidents stores what the detection engine of the example found.
@@ -214,8 +217,8 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 		found, order := map[string]*row{}, []string{}
 		fire := func(f fired, at time.Time, incident any, open bool, closed any) error {
 			id := "ALR-" + strings.ToUpper(ids.Hash(f.rule, f.actor, at.Format(time.RFC3339))[:8])
-			if err := put("itdr_test_alerts", "alert_id, incident_id, rule_id, rule_name, severity, mitre_id, technique_name, platform, actor_name, actor_email, entities, description, command_line, occurrence_count, first_seen, last_seen",
-				id, incident, f.rule, f.name, f.severity, f.mitre, f.technique, f.platform, f.actor, f.mail, f.entities, nil, f.command, f.times, at, at.Add(time.Duration(min(f.times-1, 9))*minute)); err != nil {
+			if err := put("itdr_test_alerts", "alert_id, incident_id, rule_id, rule_name, severity, mitre_id, technique_name, platform, actor_name, actor_email, entities, description, command_line, occurrence_count, first_seen, last_seen, rule_category",
+				id, incident, f.rule, f.name, f.severity, f.mitre, f.technique, f.platform, f.actor, f.mail, f.entities, nil, f.command, f.times, at, at.Add(time.Duration(min(f.times-1, 9))*minute), f.category); err != nil {
 				return err
 			}
 			key := f.platform + f.rule + f.actor
@@ -252,7 +255,7 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 			if a.into != "" {
 				into, critical = a.into, 1
 			}
-			if err := put("itdr_test_correlated_incidents", "incident_id, title, description, priority, status, first_seen, last_seen, critical_activity_count, merged_into, resolved_at, resolved_by", a.id, a.title, nil, a.priority, a.status, start, last, critical, into, closed, by); err != nil {
+			if err := put("itdr_test_correlated_incidents", "incident_id, title, description, priority, status, first_seen, last_seen, critical_activity_count, merged_into, resolved_at, resolved_by, sla_due_at", a.id, a.title, nil, a.priority, a.status, start, last, critical, into, closed, by, start.Add(answer[a.priority])); err != nil {
 				return err
 			}
 			for _, f := range a.fired {
@@ -260,12 +263,23 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 					return err
 				}
 			}
+			state := "COMPLETED"
 			say := func(kind, text string, who any, at time.Time) error {
-				return put("itdr_test_incident_activity", "activity_id, incident_id, activity_type, message, performed_by, created_at", ids.New("act"), a.id, kind, text, who, at)
+				return put("itdr_test_incident_activity", "activity_id, incident_id, activity_type, message, performed_by, created_at, status", ids.New("act"), a.id, kind, text, who, at, state)
 			}
-			if err := say("DETECTED", "Incident opened", "engine", start.Add(30*time.Second)); err != nil {
-				return err
+			told := []string{"Incident opened"}
+			if a.into == "" && a.priority != "P4" {
+				told = []string{"Critical alert raised", "Security team told", "Ticket made for " + a.id, "Analyst on duty called", "Owners of the accounts told", "Threat hunting asked to look for more"}
 			}
+			for i, x := range told {
+				if state = "COMPLETED"; i > 3 && a.closed == 0 {
+					state = "IN_PROGRESS"
+				}
+				if err := say("NOTIFICATION", x, "engine", start.Add(time.Duration(30+20*i)*time.Second)); err != nil {
+					return err
+				}
+			}
+			state = "COMPLETED"
 			if a.into != "" {
 				if err := say("MERGED", "Same attack as "+a.into, "engine", start.Add(10*minute)); err != nil {
 					return err
@@ -276,8 +290,8 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 				if m.after > 0 {
 					at, who = start.Add(m.after), m.by
 					text := m.name + ": " + m.target
-					if m.wrong != "" {
-						wrong, text = m.wrong, text+" failed. "+m.wrong
+					if state = "COMPLETED"; m.wrong != "" {
+						wrong, text, state = m.wrong, text+" failed. "+m.wrong, "FAILED"
 					}
 					if err := say(map[bool]string{true: "AUTO_MITIGATION", false: "MITIGATION"}[m.auto], text, m.by, start.Add(m.after)); err != nil {
 						return err
@@ -287,6 +301,7 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 					return err
 				}
 			}
+			state = "COMPLETED"
 			if a.closed > 0 {
 				if err := say("RESOLVED", "Incident resolved", by, now.Add(-a.closed)); err != nil {
 					return err

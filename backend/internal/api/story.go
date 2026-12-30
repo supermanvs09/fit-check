@@ -176,8 +176,12 @@ func holdsOf(a *catalog.Attack, actions []obj, names []string, seen bool) []held
 			if !h.Does(str(m["name"])) || !slices.Contains(everywhere, h.Kind) && !aboutOne(str(m["target"]), names) {
 				continue
 			}
+			by, _ := m["by_hand"].(obj)
+			if by["not_required"] == true { // nobody did anything, so it holds nothing back
+				continue
+			}
 			state := "todo"
-			if m["status"] == "EXECUTED" || m["by_hand"] != nil {
+			if m["status"] == "EXECUTED" || by != nil {
 				state = "done"
 			}
 			if out[i].State != "done" {

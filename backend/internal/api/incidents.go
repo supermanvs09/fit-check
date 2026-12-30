@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/deepalgorithms/nhi/internal/audit"
+	"github.com/deepalgorithms/nhi/internal/authz"
 	"github.com/deepalgorithms/nhi/internal/ids"
 	"github.com/deepalgorithms/nhi/internal/store"
 	"github.com/deepalgorithms/nhi/internal/web"
@@ -72,10 +73,17 @@ func touches(args *store.Args, plats []string) string {
 // shown leaves out what the detection engine keeps for itself: incidents that
 // went into another one, and those without a critical step. The latter are on
 // a list of their own.
-var incidentViews = map[string]string{
-	"open":     "i.state = 'open' AND i.critical IS DISTINCT FROM 0",
-	"resolved": "i.state = 'resolved' AND i.critical IS DISTINCT FROM 0",
-	"minor":    "i.state <> 'merged' AND i.critical = 0",
+//
+// What a person called a false positive is over, although the engine still has
+// it open: wrong is the parameter with their numbers.
+func incidentView(name, wrong string) string {
+	switch name {
+	case "open":
+		return "i.state = 'open' AND i.critical IS DISTINCT FROM 0 AND NOT i.id = ANY(" + wrong + "::text[])"
+	case "resolved":
+		return "(i.state = 'resolved' OR i.state = 'open' AND i.id = ANY(" + wrong + "::text[])) AND i.critical IS DISTINCT FROM 0"
+	}
+	return "i.state <> 'merged' AND i.critical = 0"
 }
 
 const incidentCols = `i.id, i.title, i.summary, i.priority, i.state, i.status, i.first_at, i.last_at, i.critical, i.resolved_at, i.resolved_by, i.merged_into`
@@ -93,6 +101,46 @@ type person struct {
 	At time.Time `json:"at"`
 }
 
+// verdict is why an incident was no attack.
+type verdict struct {
+	Reason string    `json:"reason"`
+	By     string    `json:"by"`
+	At     time.Time `json:"at"`
+}
+
+// falsePositives are the incidents that people here said were no attack.
+func (a *API) falsePositives(c *web.Ctx) (map[string]verdict, error) {
+	rows, err := c.DB.Pool.Query(c, c.SQL("SELECT incident_id, reason, decided_by, decided_at FROM {incident_false_positive} WHERE tenant_id = $1"), store.Direct([]any{c.Tenant.ID})...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]verdict{}
+	var id string
+	var v verdict
+	_, err = pgx.ForEachRow(rows, []any{&id, &v.Reason, &v.By, &v.At}, func() error { out[id] = v; return nil })
+	return out, err
+}
+
+func keys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// settle shows an incident that was no attack as one that is over.
+func settle(r obj, state string, v verdict, ok bool) {
+	if !ok || r[state] != "open" {
+		return
+	}
+	r[state] = "resolved"
+	if state == "state" && r["status"] != nil {
+		r["status"], r["resolved_at"], r["resolved_by"], r["false_positive"] = "FALSE_POSITIVE", v.At, v.By, v
+	}
+}
+
 // care is what people did about the incidents here, all of it: there are as
 // many rows as incidents somebody took on.
 func (a *API) care(c *web.Ctx) (who map[string]person, hand map[string]map[string]obj, err error) {
@@ -107,14 +155,15 @@ func (a *API) care(c *web.Ctx) (who map[string]person, hand map[string]map[strin
 		return
 	}
 	var at time.Time
-	if rows, err = c.DB.Pool.Query(c, c.SQL("SELECT incident_id, mitigation_id, note, done_by, done_at FROM {incident_by_hand} WHERE tenant_id = $1"), store.Direct([]any{c.Tenant.ID})...); err != nil {
+	var needless bool
+	if rows, err = c.DB.Pool.Query(c, c.SQL("SELECT incident_id, mitigation_id, note, done_by, done_at, not_required FROM {incident_by_hand} WHERE tenant_id = $1"), store.Direct([]any{c.Tenant.ID})...); err != nil {
 		return
 	}
-	_, err = pgx.ForEachRow(rows, []any{&id, &m, &note, &by, &at}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &m, &note, &by, &at, &needless}, func() error {
 		if hand[id] == nil {
 			hand[id] = map[string]obj{}
 		}
-		hand[id][m] = obj{"note": note, "by": by, "at": at}
+		hand[id][m] = obj{"note": note, "by": by, "at": at, "not_required": needless}
 		return nil
 	})
 	return
@@ -153,6 +202,10 @@ func (a *API) incidents(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	wrong, err := a.falsePositives(c)
+	if err != nil {
+		return nil, err
+	}
 	taken, mine := []string{}, []string{}
 	for id, x := range who {
 		taken = append(taken, id)
@@ -168,12 +221,17 @@ func (a *API) incidents(c *web.Ctx) (any, error) {
 	}
 	args := &store.Args{}
 	base, all, me, by := ours(c, args, "i.tenant_id")+touches(args, seen), args.Add(taken), args.Add(mine), args.Add(done)
-	counts := a.sumSoon(t, `SELECT count(*) FILTER (WHERE `+incidentViews["open"]+`) AS open, count(*) FILTER (WHERE `+incidentViews["open"]+` AND i.priority = 'P1') AS urgent, count(*) FILTER (WHERE `+incidentViews["open"]+` AND NOT i.id = ANY(`+all+`)) AS nobody, count(*) FILTER (WHERE `+incidentViews["open"]+` AND i.id = ANY(`+me+`)) AS mine,
-		count(*) FILTER (WHERE `+incidentViews["resolved"]+`) AS resolved, count(*) FILTER (WHERE `+incidentViews["resolved"]+` AND i.resolved_at > now() - interval '30 days') AS resolved_month, count(*) FILTER (WHERE `+incidentViews["minor"]+`) AS minor,
-		round(extract(epoch FROM percentile_cont(0.5) WITHIN GROUP (ORDER BY i.resolved_at - i.first_at) FILTER (WHERE `+incidentViews["resolved"]+`))) AS median_seconds,
-		(SELECT count(*) FROM {incident_action} m JOIN {incident} i ON i.id = m.incident_id WHERE `+base+` AND `+incidentViews["open"]+` AND m.status <> 'EXECUTED' AND NOT m.incident_id || E'\n' || m.id = ANY(`+by+`)) AS steps_open FROM {incident} i WHERE `+base, args)
-	args = &store.Args{}
-	w := ours(c, args, "i.tenant_id") + " AND " + incidentViews[view] + anyOf(args, "i.priority", prio) + touches(args, seen) + touches(args, plats)
+	none := args.Add(keys(wrong))
+	isOpen, isOver, isMinor := incidentView("open", none), incidentView("resolved", none), incidentView("minor", none)
+	counts := a.sumSoon(t, `SELECT count(*) FILTER (WHERE `+isOpen+`) AS open, count(*) FILTER (WHERE `+isOpen+` AND i.priority = 'P1') AS urgent, count(*) FILTER (WHERE `+isOpen+` AND NOT i.id = ANY(`+all+`)) AS nobody, count(*) FILTER (WHERE `+isOpen+` AND i.id = ANY(`+me+`)) AS mine,
+		count(*) FILTER (WHERE `+isOver+`) AS resolved, count(*) FILTER (WHERE `+isOver+` AND i.resolved_at > now() - interval '30 days') AS resolved_month, count(*) FILTER (WHERE `+isMinor+`) AS minor,
+		round(extract(epoch FROM percentile_cont(0.5) WITHIN GROUP (ORDER BY i.resolved_at - i.first_at) FILTER (WHERE `+isOver+`))) AS median_seconds,
+		(SELECT count(*) FROM {incident_action} m JOIN {incident} i ON i.id = m.incident_id WHERE `+base+` AND `+isOpen+` AND m.status <> 'EXECUTED' AND NOT m.incident_id || E'\n' || m.id = ANY(`+by+`)) AS steps_open FROM {incident} i WHERE `+base, args)
+	args, none = &store.Args{}, ""
+	if view != "minor" { // a parameter nobody uses is an error
+		none = args.Add(keys(wrong))
+	}
+	w := ours(c, args, "i.tenant_id") + " AND " + incidentView(view, none) + anyOf(args, "i.priority", prio) + touches(args, seen) + touches(args, plats)
 	if q != "" {
 		x := args.Add(like(q))
 		w += " AND (i.id ILIKE " + x + " OR i.title ILIKE " + x + " OR i.id IN (SELECT a.incident_id FROM {incident_alert} a WHERE a.actor ILIKE " + x + " OR a.mail ILIKE " + x + " OR a.entities::text ILIKE " + x + "))"
@@ -186,11 +244,16 @@ func (a *API) incidents(c *web.Ctx) (any, error) {
 	case "nobody":
 		w += " AND NOT i.id = ANY(" + args.Add(taken) + ")"
 	}
-	order := "i.priority, i.last_at DESC NULLS LAST, i.id"
+	from, order := "{incident} i", "i.priority, i.last_at DESC NULLS LAST, i.id"
 	if view == "resolved" {
-		order = "i.resolved_at DESC NULLS LAST, i.last_at DESC NULLS LAST, i.id"
+		ids, times := keys(wrong), []time.Time{}
+		for _, id := range ids {
+			times = append(times, wrong[id].At)
+		}
+		from = "{incident} i LEFT JOIN unnest(" + args.Add(ids) + "::text[], " + args.Add(times) + "::timestamptz[]) AS wrong(id, at) ON wrong.id = i.id"
+		order = "coalesce(i.resolved_at, wrong.at) DESC NULLS LAST, i.last_at DESC NULLS LAST, i.id"
 	}
-	out, err := list(t, pg, "i.id", incidentCols+incidentMore, "{incident} i WHERE "+w, order, args)
+	out, err := list(t, pg, "i.id", incidentCols+incidentMore, from+" WHERE "+w, order, args)
 	if err != nil {
 		return nil, err
 	}
@@ -204,16 +267,18 @@ func (a *API) incidents(c *web.Ctx) (any, error) {
 		if x, ok := who[id]; ok {
 			r["assigned"] = x
 		}
+		v, ok := wrong[id]
+		settle(r, "state", v, ok)
 		r["stages"] = stagesOf(r["steps"])
 		delete(r, "steps")
-		all, ok := 0, 0
+		all, done := 0, 0
 		for _, m := range r["actions"].([]any) {
 			all++
 			if m := m.(obj); m["status"] == "EXECUTED" || hand[id][str(m["id"])] != nil {
-				ok++
+				done++
 			}
 		}
-		r["actions"] = obj{"all": all, "done": ok}
+		r["actions"] = obj{"all": all, "done": done}
 	}
 	page["data"], page["available"] = rows, true
 	return with(page, nil, "counts", counts)
@@ -230,7 +295,7 @@ func (a *API) incident(c *web.Ctx) (any, error) {
 		return nil, err
 	}
 	id, args := c.R.PathValue("id"), &store.Args{}
-	raw, err := t.One("SELECT "+incidentCols+" FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND i.id = "+args.Add(id), args.List...)
+	raw, err := t.One("SELECT "+incidentCols+", i.due_at FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND i.id = "+args.Add(id), args.List...)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +310,7 @@ func (a *API) incident(c *web.Ctx) (any, error) {
 		return obj{"id": id, "state": "merged", "merged_into": out["merged_into"]}, nil
 	}
 	var lock sync.Mutex
-	parts := map[string]json.RawMessage{}
+	parts, wrong := map[string]json.RawMessage{}, map[string]verdict{}
 	who, hand := map[string]person{}, map[string]map[string]obj{}
 	get := func(x *web.Ctx, key, sql string, args ...any) func() error {
 		return func() error {
@@ -266,7 +331,9 @@ func (a *API) incident(c *web.Ctx) (any, error) {
 		get(t, "related", "SELECT i.id, i.title, i.priority, i.state, x.reason FROM (SELECT CASE WHEN r.a = $1 THEN r.b ELSE r.a END AS id, max(r.reason) AS reason FROM {incident_relation} r WHERE r.a = $1 OR r.b = $1 GROUP BY 1) x JOIN {incident} i ON i.id = x.id WHERE i.state <> 'merged' ORDER BY i.priority, i.id LIMIT 20", id),
 		get(t, "triggered", "SELECT f.id, f.rule_name, f.subject, f.severity, f.status, f.platform, f.times FROM {triggered} f WHERE "+ofUs+" AND f.evidence->'incident_ids' ? "+mine.Add(id)+" ORDER BY f.last_at DESC LIMIT 60", mine.List...),
 		get(c, "notes", "SELECT n.id, n.body, n.author, n.created_at AS at FROM {incident_note} n WHERE n.tenant_id = $1 AND n.incident_id = $2 ORDER BY n.created_at DESC LIMIT 200", c.Tenant.ID, id),
+		get(c, "guide", "SELECT g.step, g.done_by AS by, g.done_at AS at FROM {incident_guide} g WHERE g.tenant_id = $1 AND g.incident_id = $2 ORDER BY g.done_at", c.Tenant.ID, id),
 		func() (err error) { who, hand, err = a.care(c); return },
+		func() (err error) { wrong, err = a.falsePositives(c); return },
 	}
 	if err := web.Together(jobs...); err != nil {
 		return nil, err
@@ -274,6 +341,17 @@ func (a *API) incident(c *web.Ctx) (any, error) {
 	for k, v := range parts {
 		out[k] = v
 	}
+	v, ok := wrong[id]
+	settle(out, "state", v, ok)
+	near, err := objects(parts["related"])
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range near {
+		v, ok := wrong[str(r["id"])]
+		settle(r, "state", v, ok)
+	}
+	out["related"] = near
 	alerts, err := objects(parts["alerts"])
 	if err != nil {
 		return nil, err
@@ -458,6 +536,10 @@ func (a *API) actOnIncidents(c *web.Ctx) (any, error) {
 	if len(found) == 0 {
 		return nil, web.Missing("INCIDENT_NOT_FOUND", "This incident does not exist any more")
 	}
+	wrong, err := a.falsePositives(c)
+	if err != nil {
+		return nil, err
+	}
 	each := func(f func(pgx.Tx, one) error) error {
 		return c.DB.Tx(c, func(tx pgx.Tx) error {
 			for _, x := range found {
@@ -494,11 +576,30 @@ func (a *API) actOnIncidents(c *web.Ctx) (any, error) {
 			_, err := tx.Exec(c, c.SQL("INSERT INTO {incident_note} (id, tenant_id, incident_id, body, author) VALUES ($1,$2,$3,$4,$5)"), ids.New("ntc"), c.Tenant.ID, x.ID, in.Note, c.User.Email)
 			return err
 		})
+	case "false_positive":
+		if in.Note == "" {
+			return nil, web.Bad("Write down why this was no attack")
+		}
+		if slices.ContainsFunc(found, func(x one) bool { return x.State != "open" || wrong[x.ID].By != "" }) {
+			return nil, web.Refuse(409, "INCIDENT_CLOSED", "This incident is resolved already")
+		}
+		err = each(func(tx pgx.Tx, x one) error {
+			_, err := tx.Exec(c, c.SQL("INSERT INTO {incident_false_positive} (tenant_id, incident_id, reason, decided_by) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING"), c.Tenant.ID, x.ID, in.Note, c.User.Email)
+			return err
+		})
+	case "reopen":
+		if slices.ContainsFunc(found, func(x one) bool { return wrong[x.ID].By == "" }) {
+			return nil, web.Refuse(409, "NOT_FALSE_POSITIVE", "Only an incident that was called a false positive can be opened again")
+		}
+		err = each(func(tx pgx.Tx, x one) error {
+			_, err := tx.Exec(c, c.SQL("DELETE FROM {incident_false_positive} WHERE tenant_id = $1 AND incident_id = $2"), c.Tenant.ID, x.ID)
+			return err
+		})
 	case "resolve":
 		if len(found) != 1 {
 			return nil, web.Bad("Resolve one incident at a time")
 		}
-		if found[0].State != "open" {
+		if found[0].State != "open" || wrong[found[0].ID].By != "" {
 			return nil, web.Refuse(409, "INCIDENT_CLOSED", "This incident is resolved already")
 		}
 		if err := a.allDone(c, t, found[0].ID); err != nil {
@@ -506,7 +607,7 @@ func (a *API) actOnIncidents(c *web.Ctx) (any, error) {
 		}
 		err = each(func(tx pgx.Tx, x one) error { return resolve(c, t, x.ID) })
 	default:
-		return nil, web.Bad("action must be assign, note or resolve")
+		return nil, web.Bad("action must be assign, note, resolve, false_positive or reopen")
 	}
 	if err == nil {
 		a.memo.touched(c.Tenant.ID)
@@ -531,10 +632,10 @@ func (a *API) allDone(c, t *web.Ctx, id string) error {
 	}
 	open = slices.DeleteFunc(open, func(m string) bool { return hand[id][m] != nil })
 	if len(open) == 1 {
-		return web.Refuse(409, "MITIGATIONS_OPEN", "One mitigation is still open. Carry it out first, or say that it was done by hand.")
+		return web.Refuse(409, "MITIGATIONS_OPEN", "One mitigation is still open. Carry it out first, or say that it was done by hand or is not required.")
 	}
 	if len(open) > 1 {
-		return web.Refuse(409, "MITIGATIONS_OPEN", "%d mitigations are still open. Carry them out first, or say that they were done by hand.", len(open))
+		return web.Refuse(409, "MITIGATIONS_OPEN", "%d mitigations are still open. Carry them out first, or say that they were done by hand or are not required.", len(open))
 	}
 	return nil
 }
@@ -577,18 +678,59 @@ func moment(args *store.Args, typ string) string {
 	return args.Add(time.Now().UTC().Format(time.RFC3339))
 }
 
-// doneByHand notes that a person carried out what the engine could not.
+// guideSteps are the steps of the guided investigation, see the page.
+var guideSteps = []string{"confirm", "timeline", "source", "changes", "contain", "passwords", "findings"}
+
+// tickGuide notes that a step of the guided investigation is done.
+func (a *API) tickGuide(c *web.Ctx) (any, error) {
+	var in struct {
+		Done bool `json:"done"`
+	}
+	if err := web.Body(c.W, c.R, &in); err != nil {
+		return nil, err
+	}
+	id, step := c.R.PathValue("id"), c.R.PathValue("step")
+	if !slices.Contains(guideSteps, step) {
+		return nil, web.Missing("STEP_NOT_FOUND", "This step does not exist")
+	}
+	t, err := a.threats(c)
+	if err != nil {
+		return nil, err
+	}
+	var title string
+	args := &store.Args{}
+	err = t.DB.Pool.QueryRow(c, t.SQL("SELECT i.title FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND i.state <> 'merged' AND i.id = "+args.Add(id)), store.Direct(args.List)...).Scan(&title)
+	if err == pgx.ErrNoRows {
+		return nil, web.Missing("INCIDENT_NOT_FOUND", "This incident does not exist any more")
+	}
+	if err != nil {
+		return nil, err
+	}
+	action, sql, vals := "incident.step_done", "INSERT INTO {incident_guide} (tenant_id, incident_id, step, done_by) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING", []any{c.Tenant.ID, id, step, c.User.Email}
+	if !in.Done {
+		action, sql, vals = "incident.step_undone", "DELETE FROM {incident_guide} WHERE tenant_id = $1 AND incident_id = $2 AND step = $3", vals[:3]
+	}
+	err = change(c, action, "incident", id, title, obj{"step": step}, func(tx pgx.Tx) error { _, err := tx.Exec(c, c.SQL(sql), vals...); return err })
+	return obj{"done": in.Done}, err
+}
+
+// doneByHand notes that a person carried out what the engine could not, or
+// that an administrator decided it is not needed here.
 func (a *API) doneByHand(c *web.Ctx) (any, error) {
 	var in struct {
-		Done bool   `json:"done"`
-		Note string `json:"note"`
+		Done        bool   `json:"done"`
+		NotRequired bool   `json:"not_required"`
+		Note        string `json:"note"`
 	}
 	if err := web.Body(c.W, c.R, &in); err != nil {
 		return nil, err
 	}
 	in.Note = strings.TrimSpace(in.Note)
 	if in.Done && in.Note == "" || len(in.Note) > 2000 {
-		return nil, web.Bad("Write down what was done, in at most 2000 characters")
+		return nil, web.Bad("Write down what was done, or why it is not required, in at most 2000 characters")
+	}
+	if in.NotRequired && !c.Can(authz.Waive) {
+		return nil, web.Refuse(403, "FORBIDDEN", "Only an administrator can say that a step is not required")
 	}
 	t, err := a.threats(c)
 	if err != nil {
@@ -604,10 +746,17 @@ func (a *API) doneByHand(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if status == "EXECUTED" || state != "open" {
+	wrong, err := a.falsePositives(c)
+	if err != nil {
+		return nil, err
+	}
+	if _, over := wrong[id]; status == "EXECUTED" || state != "open" || over {
 		return nil, web.Refuse(409, "MITIGATION_DONE", "This step is done already")
 	}
-	action, sql, vals := "incident.done_by_hand", "INSERT INTO {incident_by_hand} (tenant_id, incident_id, mitigation_id, note, done_by) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (tenant_id, incident_id, mitigation_id) DO UPDATE SET note = excluded.note, done_by = excluded.done_by, done_at = now()", []any{c.Tenant.ID, id, m, in.Note, c.User.Email}
+	action, sql, vals := "incident.done_by_hand", "INSERT INTO {incident_by_hand} (tenant_id, incident_id, mitigation_id, note, done_by, not_required) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (tenant_id, incident_id, mitigation_id) DO UPDATE SET note = excluded.note, done_by = excluded.done_by, done_at = now(), not_required = excluded.not_required", []any{c.Tenant.ID, id, m, in.Note, c.User.Email, in.NotRequired}
+	if in.NotRequired {
+		action = "incident.not_required"
+	}
 	if !in.Done {
 		action, sql, vals = "incident.not_done", "DELETE FROM {incident_by_hand} WHERE tenant_id = $1 AND incident_id = $2 AND mitigation_id = $3", vals[:3]
 	}
@@ -638,7 +787,11 @@ func (a *API) affected(c *web.Ctx) (any, error) {
 	args := &store.Args{}
 	w := ours(c, args, "i.tenant_id") + " AND a.actor IS NOT NULL AND NOT a.step AND i.state <> 'merged' AND i.critical IS DISTINCT FROM 0" + search(args, q, "a.actor", "a.mail") + anyOf(args, "a.platform", seen) + anyOf(args, "a.platform", plats)
 	if view == "open" {
-		w += " AND i.state = 'open'"
+		wrong, err := a.falsePositives(c)
+		if err != nil {
+			return nil, err
+		}
+		w += " AND i.state = 'open' AND NOT i.id = ANY(" + args.Add(keys(wrong)) + "::text[])"
 	}
 	from := `(SELECT min(a.actor) AS name, a.platform, min(a.mail) AS mail, count(DISTINCT i.id) AS incidents, min(i.priority) AS priority, count(*) AS alerts, count(*) FILTER (WHERE a.severity = 'critical') AS critical, max(a.last_at) AS last_at, (array_agg(i.id ORDER BY i.priority, i.last_at DESC))[1] AS incident_id, (array_agg(i.title ORDER BY i.priority, i.last_at DESC))[1] AS incident_title,
 			array_agg(DISTINCT i.id) AS ids, (array_agg(a.rule_name ORDER BY a.last_at DESC))[1] AS last_rule, bool_or(a.actor ~ '^[0-9.]+$') AS is_address FROM {incident_alert} a JOIN {incident} i ON i.id = a.incident_id WHERE ` + w + ` GROUP BY lower(a.actor), a.platform) x WHERE true`
@@ -695,7 +848,13 @@ func (a *API) criticalActivity(c *web.Ctx) (any, error) {
 	}
 	page := out.(obj)
 	rows, err := objects(page["data"].(json.RawMessage))
+	wrong, wrongErr := a.falsePositives(c)
+	if err == nil {
+		err = wrongErr
+	}
 	for _, r := range rows {
+		v, ok := wrong[str(r["incident_id"])]
+		settle(r, "incident_state", v, ok)
 		r["stage"], r["entities"] = stage(str(r["tactic"]), str(r["mitre_id"])), entitiesOf(r["entities"])
 	}
 	page["data"] = rows
@@ -769,6 +928,17 @@ func (a *API) oneTriggered(c *web.Ctx) (any, error) {
 	who := &account{Name: str(out["subject"]), Platform: str(out["platform"]), Native: str(out["native_id"])}
 	if err := a.recognise(c, []*account{who}); err != nil {
 		return nil, err
+	}
+	wrong, err := a.falsePositives(c)
+	if err != nil {
+		return nil, err
+	}
+	in, _ := out["incidents"].([]any)
+	for _, x := range in {
+		if r, ok := x.(obj); ok {
+			v, ok := wrong[str(r["id"])]
+			settle(r, "state", v, ok)
+		}
 	}
 	out["record"], out["can_change"] = who.Record, c.Tenant.Schema.Incidents("triggered")
 	if ev, ok := out["evidence"].(obj); ok {
@@ -884,8 +1054,12 @@ func (a *API) openIncidents(c *web.Ctx, s scope) (any, error) {
 		slog.Warn("incidents could not be counted", "err", err)
 		return 0, nil
 	}
+	wrong, err := a.falsePositives(c)
+	if err != nil {
+		return nil, err
+	}
 	args, n := &store.Args{}, 0
-	if err := t.DB.Pool.QueryRow(c, t.SQL("SELECT count(*) FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND "+incidentViews["open"]+touches(args, seen)), store.Direct(args.List)...).Scan(&n); err != nil {
+	if err := t.DB.Pool.QueryRow(c, t.SQL("SELECT count(*) FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND "+incidentView("open", args.Add(keys(wrong)))+touches(args, seen)), store.Direct(args.List)...).Scan(&n); err != nil {
 		slog.Warn("incidents could not be counted", "err", err)
 	}
 	return n, nil

@@ -14,7 +14,8 @@ const known = (e: string) => { if (e && !lists.users.rows.some((u) => u?.email =
 const isOpen = (i: string) => shown("incidents", i, "view", "open");
 export function incidentCounts(c: Row): Row {
   const n = (w: Record<string, string>) => count("incidents", w), rows = within("incidents").filter((r) => isOpen(r.id)), month = Date.parse(iso()) - 30 * 864e5;
-  return { ...c, open: rows.length, urgent: n({ view: "open", priority: "P1" }), nobody: rows.filter((r) => !r.assigned).length, mine: rows.filter((r) => r.assigned?.to === me().email).length, resolved: n({ view: "resolved" }), resolved_month: within("incidents").filter((r) => shown("incidents", r.id, "view", "resolved") && Date.parse(r.resolved_at) > month).length, minor: n({ view: "minor" }), steps_open: rows.reduce((a, r) => a + r.actions.all - r.actions.done, 0) };
+  const over = within("incidents").filter((r) => shown("incidents", r.id, "view", "resolved") && !r.false_positive && r.resolved_at), took = over.map((r) => (Date.parse(r.resolved_at) - Date.parse(r.first_at)) / 1000).sort((a, b) => a - b), mid = (took.length - 1) / 2;
+  return { ...c, median_seconds: took.length ? Math.round((took[Math.floor(mid)] + took[Math.ceil(mid)]) / 2) : null, open: rows.length, urgent: n({ view: "open", priority: "P1" }), nobody: rows.filter((r) => !r.assigned).length, mine: rows.filter((r) => r.assigned?.to === me().email).length, resolved: n({ view: "resolved" }), resolved_month: over.filter((r) => Date.parse(r.resolved_at) > month).length, minor: n({ view: "minor" }), steps_open: rows.reduce((a, r) => a + r.actions.all - r.actions.done, 0) };
 }
 export function ruleCounts(): Row {
   const n = (w: Record<string, string>) => count("incident_rules", w);
@@ -23,15 +24,20 @@ export function ruleCounts(): Row {
 const doc = async (kind: "incidents" | "rules", i: string, what: string): Promise<Row> => { const x = (await file("incidents"))[kind][i]; if (!x) throw missing(what); return x; };
 /** What a mitigation holds back, and how far every way is closed by it: the same counting as in the backend. */
 function closed(x: Row) {
-  const say = (m: Row) => (m.target && !m.name.toLowerCase().includes(m.target.toLowerCase()) ? `${m.name}: ${m.target}` : m.name), done = new Set(x.actions.filter(isDone).map(say)), of = (l: Row[]) => (!l.length ? 0 : l.every((h) => h.state === "done") ? 3 : l.every((h) => h.state !== "none") ? 2 : l.some((h) => h.state !== "none") ? 1 : 0);
-  for (const m of [...x.story, ...x.next, ...x.next.flatMap((n: Row) => n.then)]) for (const h of m.holds) if (h.by) h.state = done.has(h.by) ? "done" : "todo";
+  const needless = new Set<string>(), say = (m: Row) => (m.target && !m.name.toLowerCase().includes(m.target.toLowerCase()) ? `${m.name}: ${m.target}` : m.name), done = new Set(x.actions.filter((m: Row) => isDone(m) && !m.by_hand?.not_required).map(say)), of = (l: Row[]) => (!l.length ? 0 : l.every((h) => h.state === "done") ? 3 : l.every((h) => h.state !== "none") ? 2 : l.some((h) => h.state !== "none") ? 1 : 0);
+  for (const m of x.actions) if (m.by_hand?.not_required) needless.add(say(m));
+  for (const m of [...x.story, ...x.next, ...x.next.flatMap((n: Row) => n.then)]) for (const h of m.holds) if (h.by) h.state = done.has(h.by) ? "done" : needless.has(h.by) ? "none" : "todo";
   for (const n of x.next) n.state = ["open", "partly", "planned", "cut"][Math.max(of(n.holds), of(x.story[n.from].holds))];
 }
+const STEPS = ["confirm", "timeline", "source", "changes", "contain", "passwords", "findings"];
 const isDone = (m: Row) => m.status === "EXECUTED" || Boolean(m.by_hand);
 const brief = (i: string, x: Row) => { const r = find("incidents", i); return r ? { ...x, state: r.state } : x; };
 
 export async function readIncidents(b: string | undefined, c: string | undefined, q: Ask, counts: Row): Promise<any> {
-  if (!b) return { ...page(pick("incidents", q, { assigned: (r, v) => (v === "nobody" ? !r.assigned : v === "me" ? r.assigned?.to === me().email : Boolean(r.assigned)) }, { view: "open" }), q), available: true, counts };
+  if (!b) {
+    const rows = pick("incidents", q, { assigned: (r, v) => (v === "nobody" ? !r.assigned : v === "me" ? r.assigned?.to === me().email : Boolean(r.assigned)) }, { view: "open" });
+    return { ...page(q.get("view") === "resolved" ? [...rows].sort((a, b) => (b.resolved_at ?? "").localeCompare(a.resolved_at ?? "")) : rows, q), available: true, counts };
+  }
   if (b === "accounts") {
     if (q.get("view") === "all") return page(pick("incident_accounts_all", q, { view: () => true }), q);
     return page(pick("incident_accounts", q, { view: () => true }).map((r) => { const ids = r.ids.filter(isOpen); return { ...r, ids, incidents: ids.length, open: ids.length }; }).filter((r) => r.open).map(({ open: _, ...r }) => r), q);
@@ -59,22 +65,35 @@ export async function actIncidents(y: string, z: string, step: string | undefine
     }
     return { changed: body.ids.length };
   }
+  if (z === "guide") {
+    const x = await doc("incidents", y, "This incident"), title = find("incidents", y)?.title; if (!STEPS.includes(step!)) throw new Refuse(404, "STEP_NOT_FOUND", "This step does not exist");
+    x.guide = x.guide.filter((g: Row) => g.step !== step); if (body.done) x.guide.push({ step, by: me().email, at: iso() });
+    audit(body.done ? "incident.step_done" : "incident.step_undone", "incident", y, title, { step }); return { done: Boolean(body.done) };
+  }
   if (z === "steps") {
     const x = await doc("incidents", y, "This incident"), m = x.actions.find((s: Row) => s.id === step), r = find("incidents", y)!; if (!m) throw missing("This step");
-    if (body.done && !note) throw bad("Write down what was done, in at most 2000 characters");
+    if (body.done && !note) throw bad("Write down what was done, or why it is not required, in at most 2000 characters");
+    if (body.done && body.not_required && !may("waive")) throw new Refuse(403, "FORBIDDEN", "Only an administrator can say that a step is not required");
     if (m.status === "EXECUTED" || r.state !== "open") throw no("MITIGATION_DONE", "This step is done already");
-    if (body.done) m.by_hand = { note, by: me().email, at: iso() }; else delete m.by_hand;
+    if (body.done) m.by_hand = { note, by: me().email, at: iso(), not_required: Boolean(body.not_required) }; else delete m.by_hand;
     closed(x);
-    r.actions = { all: x.actions.length, done: x.actions.filter(isDone).length }; audit(body.done ? "incident.done_by_hand" : "incident.not_done", "incident", y, `${m.name} ${m.target ?? ""}`, { note }); return { done: Boolean(body.done) };
+    r.actions = { all: x.actions.length, done: x.actions.filter(isDone).length }; audit(body.done ? body.not_required ? "incident.not_required" : "incident.done_by_hand" : "incident.not_done", "incident", y, `${m.name} ${m.target ?? ""}`, { note }); return { done: Boolean(body.done) };
   }
   for (const i of body.ids) {
     const r = find("incidents", i); if (!r) throw missing("This incident"); const x = await doc("incidents", i, "This incident");
     if (body.action === "assign") { known(body.assigned_to); if (body.assigned_to) r.assigned = { to: body.assigned_to, by: me().email, at: iso() }; else delete r.assigned; if (!r.assigned) delete x.assigned; }
     else if (body.action === "note") { if (!note) throw bad("The note is empty"); x.notes.unshift({ id: id("ntc"), body: note, author: me().email, at: iso() }); }
-    else {
+    else if (body.action === "false_positive") {
+      if (!note) throw bad("Write down why this was no attack");
+      if (r.state !== "open") throw no("INCIDENT_CLOSED", "This incident is resolved already");
+      const at = iso(), by = me().email; Object.assign(r, { was: r.status, state: "resolved", status: "FALSE_POSITIVE", resolved_at: at, resolved_by: by, false_positive: { reason: note, by, at } }); mark("incidents", i, "view", r.critical === 0 ? "minor" : "resolved");
+    } else if (body.action === "reopen") {
+      if (!r.false_positive) throw no("NOT_FALSE_POSITIVE", "Only an incident that was called a false positive can be opened again");
+      Object.assign(r, { state: "open", status: r.was, resolved_at: null, resolved_by: null }); delete r.false_positive; delete r.was; mark("incidents", i, "view", r.critical === 0 ? "minor" : "open");
+    } else {
       if (r.state !== "open") throw no("INCIDENT_CLOSED", "This incident is resolved already");
       const left = x.actions.filter((m: Row) => !isDone(m)).length;
-      if (left) throw no("MITIGATIONS_OPEN", left === 1 ? "One mitigation is still open. Carry it out first, or say that it was done by hand." : `${left} mitigations are still open. Carry them out first, or say that they were done by hand.`);
+      if (left) throw no("MITIGATIONS_OPEN", left === 1 ? "One mitigation is still open. Carry it out first, or say that it was done by hand or is not required." : `${left} mitigations are still open. Carry them out first, or say that they were done by hand or are not required.`);
       Object.assign(r, { state: "resolved", status: "RESOLVED", resolved_at: iso(), resolved_by: me().email }); mark("incidents", i, "view", r.critical === 0 ? "minor" : "resolved");
     }
     audit(`incident.${body.action}`, "incident", i, r.title, { note, assigned_to: body.assigned_to ?? "" });
