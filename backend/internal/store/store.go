@@ -31,7 +31,6 @@ type Querier interface {
 // DB is the pool and the name of the registry schema.
 type DB struct {
 	Pool     *pgxpool.Pool
-	Threats  *pgxpool.Pool // the database of the threat detection, nil if it is this one
 	Registry Schema
 }
 
@@ -118,25 +117,7 @@ func Open(ctx context.Context, c *config.Config) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &DB{Pool: pool, Registry: reg}
-	if c.ThreatsURL != "" {
-		tc, err := pgxpool.ParseConfig(c.ThreatsURL)
-		if err != nil {
-			return nil, errors.New("NHI_ITDR_DATABASE_URL could not be read")
-		}
-		tc.ConnConfig.RuntimeParams["statement_timeout"] = "25000"
-		tc.ConnConfig.RuntimeParams["application_name"] = "nhi"
-		tc.ConnConfig.RuntimeParams["jit"] = "off"
-		if d.Threats, err = pgxpool.NewWithConfig(ctx, tc); err != nil {
-			return nil, err
-		}
-		if err := d.Threats.Ping(ctx); err != nil {
-			pool.Close()
-			d.Threats.Close()
-			return nil, fmt.Errorf("database of the threat detection not reachable: %w", err)
-		}
-	}
-	return d, nil
+	return &DB{Pool: pool, Registry: reg}, nil
 }
 
 // Copy is what was collected until now, for a query that runs while more is added.
@@ -358,9 +339,7 @@ type TenantSettings struct {
 	SSO         *SSOSettings `json:"sso,omitempty"`
 	Features    []string     `json:"features,omitempty"`
 	Example     *Example     `json:"example,omitempty"`
-	// Where the threat detection keeps this company, if it is not one of the
-	// names that are tried, and the id it knows the company by.
-	IncidentSchema string `json:"itdr_schema,omitempty"`
+	// The id the threat detection knows the company by, if it is another one.
 	IncidentTenant string `json:"itdr_tenant_id,omitempty"`
 }
 

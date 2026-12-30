@@ -20,7 +20,6 @@ import (
 type Config struct {
 	Addr           string
 	DatabaseURL    string
-	ThreatsURL     string // the database with the incidents, if it is another one
 	RegistrySchema string
 	JWTSecret      []byte
 	AccessTTL      time.Duration
@@ -109,7 +108,7 @@ func Load() (*Config, error) {
 			c.AllowedOrigins = append(c.AllowedOrigins, o)
 		}
 	}
-	if err := c.databases(); err != nil {
+	if err := c.database(); err != nil {
 		return nil, err
 	}
 	// a browser on the same computer needs no HTTPS; everybody else does
@@ -160,30 +159,20 @@ func (c *Config) CheckServe() error {
 	return nil
 }
 
-// databases puts the address together from the same four settings the service
+// database puts the address together from the same four settings the service
 // before this one had. A whole address in NHI_DATABASE_URL comes first.
-func (c *Config) databases() error {
+func (c *Config) database() error {
+	if c.DatabaseURL = env("NHI_DATABASE_URL", ""); c.DatabaseURL != "" {
+		return nil
+	}
 	host, name, user, pw := env("NHI_DB_HOST", ""), env("NHI_DB_NAME", "nhi_db"), env("NHI_DB_USER", ""), env("NHI_DB_PASSWORD", "")
-	at := func(db string) string {
-		h := host
-		if _, _, err := net.SplitHostPort(h); err != nil {
-			h = net.JoinHostPort(strings.Trim(h, "[]"), env("NHI_DB_PORT", "5432"))
-		}
-		return (&url.URL{Scheme: "postgres", User: url.UserPassword(user, pw), Host: h, Path: "/" + db, RawQuery: url.Values{"sslmode": {env("NHI_DB_SSLMODE", "require")}}.Encode()}).String()
+	if host == "" || user == "" {
+		return errors.New("the database is not set: NHI_DB_HOST, NHI_DB_NAME, NHI_DB_USER and NHI_DB_PASSWORD (or NHI_DATABASE_URL)")
 	}
-	c.DatabaseURL, c.ThreatsURL = env("NHI_DATABASE_URL", ""), env("NHI_ITDR_DATABASE_URL", "")
-	if c.DatabaseURL == "" {
-		if host == "" || user == "" {
-			return errors.New("the database is not set: NHI_DB_HOST, NHI_DB_NAME, NHI_DB_USER and NHI_DB_PASSWORD (or NHI_DATABASE_URL)")
-		}
-		c.DatabaseURL = at(name)
+	if _, _, err := net.SplitHostPort(host); err != nil {
+		host = net.JoinHostPort(strings.Trim(host, "[]"), env("NHI_DB_PORT", "5432"))
 	}
-	if other := env("NHI_ITDR_DB_NAME", ""); c.ThreatsURL == "" && other != "" {
-		if host == "" || user == "" {
-			return errors.New("NHI_ITDR_DB_NAME needs NHI_DB_HOST and NHI_DB_USER; otherwise use NHI_ITDR_DATABASE_URL")
-		}
-		c.ThreatsURL = at(other)
-	}
+	c.DatabaseURL = (&url.URL{Scheme: "postgres", User: url.UserPassword(user, pw), Host: host, Path: "/" + name, RawQuery: url.Values{"sslmode": {env("NHI_DB_SSLMODE", "require")}}.Encode()}).String()
 	return nil
 }
 

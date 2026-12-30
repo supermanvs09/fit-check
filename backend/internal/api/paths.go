@@ -203,8 +203,7 @@ func (a *API) entries(c *web.Ctx, s scope, rules []string, status string) ([]ent
 
 // inIncidents are the identities known here that took part in an incident that is still open.
 func (a *API) inIncidents(c *web.Ctx, s scope) (map[string]obj, error) {
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	wrong, err := a.falsePositives(c)
@@ -212,7 +211,7 @@ func (a *API) inIncidents(c *web.Ctx, s scope) (map[string]obj, error) {
 		return nil, err
 	}
 	args := &store.Args{}
-	raw, err := t.List(`SELECT DISTINCT ON (a.actor, a.platform, i.id) a.actor, a.mail, a.platform, i.id, i.title, i.last_at FROM {incident_alert} a JOIN {incident} i ON i.id = a.incident_id
+	raw, err := c.List(`SELECT DISTINCT ON (a.actor, a.platform, i.id) a.actor, a.mail, a.platform, i.id, i.title, i.last_at FROM {incident_alert} a JOIN {incident} i ON i.id = a.incident_id
 		WHERE `+ours(c, args, "i.tenant_id")+` AND `+incidentView("open", args.Add(keys(wrong)))+` AND a.actor IS NOT NULL ORDER BY a.actor, a.platform, i.id LIMIT 500`, args.List...)
 	if err != nil {
 		return nil, err

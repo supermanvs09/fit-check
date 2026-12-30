@@ -6,14 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
 )
 
 // The threat detection (ITDR) of the company is another service. It writes the
-// rules that fired and groups them into incidents, in tables of its own, in a
-// schema named after the company, often in another database. This service reads
-// them; it writes only that an incident is resolved, and the columns of a
-// finding that are meant for people.
+// rules that fired and groups them into incidents, in tables of its own in the
+// schema of the company. This service reads them; it writes only that an
+// incident is resolved, and the columns of a finding that are meant for people.
 //
 // The names of the tables are known, but not every column is. So every value
 // is asked for under the names it may have: the first one that is there is
@@ -33,21 +32,12 @@ var itdrTables = map[string]string{
 }
 
 type itdr struct {
-	at     time.Time
-	schema Schema
-	cols   map[string]map[string]string // table, column, type
+	at   time.Time
+	cols map[string]map[string]string // table, column, type
 }
 
-// Reader is the pool the incidents are read with.
-func (d *DB) Reader() *pgxpool.Pool {
-	if d.Threats != nil {
-		return d.Threats
-	}
-	return d.Pool
-}
-
-// LookForIncidents finds the schema with the incidents of a company, at most
-// once a minute. The schema comes from the record of the company alone.
+// LookForIncidents finds out which of these tables the schema of a company
+// has, and their columns, at most once a minute.
 func (d *DB) LookForIncidents(ctx context.Context, t *Tenant) error {
 	seen.RLock()
 	old, ok := seen.itdr[t.Schema.name]
@@ -56,42 +46,23 @@ func (d *DB) LookForIncidents(ctx context.Context, t *Tenant) error {
 		return nil
 	}
 	found := itdr{at: time.Now(), cols: map[string]map[string]string{}}
-	var try []string
-	for _, n := range []string{t.Settings.IncidentSchema, t.Schema.name, t.Schema.name + "_active_directory", strings.ReplaceAll(t.Slug, "-", "_") + "_active_directory"} {
-		if s, err := NewSchema(n); err == nil {
-			try = append(try, s.name)
-		}
-	}
 	tables := make([]string, 0, len(itdrTables))
 	for _, x := range itdrTables {
 		tables = append(tables, x)
 	}
-	rows, err := d.Reader().Query(ctx, "SELECT table_schema::text, table_name::text, column_name::text, data_type::text FROM information_schema.columns WHERE table_schema = ANY($1) AND table_name = ANY($2)", Direct([]any{try, tables})...)
+	rows, err := d.Pool.Query(ctx, "SELECT table_name::text, column_name::text, data_type::text FROM information_schema.columns WHERE table_schema = $1 AND table_name = ANY($2)", Direct([]any{t.Schema.name, tables})...)
 	if err != nil {
 		return err
 	}
-	all := map[string]map[string]map[string]string{}
-	for rows.Next() {
-		var s, tab, col, typ string
-		if err := rows.Scan(&s, &tab, &col, &typ); err != nil {
-			return err
+	var tab, col, typ string
+	if _, err := pgx.ForEachRow(rows, []any{&tab, &col, &typ}, func() error {
+		if found.cols[tab] == nil {
+			found.cols[tab] = map[string]string{}
 		}
-		if all[s] == nil {
-			all[s] = map[string]map[string]string{}
-		}
-		if all[s][tab] == nil {
-			all[s][tab] = map[string]string{}
-		}
-		all[s][tab][col] = typ
-	}
-	if err := rows.Err(); err != nil {
+		found.cols[tab][col] = typ
+		return nil
+	}); err != nil {
 		return err
-	}
-	for _, n := range try {
-		if x := all[n]; x[itdrTables["incident"]] != nil || x[itdrTables["incident_alert"]] != nil || x[itdrTables["triggered"]] != nil {
-			found.schema, found.cols = Schema{n}, x
-			break
-		}
 	}
 	seen.Lock()
 	seen.itdr[t.Schema.name] = found
@@ -124,7 +95,7 @@ func (s Schema) IncidentTable(name string, columns ...string) (string, map[strin
 			has[c] = t
 		}
 	}
-	return x.schema.name + "." + itdrTables[name], has
+	return s.name + "." + itdrTables[name], has
 }
 
 // reads picks columns of one table t by the names they may have.
@@ -207,7 +178,7 @@ func (s Schema) incidents(name string) (string, bool) {
 	x := s.itdr()
 	r, from := reads(x.cols[table]), "(SELECT 1 WHERE false) t"
 	if r != nil {
-		from = x.schema.name + "." + table + " t"
+		from = s.name + "." + table + " t"
 	}
 	q := ""
 	switch name {

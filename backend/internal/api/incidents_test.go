@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -25,9 +24,7 @@ func TestIncidents(t *testing.T) {
 		t.Errorf("without a detection engine: %s", a.Raw)
 	}
 
-	ad := acme.Schema.String() + "_active_directory"
-	t.Cleanup(func() { k.DB.Pool.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+ad+" CASCADE") })
-	k.Exec("CREATE SCHEMA " + ad)
+	ad := acme.Schema.String()
 	k.Exec("CREATE TABLE " + ad + ".itdr_test_correlated_incidents (id text, incident_title text, severity text, status text, created_at text, last_activity timestamp, critical_activity_count int, merged_into_incident_id text, resolved_at text, resolved_by text)")
 	k.Exec("INSERT INTO " + ad + `.itdr_test_correlated_incidents VALUES ('7','Tickets stolen','Critical','OPEN','2026-12-01T10:00:00Z','2026-12-01 12:00',2,NULL,NULL,NULL), ('8','Part of it','High','MERGED','2026-12-01T10:00:00Z','2026-12-01 12:00',1,'7',NULL,NULL),
 		('9','Nothing much','Low','OPEN','no time','2026-12-01 12:00',0,NULL,NULL,NULL), ('10','Empty',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)`)

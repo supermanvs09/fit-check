@@ -26,14 +26,12 @@ func TestDatabaseFromFourSettings(t *testing.T) {
 	t.Setenv("NHI_DB_HOST", "db.acme.example")
 	t.Setenv("NHI_DB_USER", "app")
 	t.Setenv("NHI_DB_PASSWORD", "p@ss/w:rd#?% 1")
-	t.Setenv("NHI_ITDR_DB_NAME", "itdr")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "postgres://app:p%40ss%2Fw%3Ard%23%3F%25%201@db.acme.example:5432/"
-	if c.DatabaseURL != want+"nhi_db?sslmode=require" || c.ThreatsURL != want+"itdr?sslmode=require" {
-		t.Errorf("%s\n%s", c.DatabaseURL, c.ThreatsURL)
+	if c.DatabaseURL != "postgres://app:p%40ss%2Fw%3Ard%23%3F%25%201@db.acme.example:5432/nhi_db?sslmode=require" {
+		t.Error(c.DatabaseURL)
 	}
 	t.Setenv("NHI_DATABASE_URL", "postgres://other/x")
 	if c, _ = Load(); c.DatabaseURL != "postgres://other/x" {

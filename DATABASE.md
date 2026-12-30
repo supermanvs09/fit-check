@@ -10,7 +10,8 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 | Incident management | `itdr_test_*`, `itdr_findings` | `tenant_id`, where the table has it | resolved (status, who, when), analyst fields of `itdr_findings` |
 | Genome | `events`, `baselines`, `baseline_values`, `rules`, `alerts` | `connection_id` through `platform_connection` | nothing |
 
-- ITDR may be in another database: `NHI_ITDR_DB_NAME`. Another schema name or tenant id: `itdr_schema` and `itdr_tenant_id` in `tenant.settings`. The other tables have to be in the main database.
+- All of these tables, also those of the ITDR, are in the one schema of the company. There is no setting for another database or another schema.
+- A row of the ITDR is shown when its `tenant_id` is the `tenant_id` of the company in `on_prem_tenant_records.tenant`.
 - `nhi check -workspace <slug>` shows what was found and what does not fit.
 
 ## All new tables, and what each one is for
@@ -114,7 +115,7 @@ Your scanner already has tables called `ispm_…`. Ours are called `console_ispm
 
 ### Wanted from the ITDR team
 
-These are not there as far as we know, and we do not make them, because they belong to the threat detection. The names are proposals. The page works without them; the part in the last column is simply not shown.
+They go into the same schema, beside the other `itdr_test_…` tables. We do not make them, because the threat detection fills them. The names are proposals. The page works without them; the part in the last column is simply not shown.
 
 | Table or column | What it has to hold | What it is for |
 |---|---|---|

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/deepalgorithms/nhi/internal/demo"
 	"github.com/deepalgorithms/nhi/internal/engine"
@@ -120,7 +121,7 @@ func Remove(ctx context.Context, db *store.DB, home string) error {
 	if err != nil || t == nil {
 		return err
 	}
-	return db.Tx(ctx, func(tx pgx.Tx) error {
+	drop := func(tx pgx.Tx) error {
 		// The name comes from the registry, from a row that says it is an example.
 		if _, err := tx.Exec(ctx, "DROP SCHEMA IF EXISTS "+t.Schema.String()+" CASCADE"); err != nil {
 			return err
@@ -130,5 +131,13 @@ func Remove(ctx context.Context, db *store.DB, home string) error {
 		}
 		_, err := tx.Exec(ctx, db.Registry.SQL("DELETE FROM {tenant} WHERE tenant_id = $1"), t.ID)
 		return err
-	})
+	}
+	// While it is still being filled, the two can wait for each other, and the
+	// database then ends one of them.
+	for try := 1; ; try++ {
+		var locked *pgconn.PgError
+		if err = db.Tx(ctx, drop); try == 5 || !errors.As(err, &locked) || locked.Code != "40P01" {
+			return err
+		}
+	}
 }

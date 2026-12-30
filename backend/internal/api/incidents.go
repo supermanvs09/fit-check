@@ -21,19 +21,11 @@ import (
 )
 
 // Incidents are found by the threat detection of the company and read from
-// its tables, see internal/store/itdr.go. They may be in another database, so
-// nothing here joins them to the tables of this service: what is known here
-// about an account, and who works on an incident, is added afterwards.
+// its tables, see internal/store/itdr.go. What is known here about an account,
+// and who works on an incident, is added afterwards.
 
-// threats is the caller looking at the database with the incidents.
-func (a *API) threats(c *web.Ctx) (*web.Ctx, error) {
-	if err := c.DB.LookForIncidents(c, c.Tenant); err != nil {
-		return nil, err
-	}
-	x := *c
-	x.DB = &store.DB{Pool: c.DB.Reader(), Registry: c.DB.Registry}
-	return &x, nil
-}
+// threats finds out which of these tables are there.
+func (a *API) threats(c *web.Ctx) error { return c.DB.LookForIncidents(c, c.Tenant) }
 
 // ours is the condition every query on these tables carries.
 func ours(c *web.Ctx, args *store.Args, col string) string {
@@ -191,8 +183,7 @@ func (a *API) incidents(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	if !c.Tenant.Schema.Incidents("incident") {
@@ -223,7 +214,7 @@ func (a *API) incidents(c *web.Ctx) (any, error) {
 	base, all, me, by := ours(c, args, "i.tenant_id")+touches(args, seen), args.Add(taken), args.Add(mine), args.Add(done)
 	none := args.Add(keys(wrong))
 	isOpen, isOver, isMinor := incidentView("open", none), incidentView("resolved", none), incidentView("minor", none)
-	counts := a.sumSoon(t, `SELECT count(*) FILTER (WHERE `+isOpen+`) AS open, count(*) FILTER (WHERE `+isOpen+` AND i.priority = 'P1') AS urgent, count(*) FILTER (WHERE `+isOpen+` AND NOT i.id = ANY(`+all+`)) AS nobody, count(*) FILTER (WHERE `+isOpen+` AND i.id = ANY(`+me+`)) AS mine,
+	counts := a.sumSoon(c, `SELECT count(*) FILTER (WHERE `+isOpen+`) AS open, count(*) FILTER (WHERE `+isOpen+` AND i.priority = 'P1') AS urgent, count(*) FILTER (WHERE `+isOpen+` AND NOT i.id = ANY(`+all+`)) AS nobody, count(*) FILTER (WHERE `+isOpen+` AND i.id = ANY(`+me+`)) AS mine,
 		count(*) FILTER (WHERE `+isOver+`) AS resolved, count(*) FILTER (WHERE `+isOver+` AND i.resolved_at > now() - interval '30 days') AS resolved_month, count(*) FILTER (WHERE `+isMinor+`) AS minor,
 		round(extract(epoch FROM percentile_cont(0.5) WITHIN GROUP (ORDER BY i.resolved_at - i.first_at) FILTER (WHERE `+isOver+`))) AS median_seconds,
 		(SELECT count(*) FROM {incident_action} m JOIN {incident} i ON i.id = m.incident_id WHERE `+base+` AND `+isOpen+` AND m.status <> 'EXECUTED' AND NOT m.incident_id || E'\n' || m.id = ANY(`+by+`)) AS steps_open FROM {incident} i WHERE `+base, args)
@@ -253,7 +244,7 @@ func (a *API) incidents(c *web.Ctx) (any, error) {
 		from = "{incident} i LEFT JOIN unnest(" + args.Add(ids) + "::text[], " + args.Add(times) + "::timestamptz[]) AS wrong(id, at) ON wrong.id = i.id"
 		order = "coalesce(i.resolved_at, wrong.at) DESC NULLS LAST, i.last_at DESC NULLS LAST, i.id"
 	}
-	out, err := list(t, pg, "i.id", incidentCols+incidentMore, from+" WHERE "+w, order, args)
+	out, err := list(c, pg, "i.id", incidentCols+incidentMore, from+" WHERE "+w, order, args)
 	if err != nil {
 		return nil, err
 	}
@@ -290,12 +281,11 @@ func (a *API) incident(c *web.Ctx) (any, error) {
 	if err := noParams(c); err != nil {
 		return nil, err
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	id, args := c.R.PathValue("id"), &store.Args{}
-	raw, err := t.One("SELECT "+incidentCols+", i.due_at FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND i.id = "+args.Add(id), args.List...)
+	raw, err := c.One("SELECT "+incidentCols+", i.due_at FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND i.id = "+args.Add(id), args.List...)
 	if err != nil {
 		return nil, err
 	}
@@ -324,12 +314,12 @@ func (a *API) incident(c *web.Ctx) (any, error) {
 	mine := &store.Args{}
 	ofUs := ours(c, mine, "f.tenant_id")
 	jobs := []func() error{
-		get(t, "alerts", "SELECT a.* FROM {incident_alert} a WHERE a.incident_id = $1 ORDER BY a.first_at NULLS LAST, a.id LIMIT 500", id),
-		get(t, "actions", "SELECT m.* FROM {incident_action} m WHERE m.incident_id = $1 ORDER BY m.status = 'EXECUTED', m.automatic, m.id", id),
-		get(t, "events", "SELECT e.* FROM {incident_event} e WHERE e.incident_id = $1 ORDER BY e.at DESC NULLS LAST LIMIT 300", id),
-		get(t, "hops", "SELECT h.* FROM {incident_hop} h WHERE h.incident_id = $1 AND h.source IS NOT NULL AND h.target IS NOT NULL ORDER BY h.at NULLS LAST, h.id LIMIT 200", id),
-		get(t, "related", "SELECT i.id, i.title, i.priority, i.state, x.reason FROM (SELECT CASE WHEN r.a = $1 THEN r.b ELSE r.a END AS id, max(r.reason) AS reason FROM {incident_relation} r WHERE r.a = $1 OR r.b = $1 GROUP BY 1) x JOIN {incident} i ON i.id = x.id WHERE i.state <> 'merged' ORDER BY i.priority, i.id LIMIT 20", id),
-		get(t, "triggered", "SELECT f.id, f.rule_name, f.subject, f.severity, f.status, f.platform, f.times FROM {triggered} f WHERE "+ofUs+" AND f.evidence->'incident_ids' ? "+mine.Add(id)+" ORDER BY f.last_at DESC LIMIT 60", mine.List...),
+		get(c, "alerts", "SELECT a.* FROM {incident_alert} a WHERE a.incident_id = $1 ORDER BY a.first_at NULLS LAST, a.id LIMIT 500", id),
+		get(c, "actions", "SELECT m.* FROM {incident_action} m WHERE m.incident_id = $1 ORDER BY m.status = 'EXECUTED', m.automatic, m.id", id),
+		get(c, "events", "SELECT e.* FROM {incident_event} e WHERE e.incident_id = $1 ORDER BY e.at DESC NULLS LAST LIMIT 300", id),
+		get(c, "hops", "SELECT h.* FROM {incident_hop} h WHERE h.incident_id = $1 AND h.source IS NOT NULL AND h.target IS NOT NULL ORDER BY h.at NULLS LAST, h.id LIMIT 200", id),
+		get(c, "related", "SELECT i.id, i.title, i.priority, i.state, x.reason FROM (SELECT CASE WHEN r.a = $1 THEN r.b ELSE r.a END AS id, max(r.reason) AS reason FROM {incident_relation} r WHERE r.a = $1 OR r.b = $1 GROUP BY 1) x JOIN {incident} i ON i.id = x.id WHERE i.state <> 'merged' ORDER BY i.priority, i.id LIMIT 20", id),
+		get(c, "triggered", "SELECT f.id, f.rule_name, f.subject, f.severity, f.status, f.platform, f.times FROM {triggered} f WHERE "+ofUs+" AND f.evidence->'incident_ids' ? "+mine.Add(id)+" ORDER BY f.last_at DESC LIMIT 60", mine.List...),
 		get(c, "notes", "SELECT n.id, n.body, n.author, n.created_at AS at FROM {incident_note} n WHERE n.tenant_id = $1 AND n.incident_id = $2 ORDER BY n.created_at DESC LIMIT 200", c.Tenant.ID, id),
 		get(c, "guide", "SELECT g.step, g.done_by AS by, g.done_at AS at FROM {incident_guide} g WHERE g.tenant_id = $1 AND g.incident_id = $2 ORDER BY g.done_at", c.Tenant.ID, id),
 		func() (err error) { who, hand, err = a.care(c); return },
@@ -520,11 +510,10 @@ func (a *API) actOnIncidents(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
-	rows, err := t.DB.Pool.Query(c, t.SQL("SELECT i.id, i.title, i.state FROM {incident} i WHERE i.id = ANY($1) AND i.tenant_id IN ($2, '')"), store.Direct([]any{in.IDs, cmp.Or(c.Tenant.Settings.IncidentTenant, c.Tenant.ID)})...)
+	rows, err := c.DB.Pool.Query(c, c.SQL("SELECT i.id, i.title, i.state FROM {incident} i WHERE i.id = ANY($1) AND i.tenant_id IN ($2, '')"), store.Direct([]any{in.IDs, cmp.Or(c.Tenant.Settings.IncidentTenant, c.Tenant.ID)})...)
 	if err != nil {
 		return nil, err
 	}
@@ -602,10 +591,10 @@ func (a *API) actOnIncidents(c *web.Ctx) (any, error) {
 		if found[0].State != "open" || wrong[found[0].ID].By != "" {
 			return nil, web.Refuse(409, "INCIDENT_CLOSED", "This incident is resolved already")
 		}
-		if err := a.allDone(c, t, found[0].ID); err != nil {
+		if err := a.allDone(c, found[0].ID); err != nil {
 			return nil, err
 		}
-		err = each(func(tx pgx.Tx, x one) error { return resolve(c, t, x.ID) })
+		err = each(func(tx pgx.Tx, x one) error { return resolve(c, tx, x.ID) })
 	default:
 		return nil, web.Bad("action must be assign, note, resolve, false_positive or reopen")
 	}
@@ -617,12 +606,12 @@ func (a *API) actOnIncidents(c *web.Ctx) (any, error) {
 
 // allDone is the rule of the detection engine: an incident ends when nothing
 // is left to do. What the engine could not do itself may be done by hand.
-func (a *API) allDone(c, t *web.Ctx, id string) error {
+func (a *API) allDone(c *web.Ctx, id string) error {
 	_, hand, err := a.care(c)
 	if err != nil {
 		return err
 	}
-	rows, err := t.DB.Pool.Query(c, t.SQL("SELECT m.id FROM {incident_action} m WHERE m.incident_id = $1 AND m.status <> 'EXECUTED'"), store.Direct([]any{id})...)
+	rows, err := c.DB.Pool.Query(c, c.SQL("SELECT m.id FROM {incident_action} m WHERE m.incident_id = $1 AND m.status <> 'EXECUTED'"), store.Direct([]any{id})...)
 	if err != nil {
 		return err
 	}
@@ -641,8 +630,8 @@ func (a *API) allDone(c, t *web.Ctx, id string) error {
 }
 
 // resolve writes the three things the dashboard may write into an incident.
-func resolve(c, t *web.Ctx, id string) error {
-	table, has := t.Tenant.Schema.IncidentTable("incident", "incident_id", "id", "status", "resolved_at", "resolved_by", "updated_at")
+func resolve(c *web.Ctx, tx pgx.Tx, id string) error {
+	table, has := c.Tenant.Schema.IncidentTable("incident", "incident_id", "id", "status", "resolved_at", "resolved_by", "updated_at")
 	key := "incident_id"
 	if has[key] == "" {
 		key = "id"
@@ -660,7 +649,7 @@ func resolve(c, t *web.Ctx, id string) error {
 	if has["resolved_by"] != "" {
 		set += ", resolved_by = " + args.Add(c.User.Email)
 	}
-	tag, err := t.DB.Pool.Exec(c, "UPDATE "+table+" SET "+set+" WHERE "+key+"::text = "+args.Add(id)+" AND upper(status::text) NOT IN ('RESOLVED','CLOSED','MERGED')", args.List...)
+	tag, err := tx.Exec(c, "UPDATE "+table+" SET "+set+" WHERE "+key+"::text = "+args.Add(id)+" AND upper(status::text) NOT IN ('RESOLVED','CLOSED','MERGED')", args.List...)
 	if err == nil && tag.RowsAffected() == 0 {
 		return web.Refuse(409, "INCIDENT_CLOSED", "This incident is resolved already")
 	}
@@ -693,13 +682,12 @@ func (a *API) tickGuide(c *web.Ctx) (any, error) {
 	if !slices.Contains(guideSteps, step) {
 		return nil, web.Missing("STEP_NOT_FOUND", "This step does not exist")
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	var title string
 	args := &store.Args{}
-	err = t.DB.Pool.QueryRow(c, t.SQL("SELECT i.title FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND i.state <> 'merged' AND i.id = "+args.Add(id)), store.Direct(args.List)...).Scan(&title)
+	err := c.DB.Pool.QueryRow(c, c.SQL("SELECT i.title FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND i.state <> 'merged' AND i.id = "+args.Add(id)), store.Direct(args.List)...).Scan(&title)
 	if err == pgx.ErrNoRows {
 		return nil, web.Missing("INCIDENT_NOT_FOUND", "This incident does not exist any more")
 	}
@@ -732,14 +720,13 @@ func (a *API) doneByHand(c *web.Ctx) (any, error) {
 	if in.NotRequired && !c.Can(authz.Waive) {
 		return nil, web.Refuse(403, "FORBIDDEN", "Only an administrator can say that a step is not required")
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	id, m := c.R.PathValue("id"), c.R.PathValue("step")
 	var name, status, state string
 	args := &store.Args{}
-	err = t.DB.Pool.QueryRow(c, t.SQL("SELECT m.name || coalesce(' ' || m.target, ''), m.status, i.state FROM {incident_action} m JOIN {incident} i ON i.id = m.incident_id WHERE "+ours(c, args, "i.tenant_id")+" AND i.id = "+args.Add(id)+" AND m.id = "+args.Add(m)), store.Direct(args.List)...).Scan(&name, &status, &state)
+	err := c.DB.Pool.QueryRow(c, c.SQL("SELECT m.name || coalesce(' ' || m.target, ''), m.status, i.state FROM {incident_action} m JOIN {incident} i ON i.id = m.incident_id WHERE "+ours(c, args, "i.tenant_id")+" AND i.id = "+args.Add(id)+" AND m.id = "+args.Add(m)), store.Direct(args.List)...).Scan(&name, &status, &state)
 	if err == pgx.ErrNoRows {
 		return nil, web.Missing("MITIGATION_NOT_FOUND", "This step does not exist any more")
 	}
@@ -780,8 +767,7 @@ func (a *API) affected(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
@@ -795,7 +781,7 @@ func (a *API) affected(c *web.Ctx) (any, error) {
 	}
 	from := `(SELECT min(a.actor) AS name, a.platform, min(a.mail) AS mail, count(DISTINCT i.id) AS incidents, min(i.priority) AS priority, count(*) AS alerts, count(*) FILTER (WHERE a.severity = 'critical') AS critical, max(a.last_at) AS last_at, (array_agg(i.id ORDER BY i.priority, i.last_at DESC))[1] AS incident_id, (array_agg(i.title ORDER BY i.priority, i.last_at DESC))[1] AS incident_title,
 			array_agg(DISTINCT i.id) AS ids, (array_agg(a.rule_name ORDER BY a.last_at DESC))[1] AS last_rule, bool_or(a.actor ~ '^[0-9.]+$') AS is_address FROM {incident_alert} a JOIN {incident} i ON i.id = a.incident_id WHERE ` + w + ` GROUP BY lower(a.actor), a.platform) x WHERE true`
-	out, err := list(t, pg, "", `x.*, (SELECT count(*) FROM {incident_action} m WHERE m.incident_id = ANY(x.ids) AND lower(m.target) IN (lower(x.name), split_part(x.mail, '@', 1)) AND m.status <> 'EXECUTED') AS steps_open`, from, "x.priority, x.critical DESC, x.last_at DESC, x.name", args)
+	out, err := list(c, pg, "", `x.*, (SELECT count(*) FROM {incident_action} m WHERE m.incident_id = ANY(x.ids) AND lower(m.target) IN (lower(x.name), split_part(x.mail, '@', 1)) AND m.status <> 'EXECUTED') AS steps_open`, from, "x.priority, x.critical DESC, x.last_at DESC, x.name", args)
 	if err != nil {
 		return nil, err
 	}
@@ -833,8 +819,7 @@ func (a *API) criticalActivity(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
@@ -842,7 +827,7 @@ func (a *API) criticalActivity(c *web.Ctx) (any, error) {
 	if len(stages) > 0 {
 		w += " AND split_part(a.mitre_id, '.', 1) = ANY(" + args.Add(techniquesOf(stages)) + ")"
 	}
-	out, err := list(t, pg, "a.id", "a.id, a.rule_name, a.severity, a.tactic, a.technique, a.mitre_id, a.actor, a.mail, a.platform, a.entities, a.times, a.first_at, a.last_at, a.detail, a.command, a.incident_id, i.title AS incident_title, i.priority AS incident_priority, i.state AS incident_state", "{incident_alert} a LEFT JOIN {incident} i ON i.id = a.incident_id WHERE "+w, "a.last_at DESC NULLS LAST, a.id", args)
+	out, err := list(c, pg, "a.id", "a.id, a.rule_name, a.severity, a.tactic, a.technique, a.mitre_id, a.actor, a.mail, a.platform, a.entities, a.times, a.first_at, a.last_at, a.detail, a.command, a.incident_id, i.title AS incident_title, i.priority AS incident_priority, i.state AS incident_state", "{incident_alert} a LEFT JOIN {incident} i ON i.id = a.incident_id WHERE "+w, "a.last_at DESC NULLS LAST, a.id", args)
 	if err != nil {
 		return nil, err
 	}
@@ -879,13 +864,12 @@ func (a *API) triggered(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
 	base := ours(c, args, "f.tenant_id") + anyOf(args, "f.platform", seen)
-	counts := a.sumSoon(t, `SELECT count(*) FILTER (WHERE f.status = 'open') AS open, count(*) FILTER (WHERE f.status = 'open' AND f.severity = 'critical') AS critical, count(*) FILTER (WHERE f.status = 'open' AND coalesce(jsonb_array_length(CASE jsonb_typeof(f.evidence->'incident_ids') WHEN 'array' THEN f.evidence->'incident_ids' END), 0) = 0) AS alone,
+	counts := a.sumSoon(c, `SELECT count(*) FILTER (WHERE f.status = 'open') AS open, count(*) FILTER (WHERE f.status = 'open' AND f.severity = 'critical') AS critical, count(*) FILTER (WHERE f.status = 'open' AND coalesce(jsonb_array_length(CASE jsonb_typeof(f.evidence->'incident_ids') WHEN 'array' THEN f.evidence->'incident_ids' END), 0) = 0) AS alone,
 		count(*) FILTER (WHERE f.status = 'resolved') AS resolved, count(*) FILTER (WHERE f.status = 'accepted') AS accepted, count(*) FILTER (WHERE f.status = 'paused') AS paused FROM {triggered} f WHERE `+base, args)
 	w := base + anyOf(args, "f.platform", plats) + anyOf(args, "f.severity", sev) + anyOf(args, "f.identity_class", class) + search(args, q, "f.rule_name", "f.rule_id", "f.subject", "f.category", "f.evidence::text")
 	if status != "all" {
@@ -897,7 +881,7 @@ func (a *API) triggered(c *web.Ctx) (any, error) {
 	if incident != "" {
 		w += " AND " + map[string]string{"with": "", "without": "NOT "}[incident] + "coalesce(jsonb_array_length(CASE jsonb_typeof(f.evidence->'incident_ids') WHEN 'array' THEN f.evidence->'incident_ids' END), 0) > 0"
 	}
-	out, err := list(t, pg, "f.id", triggeredCols, "{triggered} f WHERE "+w, "array_position(ARRAY['critical','high','medium','low'], f.severity), f.last_at DESC NULLS LAST, f.id", args)
+	out, err := list(c, pg, "f.id", triggeredCols, "{triggered} f WHERE "+w, "array_position(ARRAY['critical','high','medium','low'], f.severity), f.last_at DESC NULLS LAST, f.id", args)
 	out, err = with(out, err, "counts", counts)
 	if m, ok := out.(obj); ok && err == nil {
 		m["own_list"] = c.Tenant.Schema.Incidents("triggered")
@@ -909,12 +893,11 @@ func (a *API) oneTriggered(c *web.Ctx) (any, error) {
 	if err := noParams(c); err != nil {
 		return nil, err
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	args := &store.Args{}
-	raw, err := t.One("SELECT "+triggeredCols+", f.description, f.risk, f.fix, f.scope, f.native_id, f.evidence, f.affected, f.notes, f.accepted_reason, (SELECT coalesce(json_agg(json_build_object('id', i.id, 'title', i.title, 'priority', i.priority, 'state', i.state)), '[]') FROM {incident} i WHERE f.evidence->'incident_ids' ? i.id) AS incidents FROM {triggered} f WHERE "+ours(c, args, "f.tenant_id")+" AND f.id = "+args.Add(c.R.PathValue("id")), args.List...)
+	raw, err := c.One("SELECT "+triggeredCols+", f.description, f.risk, f.fix, f.scope, f.native_id, f.evidence, f.affected, f.notes, f.accepted_reason, (SELECT coalesce(json_agg(json_build_object('id', i.id, 'title', i.title, 'priority', i.priority, 'state', i.state)), '[]') FROM {incident} i WHERE f.evidence->'incident_ids' ? i.id) AS incidents FROM {triggered} f WHERE "+ours(c, args, "f.tenant_id")+" AND f.id = "+args.Add(c.R.PathValue("id")), args.List...)
 	if err != nil {
 		return nil, err
 	}
@@ -955,8 +938,7 @@ func (a *API) actOnTriggered(c *web.Ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		return nil, err
 	}
 	table, has := c.Tenant.Schema.IncidentTable("triggered", "tenant_id", "status", "resolved_at", "accepted_reason", "suppressed_until", "assigned_to", "notes", "updated_at")
@@ -1020,7 +1002,7 @@ func (a *API) actOnTriggered(c *web.Ctx) (any, error) {
 	}
 	n := 0
 	err = c.DB.Tx(c, func(tx pgx.Tx) error {
-		rows, err := t.DB.Pool.Query(c, "UPDATE "+table+" f SET "+strings.Join(set, ", ")+" WHERE f.finding_id::text = ANY("+args.Add(in.IDs)+") AND f.tenant_id::text = "+args.Add(cmp.Or(c.Tenant.Settings.IncidentTenant, c.Tenant.ID))+" RETURNING f.finding_id::text, concat_ws(' ', f.rule_name, f.subject_name)", args.List...)
+		rows, err := tx.Query(c, "UPDATE "+table+" f SET "+strings.Join(set, ", ")+" WHERE f.finding_id::text = ANY("+args.Add(in.IDs)+") AND f.tenant_id::text = "+args.Add(cmp.Or(c.Tenant.Settings.IncidentTenant, c.Tenant.ID))+" RETURNING f.finding_id::text, concat_ws(' ', f.rule_name, f.subject_name)", args.List...)
 		if err != nil {
 			return err
 		}
@@ -1041,16 +1023,15 @@ func (a *API) actOnTriggered(c *web.Ctx) (any, error) {
 	return obj{"changed": n}, err
 }
 
-// openIncidents is the number in the menu. The detection may live in another
-// database: if that cannot be reached, only this number is missing and not
-// the whole home page.
+// openIncidents is the number in the menu. If the tables of the
+// detection cannot be read, only this number is missing and not the whole
+// home page.
 func (a *API) openIncidents(c *web.Ctx, s scope) (any, error) {
 	seen, err := a.chosen(c, s)
 	if err != nil {
 		return nil, err
 	}
-	t, err := a.threats(c)
-	if err != nil {
+	if err := a.threats(c); err != nil {
 		slog.Warn("incidents could not be counted", "err", err)
 		return 0, nil
 	}
@@ -1059,7 +1040,7 @@ func (a *API) openIncidents(c *web.Ctx, s scope) (any, error) {
 		return nil, err
 	}
 	args, n := &store.Args{}, 0
-	if err := t.DB.Pool.QueryRow(c, t.SQL("SELECT count(*) FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND "+incidentView("open", args.Add(keys(wrong)))+touches(args, seen)), store.Direct(args.List)...).Scan(&n); err != nil {
+	if err := c.DB.Pool.QueryRow(c, c.SQL("SELECT count(*) FROM {incident} i WHERE "+ours(c, args, "i.tenant_id")+" AND "+incidentView("open", args.Add(keys(wrong)))+touches(args, seen)), store.Direct(args.List)...).Scan(&n); err != nil {
 		slog.Warn("incidents could not be counted", "err", err)
 	}
 	return n, nil

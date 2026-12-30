@@ -190,7 +190,7 @@ func incidents(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer
 		if x[2] != "" {
 			sql = "SELECT count(*) FILTER (WHERE $1 <> ''), 0 FROM {" + x[0] + "} x"
 		}
-		if err := db.Reader().QueryRow(ctx, t.Schema.SQL(sql), store.Direct([]any{id})...).Scan(&mine, &other); err != nil {
+		if err := db.Pool.QueryRow(ctx, t.Schema.SQL(sql), store.Direct([]any{id})...).Scan(&mine, &other); err != nil {
 			fmt.Fprintf(out, "  %-8s %-36s %v\n", "ERROR", x[1], err)
 			*missing = append(*missing, "Incident management: "+x[1]+" could not be read")
 			continue
