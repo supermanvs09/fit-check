@@ -72,6 +72,7 @@ export async function readCases(path: string[], q: Ask): Promise<any> {
     case "settings": return c.settings;
     case "admins": return { admins: c.admins };
     case "analyze": return { state: "idle" };
+    case "export": throw new Refuse(409, "EXAMPLE_DATA", "This is example data. The assessment service makes these files in the real dashboard.");
     case "event-values": {
       const field = q.get("field"), of = FIELD[field]; if (!of) throw bad("This filter is not supported");
       const n = new Map<string, number>(); for (const e of wanted(c, await events(id), q, field)) { const v = of(e); if (v) n.set(v, (n.get(v) ?? 0) + 1); }
