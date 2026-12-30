@@ -4,7 +4,7 @@ An incident shows the attacks that were seen, in the order they happened, and be
 
 | Part | From |
 |---|---|
-| Which attacks, when, by whom, from where, against what | your alerts (`itdr_test_alerts`) |
+| Which attacks, when, by whom, from where, against what | your alerts (`itdr_alerts`) |
 | Name, what it is, what it gives, what stops it, where it shows | our catalogue, `internal/catalog/attacks.go` |
 | Whether a hold is done, to do or not planned | your mitigations of this incident |
 | What may come next | our catalogue |

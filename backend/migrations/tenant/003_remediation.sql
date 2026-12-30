@@ -1,5 +1,22 @@
 -- Remediation: from a finding to a reviewed, applied and proven change.
-CREATE TABLE IF NOT EXISTS {{schema}}.remediation_guides (
+-- The remediator of the company keeps its own remediation_plans, _approvals and
+-- _guides in the same schema. The tables here have a name of their own, so that
+-- neither gets in the way of the other. Until January 2027 they had the same
+-- names: where that is so (only this service had remediation_events), they are
+-- renamed with everything in them.
+DO $$ DECLARE x text; i text; BEGIN
+    IF to_regclass('{{schema}}.remediation_events') IS NOT NULL AND to_regclass('{{schema}}.console_remediation_events') IS NULL THEN
+        FOREACH x IN ARRAY ARRAY['guides','plans','approvals','events','runs'] LOOP
+            IF to_regclass('{{schema}}.remediation_' || x) IS NOT NULL THEN
+                EXECUTE format('ALTER TABLE {{schema}}.%I RENAME TO %I', 'remediation_' || x, 'console_remediation_' || x);
+                FOR i IN SELECT indexname FROM pg_indexes WHERE schemaname = '{{schema}}' AND tablename = 'console_remediation_' || x AND indexname ~ '^(idx_)?rem_' LOOP
+                    EXECUTE format('ALTER INDEX {{schema}}.%I RENAME TO %I', i, regexp_replace(i, '^(idx_)?rem_', '\1console_rem_'));
+                END LOOP;
+            END IF;
+        END LOOP;
+    END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS {{schema}}.console_remediation_guides (
     rule_id     varchar(32) PRIMARY KEY,
     platform    varchar(32),
     title       varchar(255) NOT NULL,
@@ -9,7 +26,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.remediation_guides (
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS {{schema}}.remediation_plans (
+CREATE TABLE IF NOT EXISTS {{schema}}.console_remediation_plans (
     plan_id            varchar(64) PRIMARY KEY,
     number             bigint GENERATED ALWAYS AS IDENTITY,
     tenant_id          varchar(64) NOT NULL,
@@ -45,14 +62,14 @@ CREATE TABLE IF NOT EXISTS {{schema}}.remediation_plans (
     verify_scan_id     varchar(64),
     updated_at         timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS idx_rem_plans_status   ON {{schema}}.remediation_plans (tenant_id, status, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_rem_plans_findings ON {{schema}}.remediation_plans USING gin (finding_ids);
-CREATE INDEX IF NOT EXISTS idx_rem_plans_subject  ON {{schema}}.remediation_plans (tenant_id, subject_id);
+CREATE INDEX IF NOT EXISTS idx_console_rem_plans_status   ON {{schema}}.console_remediation_plans (tenant_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_console_rem_plans_findings ON {{schema}}.console_remediation_plans USING gin (finding_ids);
+CREATE INDEX IF NOT EXISTS idx_console_rem_plans_subject  ON {{schema}}.console_remediation_plans (tenant_id, subject_id);
 
-CREATE TABLE IF NOT EXISTS {{schema}}.remediation_approvals (
+CREATE TABLE IF NOT EXISTS {{schema}}.console_remediation_approvals (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tenant_id  varchar(64) NOT NULL,
-    plan_id    varchar(64) NOT NULL REFERENCES {{schema}}.remediation_plans (plan_id) ON DELETE CASCADE,
+    plan_id    varchar(64) NOT NULL REFERENCES {{schema}}.console_remediation_plans (plan_id) ON DELETE CASCADE,
     approver   varchar(255) NOT NULL,
     decision   varchar(16) NOT NULL CHECK (decision IN ('approved','rejected')),
     comment    text NOT NULL DEFAULT '',
@@ -60,13 +77,13 @@ CREATE TABLE IF NOT EXISTS {{schema}}.remediation_approvals (
     UNIQUE (plan_id, approver)
 );
 
-CREATE TABLE IF NOT EXISTS {{schema}}.remediation_events (
+CREATE TABLE IF NOT EXISTS {{schema}}.console_remediation_events (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tenant_id  varchar(64) NOT NULL,
-    plan_id    varchar(64) NOT NULL REFERENCES {{schema}}.remediation_plans (plan_id) ON DELETE CASCADE,
+    plan_id    varchar(64) NOT NULL REFERENCES {{schema}}.console_remediation_plans (plan_id) ON DELETE CASCADE,
     event      varchar(32) NOT NULL,
     actor      varchar(255) NOT NULL,
     details    jsonb NOT NULL DEFAULT '{}'::jsonb,
     at         timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS idx_rem_events_plan ON {{schema}}.remediation_events (plan_id, id);
+CREATE INDEX IF NOT EXISTS idx_console_rem_events_plan ON {{schema}}.console_remediation_events (plan_id, id);

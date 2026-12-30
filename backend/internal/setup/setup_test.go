@@ -106,7 +106,7 @@ func TestOnTopOfTheRealSchema(t *testing.T) {
 	k.Exec(strings.ReplaceAll(string(raw), "acme_app", name))
 	shape := func() string {
 		var v string
-		if err := k.DB.Pool.QueryRow(t.Context(), `SELECT string_agg(c.table_name || '.' || c.column_name || ' ' || c.data_type || c.is_nullable, ',' ORDER BY c.table_name, c.column_name) FROM information_schema.columns c WHERE table_schema = $1 AND (table_name LIKE 'ispm%' OR table_name = ANY($2))`, name, append([]string{"baseline_decisions"}, store.MonitorTables...)).Scan(&v); err != nil {
+		if err := k.DB.Pool.QueryRow(t.Context(), `SELECT string_agg(c.table_name || '.' || c.column_name || ' ' || c.data_type || c.is_nullable, ',' ORDER BY c.table_name, c.column_name) FROM information_schema.columns c WHERE table_schema = $1 AND (table_name LIKE 'ispm%' OR table_name LIKE 'remediation%' OR table_name LIKE 'itdr%' OR table_name = ANY($2))`, name, append([]string{"baseline_decisions"}, store.MonitorTables...)).Scan(&v); err != nil {
 			t.Fatal(err)
 		}
 		return v
@@ -133,16 +133,22 @@ func TestOnTopOfTheRealSchema(t *testing.T) {
 		"INSERT INTO {ispm_rule_weights} (rule_id, rule_name, category_code, rule_weight, severity, enabled, penalty_points, platforms) VALUES ('IAM-01','Role has administrator rights','excessive_permissions',1,'CRITICAL',true,40,ARRAY['aws']), ('IAM-06','Old key','credential_hygiene',1,'HIGH',true,20,ARRAY['aws'])",
 		"INSERT INTO {ispm_scan_history} (scan_id, tenant_id, started_at, completed_at, status) VALUES ('" + scan + "','t0001',now()-interval '1 hour',now()-interval '1 hour','COMPLETED')",
 		`INSERT INTO {ispm_nhi_findings} (finding_id, tenant_id, connection_id, rule_id, rule_name, rule_category, severity, subject_id, subject_name, principal_type, title, status, finding_key, platform, subject_type, risk_score) VALUES
-			('` + one + `','t0001','pc-a','IAM-01','Role has administrator rights','excessive_permissions','CRITICAL','rol','deploy','aws_iam_role','deploy has administrator rights','OPEN','k1','aws','role',90),
-			('` + two + `','t0001','pc-a','IAM-06','Old key','credential_hygiene','HIGH','key','AKIA','aws_access_key','A key is too old','ACCEPTED','k2','aws','access_key',50),
+			('` + one + `','t0001','123456789012','IAM-01','Role has administrator rights','excessive_permissions','CRITICAL','rol','deploy','aws_iam_role','deploy has administrator rights','OPEN','k1','aws','role',90),
+			('` + two + `','t0001','123456789012','IAM-06','Old key','credential_hygiene','HIGH','key','AKIA','aws_access_key','A key is too old','ACCEPTED','k2','aws','access_key',50),
 			('` + three + `','t0001','pc-gone','IAM-06','Old key','credential_hygiene','HIGH','other','other','aws_access_key','Of an unknown account','OPEN','k3','aws','access_key',50)`,
 		"INSERT INTO {ispm_finding_history} (id, finding_id, action, old_value, new_value) VALUES (gen_random_uuid(),'" + two + "','ACCEPTED','OPEN','ACCEPTED')",
-		"INSERT INTO {ispm_subject_checks} (tenant_id, subject_id, rule_id, connection_id, status, severity, category_code, penalty_points, points_lost, finding_id, subject_type) VALUES ('t0001','rol','IAM-01','pc-a','FAIL','CRITICAL','excessive_permissions',40,40,'" + one + "','role'), ('t0001','rol','IAM-06','pc-a','PASS','HIGH','credential_hygiene',20,0,NULL,'role'), ('t0001','key','IAM-06','pc-a','FAIL','HIGH','credential_hygiene',20,0,'" + two + "','access_key')",
-		"INSERT INTO {ispm_subject_posture} (tenant_id, subject_id, display_name, principal_type, connection_id, score, band, grade, points_lost, checks_evaluated, checks_failed, failed_critical, subject_type, drop_reasons) VALUES ('t0001','rol','deploy','aws_iam_role','pc-a',60,'POOR','D',40,2,1,1,'role',ARRAY['lost']), ('t0001','key','AKIA','aws_access_key','pc-a',100,'HEALTHY','A',0,1,0,0,'access_key',NULL), ('t0001','other','other','aws_access_key','pc-gone',10,'CRITICAL','F',0,1,0,0,'access_key',NULL)",
+		"INSERT INTO {ispm_subject_checks} (tenant_id, subject_id, rule_id, connection_id, status, severity, category_code, penalty_points, points_lost, finding_id, subject_type) VALUES ('t0001','rol','IAM-01','123456789012','FAIL','CRITICAL','excessive_permissions',40,40,'" + one + "','role'), ('t0001','rol','IAM-06','123456789012','PASS','HIGH','credential_hygiene',20,0,NULL,'role'), ('t0001','key','IAM-06','123456789012','FAIL','HIGH','credential_hygiene',20,0,'" + two + "','access_key')",
+		"INSERT INTO {ispm_subject_posture} (tenant_id, subject_id, display_name, principal_type, connection_id, score, band, grade, points_lost, checks_evaluated, checks_failed, failed_critical, subject_type, drop_reasons) VALUES ('t0001','rol','deploy','aws_iam_role','123456789012',60,'POOR','D',40,2,1,1,'role',ARRAY['lost']), ('t0001','key','AKIA','aws_access_key','123456789012',100,'HEALTHY','A',0,1,0,0,'access_key',NULL), ('t0001','other','other','aws_access_key','pc-gone',10,'CRITICAL','F',0,1,0,0,'access_key',NULL)",
 		"INSERT INTO {ispm_subject_posture_daily} (tenant_id, subject_id, snapshot_date, score, band, subject_type) VALUES ('t0001','rol',current_date-7,85,'FAIR','role')",
 		"INSERT INTO {ispm_nhi_dashboard_cache} (tenant_id, snapshot_date, fleet_score, subjects_scored) VALUES ('t0001',current_date-7,90,2)",
 		"INSERT INTO {ispm_posture_snapshots} (tenant_id, captured_at, scan_id, fleet_score, subjects_scored) VALUES ('t0001',now()-interval '7 days','" + scan + "',90,2)",
-		"INSERT INTO {ispm_subject_links} (tenant_id, connection_id, from_type, from_id, relation, to_type, to_id) VALUES ('t0001','pc-a','role','rol','owns_credential','access_key','key')",
+		"INSERT INTO {itdr_correlated_incidents} (incident_id, tenant_id, title, priority, critical_activity_count, entities) VALUES ('I1','t0001','Tickets of the directory stolen','P1',1,'[]'), ('I2','t0001','Many pushes','P3',0,'[]')",
+		"INSERT INTO {itdr_alerts} (alert_id, tenant_id, session_id, rule_id, rule_name, category_id, severity, mitre_id, actor_name, entities, incident_id, is_step, key_stolen_by, key_stolen_at, key_theft_ip) VALUES ('A1','t0001','S','AD-1','Kerberoasting','credential_attacks','HIGH','T1558.003,T1110','svc-sql','[{\"type\":\"source_ip\",\"value\":\"10.0.0.9\"}]','I1',false,'eve','2026-12-01 10:00+00','10.0.0.7'), ('A2','t0001','S','okta_push_01','Many pushes','okta','MEDIUM','T1621','ana@acme.example','[]','I1',false,NULL,NULL,NULL), ('A3','t0001','S','AD-9','File opened','x','LOW',NULL,'svc-sql','[]','I1',true,NULL,NULL,NULL)",
+		"INSERT INTO {itdr_incident_mitigations} (incident_id, technique_id, technique_key, action, label, mode, targets, status, result) VALUES ('I1',7,'k','DISABLE_ACCOUNT','Disable the account','AUTO','[{\"type\":\"account\",\"value\":\"svc-sql\"}]','EXECUTED','{\"ok\":true}'), ('I1',8,'k2','RESET','Reset the password','MANUAL','[\"svc-sql\",\"svc-web\"]','PENDING',NULL)",
+		"INSERT INTO {itdr_incident_activity} (incident_id, kind, title, actor) VALUES ('I1','NOTIFICATION','Critical alert raised','engine')",
+		"INSERT INTO {itdr_incident_relations} (relation_id, tenant_id, incident_a, incident_b, shared_key) VALUES ('R1','t0001','I1','I2','ip:10.0.0.9')",
+		"INSERT INTO " + name + ".remediation_plans (plan_id, tenant_id, platform, connection_id, action_type, target_type, target_native_id, risk_level, mode, status, created_by) VALUES (gen_random_uuid(),gen_random_uuid(),'aws','123456789012','scope_policy','role','arn:x','HIGH','ONE_CLICK','DRY_RUN','policy')",
+		"INSERT INTO {ispm_subject_links} (tenant_id, connection_id, from_type, from_id, relation, to_type, to_id) VALUES ('t0001','123456789012','role','rol','owns_credential','access_key','key')",
 	} {
 		k.Exec(s.SQL(q))
 	}
@@ -176,7 +182,7 @@ func TestOnTopOfTheRealSchema(t *testing.T) {
 	k.User(ten, "ana@acme.example", "admin")
 	tok := k.Login("real", "ana@acme.example")
 	for _, p := range []string{"/home", "/identities", "/credentials", "/alerts", "/anomalies/identities", "/behaviour", "/behaviour/ana", "/activity", "/activity/summary", "/monitor", "/records/rol", "/records/app", "/posture/overview", "/posture/subjects", "/posture/checks", "/posture/checks/IAM-01", "/connections", "/connections/pc-a",
-		"/posture/findings", "/posture/findings/" + one, "/posture/scans", "/search?q=deploy", "/records/rol/links", "/trusted", "/users", "/graph?focus=rol&depth=2", "/graph", "/trends", "/filters", "/dashboard/overview", "/roles", "/groups", "/resources", "/changes", "/plans", "/assessment/cases", "/reports", "/settings", "/exposure", "/repositories", "/connections/pc-a/fixes"} {
+		"/posture/findings", "/posture/findings/" + one, "/posture/scans", "/search?q=deploy", "/records/rol/links", "/trusted", "/users", "/graph?focus=rol&depth=2", "/graph", "/trends", "/filters", "/dashboard/overview", "/roles", "/groups", "/resources", "/changes", "/plans", "/assessment/cases", "/reports", "/settings", "/exposure", "/repositories", "/connections/pc-a/fixes", "/incidents", "/incidents/I1", "/incidents/rules", "/incidents/accounts", "/incidents/critical"} {
 		if a := k.Call(tok, "GET", p, nil); a.Status != 200 {
 			t.Errorf("%s: %d %.300s", p, a.Status, a.Raw)
 		}
@@ -189,11 +195,28 @@ func TestOnTopOfTheRealSchema(t *testing.T) {
 			t.Errorf("%s of a connection of the discovery service: %d", m, a.Status)
 		}
 	}
+	// a fix of this service, next to those of the company's remediator
+	if a := k.Call(tok, "POST", "/plans", map[string]any{"finding_ids": []string{one}, "title": "Take the rights away", "reason": "too many"}); a.Status != 201 && a.Status != 200 {
+		t.Errorf("a new fix: %d %s", a.Status, a.Raw)
+	}
+	if n := k.Int("SELECT count(*) FROM " + name + ".remediation_plans"); n != 1 {
+		t.Errorf("the table of the company's remediator holds %d plans", n)
+	}
 	if a := k.Call(tok, "POST", "/posture/findings/actions", map[string]any{"ids": []string{one}, "action": "accept", "reason": "break glass role"}); a.Status != 200 {
 		t.Errorf("accept: %d %s", a.Status, a.Raw)
 	}
 	if n := k.Int(s.SQL("SELECT count(*) FROM {scanner_ispm_nhi_findings} f JOIN {scanner_ispm_finding_history} h USING (finding_id) WHERE f.finding_id = '" + one + "' AND f.status = 'ACCEPTED' AND f.accepted_reason = 'break glass role' AND h.new_value = 'ACCEPTED' AND h.actor = 'ana@acme.example'")); n != 1 {
 		t.Error("the scanner was not told about the decision")
+	}
+	// incidents in the columns the detection engine really has
+	one1 := k.Call(tok, "GET", "/incidents/I1", nil)
+	for _, want := range []string{`"mitre_id":"T1558.003"`, `"platform":"okta"`, `With a key that eve took from 10.0.0.7 on 1 Dec 2026 10:00 UTC`, `"name":"Disable the account"`, `svc-sql, svc-web`, `"text":"Critical alert raised"`, `ip:10.0.0.9`} {
+		if !strings.Contains(string(one1.Raw), want) {
+			t.Errorf("the incident does not say %s: %d %s", want, one1.Status, one1.Raw)
+		}
+	}
+	if strings.Contains(string(one1.Raw), `{\"ok\"`) {
+		t.Error("the raw result of a mitigation is shown")
 	}
 	// a second scan that finds the role in order
 	k.Exec(s.SQL("UPDATE {scanner_ispm_nhi_findings} SET status = 'RESOLVED', resolved_at = now() WHERE finding_id = '" + one + "'"))

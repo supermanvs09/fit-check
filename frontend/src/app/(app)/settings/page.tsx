@@ -41,7 +41,7 @@ export default function Settings() {
           <div className="space-y-5">
             <Panel body="p-0">
               <div className="flex flex-wrap items-center gap-4 border-b px-5 py-5"><span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-md border bg-soft text-lg font-semibold">{w.name.split(/\s+/).slice(0, 2).map((x) => x[0]).join("").toUpperCase()}</span><div className="min-w-0 flex-1"><p className="text-lg font-medium wrap-anywhere">{w.name}</p><p className="text-ink-2">{w.example ? "Example company, nothing here is real" : `Since ${date(w.created_at)}`}</p></div><LinkButton href="/settings/general">Open</LinkButton></div>
-              <dl className="grid gap-px overflow-hidden rounded-b-[11px] bg-line sm:grid-cols-2 xl:grid-cols-4 [&>div]:bg-surface [&>div]:px-5 [&>div]:py-4 [&_dt]:text-sm [&_dt]:text-ink-3">
+              <dl className="grid gap-px overflow-hidden rounded-b-[13px] bg-line sm:grid-cols-2 xl:grid-cols-4 [&>div]:bg-surface [&>div]:px-5 [&>div]:py-4 [&_dt]:text-sm [&_dt]:text-ink-3">
                 <div><dt>Sign-in name</dt><dd className="mt-0.5 flex items-center gap-1 font-medium">{w.slug}<Copy text={w.slug} label="Copy the sign-in name" className="size-7 max-md:size-9 [&_svg]:size-4" /></dd></div>
                 <div className="min-w-0"><dt>Workspace ID</dt><dd className="mt-0.5 flex items-center gap-1 font-medium"><span className="min-w-0 truncate" title={w.id}>{w.id}</span><Copy text={w.id} label="Copy the workspace ID" className="size-7 max-md:size-9 [&_svg]:size-4" /></dd></div>
                 <div><dt>Your role</dt><dd className="mt-1 font-medium">{ROLE[me.user.role]?.[0]}</dd></div>

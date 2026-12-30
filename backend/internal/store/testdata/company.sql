@@ -255,6 +255,18 @@ CREATE TABLE IF NOT EXISTS acme_app.ispm_connection_settings
     jira_project_key character varying(64),
     updated_by character varying(128),
     updated_at timestamp with time zone NOT NULL DEFAULT now(),
+    remediation_enabled boolean NOT NULL DEFAULT false,
+    remediation_config jsonb NOT NULL DEFAULT '{}'::jsonb,
+    remediation_allowed_actions text[] NOT NULL DEFAULT '{}'::text[],
+    remediation_scopes text[] NOT NULL DEFAULT '{}'::text[],
+    remediation_approval_policy jsonb NOT NULL DEFAULT '{"low": 1, "high": 1, "medium": 1}'::jsonb,
+    remediation_grace_days jsonb NOT NULL DEFAULT '{}'::jsonb,
+    remediation_access_status text NOT NULL DEFAULT 'UNKNOWN'::text,
+    remediation_access_detail text,
+    remediation_access_checked_at timestamp with time zone,
+    remediation_enabled_by text,
+    remediation_enabled_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT ispm_connection_settings_pkey PRIMARY KEY (tenant_id, connection_id)
 );
 
@@ -357,6 +369,13 @@ CREATE TABLE IF NOT EXISTS acme_app.ispm_nhi_dashboard_cache
     posture_federation numeric(5, 1),
     posture_workload numeric(5, 1),
     posture_trust numeric(5, 1),
+    posture_k8s_rbac_privilege numeric(5, 1),
+    posture_k8s_workload numeric(5, 1),
+    posture_k8s_auth_trust numeric(5, 1),
+    posture_k8s_lifecycle numeric(5, 1),
+    posture_k8s_escalation numeric(5, 1),
+    posture_k8s_credentials numeric(5, 1),
+    posture_k8s_activity numeric(5, 1),
     CONSTRAINT ispm_nhi_dashboard_cache_pkey PRIMARY KEY (tenant_id, snapshot_date, identity_class, platform)
 );
 
@@ -992,3 +1011,337 @@ ALTER TABLE IF EXISTS acme_app.sync_run
     REFERENCES acme_app.platform_connection (id) 
     ON DELETE CASCADE;
 
+CREATE TABLE IF NOT EXISTS acme_app.itdr_alerts
+(
+    id bigint NOT NULL GENERATED ALWAYS AS IDENTITY ( INCREMENT 1 START 1 MINVALUE 1 MAXVALUE 9223372036854775807 CACHE 1 ),
+    alert_id character varying(64) NOT NULL,
+    tenant_id character varying(100) NOT NULL,
+    session_id character varying(64) NOT NULL,
+    rule_id character varying(100) NOT NULL,
+    rule_name character varying(255) NOT NULL,
+    use_case_id character varying(100),
+    category_id character varying(100),
+    stage character varying(8),
+    severity character varying(20) NOT NULL DEFAULT 'MEDIUM'::character varying,
+    mitre_id character varying(64),
+    attack_type character varying(128),
+    is_critical_activity boolean NOT NULL DEFAULT false,
+    weight numeric(5, 2) DEFAULT 0,
+    actor_email character varying(320),
+    entities jsonb NOT NULL DEFAULT '[]'::jsonb,
+    devices jsonb NOT NULL DEFAULT '[]'::jsonb,
+    first_seen timestamp with time zone NOT NULL DEFAULT now(),
+    last_seen timestamp with time zone NOT NULL DEFAULT now(),
+    occurrence_count integer NOT NULL DEFAULT 1,
+    incident_id character varying(64),
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    is_step boolean NOT NULL DEFAULT false,
+    technique_name character varying(160),
+    technique_rank integer,
+    command_line text,
+    command_source character varying(64),
+    is_unverified boolean NOT NULL DEFAULT false,
+    device_key character varying(255),
+    service_key character varying(255),
+    actor_name character varying(320),
+    domain_id bigint,
+    ad_domain_name character varying(255),
+    key_stolen_by character varying(320),
+    key_stolen_at timestamp with time zone,
+    key_theft_ip character varying(64),
+    key_link_incident character varying(64),
+    CONSTRAINT itdr_alerts_pkey PRIMARY KEY (id),
+    CONSTRAINT itdr_alerts_aid_uq UNIQUE (alert_id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.itdr_correlated_incidents
+(
+    id bigint NOT NULL GENERATED ALWAYS AS IDENTITY ( INCREMENT 1 START 1 MINVALUE 1 MAXVALUE 9223372036854775807 CACHE 1 ),
+    incident_id character varying(64) NOT NULL,
+    tenant_id character varying(100) NOT NULL,
+    title character varying(500) NOT NULL DEFAULT ''::character varying,
+    attack_type character varying(128),
+    attack_types jsonb NOT NULL DEFAULT '[]'::jsonb,
+    status character varying(20) NOT NULL DEFAULT 'OPEN'::character varying,
+    priority character varying(4) NOT NULL DEFAULT 'P4'::character varying,
+    risk_score numeric(6, 2) NOT NULL DEFAULT 0,
+    first_seen timestamp with time zone NOT NULL DEFAULT now(),
+    last_seen timestamp with time zone NOT NULL DEFAULT now(),
+    entities jsonb NOT NULL DEFAULT '[]'::jsonb,
+    join_keys jsonb NOT NULL DEFAULT '[]'::jsonb,
+    stages jsonb NOT NULL DEFAULT '[]'::jsonb,
+    mitre jsonb NOT NULL DEFAULT '[]'::jsonb,
+    alert_count integer NOT NULL DEFAULT 0,
+    critical_activity_count integer NOT NULL DEFAULT 0,
+    version integer NOT NULL DEFAULT 1,
+    merged_into character varying(64),
+    resolved_at timestamp with time zone,
+    resolved_by character varying(320),
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now(),
+    engine_reset_at timestamp with time zone,
+    actor_name character varying(320),
+    domain_id bigint,
+    ad_domain_name character varying(255),
+    CONSTRAINT itdr_correlated_incidents_pkey PRIMARY KEY (id),
+    CONSTRAINT itdr_correlated_incidents_iid_uq UNIQUE (incident_id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.itdr_incident_activity
+(
+    id bigint NOT NULL GENERATED ALWAYS AS IDENTITY ( INCREMENT 1 START 1 MINVALUE 1 MAXVALUE 9223372036854775807 CACHE 1 ),
+    incident_id character varying(64) NOT NULL,
+    at timestamp with time zone NOT NULL DEFAULT now(),
+    kind character varying(30) NOT NULL,
+    title character varying(500) NOT NULL,
+    detail jsonb,
+    actor character varying(320),
+    CONSTRAINT itdr_incident_activity_pkey PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.itdr_incident_mitigations
+(
+    id bigint NOT NULL GENERATED ALWAYS AS IDENTITY ( INCREMENT 1 START 1 MINVALUE 1 MAXVALUE 9223372036854775807 CACHE 1 ),
+    incident_id character varying(64) NOT NULL,
+    technique_id bigint NOT NULL,
+    technique_key character varying(100) NOT NULL,
+    action character varying(100) NOT NULL,
+    label character varying(255) NOT NULL,
+    detail text,
+    category character varying(50),
+    use_case_id character varying(100),
+    priority character varying(4),
+    step_order integer NOT NULL DEFAULT 99,
+    mode character varying(10) NOT NULL,
+    targets jsonb NOT NULL DEFAULT '[]'::jsonb,
+    params jsonb NOT NULL DEFAULT '{}'::jsonb,
+    note text,
+    status character varying(12) NOT NULL DEFAULT 'PENDING'::character varying,
+    executed_by character varying(320),
+    executed_at timestamp with time zone,
+    result jsonb,
+    error text,
+    promoted_to_auto boolean NOT NULL DEFAULT false,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now(),
+    done_targets jsonb NOT NULL DEFAULT '[]'::jsonb,
+    CONSTRAINT itdr_incident_mitigations_pkey PRIMARY KEY (id),
+    CONSTRAINT itdr_incident_mitigations_uq UNIQUE (incident_id, technique_id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.itdr_incident_relations
+(
+    id bigint NOT NULL GENERATED ALWAYS AS IDENTITY ( INCREMENT 1 START 1 MINVALUE 1 MAXVALUE 9223372036854775807 CACHE 1 ),
+    relation_id character varying(64) NOT NULL,
+    tenant_id character varying(100) NOT NULL,
+    incident_a character varying(64) NOT NULL,
+    incident_b character varying(64) NOT NULL,
+    shared_key character varying(512) NOT NULL,
+    key_role character varying(20) NOT NULL DEFAULT 'source'::character varying,
+    reason character varying(500) NOT NULL DEFAULT ''::character varying,
+    first_seen timestamp with time zone NOT NULL DEFAULT now(),
+    last_seen timestamp with time zone NOT NULL DEFAULT now(),
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now(),
+    from_incident character varying(64) NOT NULL DEFAULT ''::character varying,
+    CONSTRAINT itdr_incident_relations_pkey PRIMARY KEY (id),
+    CONSTRAINT itdr_incident_relations_rid_uq UNIQUE (relation_id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.remediation_actions
+(
+    platform character varying(32) NOT NULL,
+    action_type text NOT NULL,
+    remediation_group text NOT NULL,
+    title text NOT NULL,
+    description text NOT NULL DEFAULT ''::text,
+    subject_types text[] NOT NULL DEFAULT '{}'::text[],
+    risk_level text NOT NULL,
+    reversible boolean NOT NULL DEFAULT true,
+    one_click_supported boolean NOT NULL DEFAULT true,
+    default_grace_days integer NOT NULL DEFAULT 0,
+    required_permissions text[] NOT NULL DEFAULT '{}'::text[],
+    steps_template jsonb NOT NULL DEFAULT '[]'::jsonb,
+    enabled boolean NOT NULL DEFAULT true,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT remediation_actions_pkey PRIMARY KEY (platform, action_type)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.remediation_approvals
+(
+    approval_id uuid NOT NULL,
+    plan_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    approver text NOT NULL,
+    approver_role text NOT NULL,
+    decision text NOT NULL,
+    comment text,
+    plan_hash text NOT NULL,
+    decided_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT remediation_approvals_pkey PRIMARY KEY (approval_id),
+    CONSTRAINT remediation_approvals_plan_id_approver_plan_hash_key UNIQUE (plan_id, approver, plan_hash)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.remediation_audit_log
+(
+    id bigserial NOT NULL,
+    tenant_id uuid NOT NULL,
+    platform character varying(32),
+    connection_id character varying(255),
+    plan_id uuid,
+    execution_id uuid,
+    batch_id uuid,
+    event text NOT NULL,
+    actor text NOT NULL,
+    details jsonb NOT NULL DEFAULT '{}'::jsonb,
+    at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT remediation_audit_log_pkey PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.remediation_batches
+(
+    batch_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    mode text NOT NULL,
+    requested_by text NOT NULL,
+    plan_count integer NOT NULL DEFAULT 0,
+    status text NOT NULL DEFAULT 'RUNNING'::text,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    completed_at timestamp with time zone,
+    CONSTRAINT remediation_batches_pkey PRIMARY KEY (batch_id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.remediation_executions
+(
+    execution_id uuid NOT NULL,
+    plan_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    platform character varying(32) NOT NULL,
+    connection_id character varying(255) NOT NULL,
+    kind text NOT NULL,
+    rollback_of uuid,
+    attempt integer NOT NULL DEFAULT 0,
+    triggered_by text NOT NULL,
+    status text NOT NULL,
+    scheduled_for timestamp with time zone NOT NULL DEFAULT now(),
+    started_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    executor_ref text,
+    session_name text,
+    steps jsonb NOT NULL DEFAULT '[]'::jsonb,
+    rollback_state jsonb NOT NULL DEFAULT '{}'::jsonb,
+    result jsonb NOT NULL DEFAULT '{}'::jsonb,
+    verify_result jsonb NOT NULL DEFAULT '{}'::jsonb,
+    error_code text,
+    error_message text,
+    rescan_job_id text,
+    grace_notified boolean NOT NULL DEFAULT false,
+    locked_by text,
+    locked_until timestamp with time zone,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT remediation_executions_pkey PRIMARY KEY (execution_id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.remediation_integrations
+(
+    integration_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    type text NOT NULL,
+    enabled boolean NOT NULL DEFAULT false,
+    config jsonb NOT NULL DEFAULT '{}'::jsonb,
+    secret_ref text,
+    cursor_at timestamp with time zone,
+    cursor_id text,
+    audit_cursor bigint NOT NULL DEFAULT 0,
+    last_sync_at timestamp with time zone,
+    last_error text,
+    CONSTRAINT remediation_integrations_pkey PRIMARY KEY (integration_id),
+    CONSTRAINT remediation_integrations_tenant_id_type_key UNIQUE (tenant_id, type)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.remediation_notifications
+(
+    id bigserial NOT NULL,
+    tenant_id uuid NOT NULL,
+    platform character varying(32),
+    connection_id character varying(255),
+    type text NOT NULL,
+    plan_id uuid,
+    recipients text[] NOT NULL DEFAULT '{}'::text[],
+    subject text NOT NULL,
+    body_html text NOT NULL,
+    body_text text NOT NULL,
+    status text NOT NULL DEFAULT 'PENDING'::text,
+    attempts integer NOT NULL DEFAULT 0,
+    next_attempt_at timestamp with time zone NOT NULL DEFAULT now(),
+    sent_at timestamp with time zone,
+    last_error text,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT remediation_notifications_pkey PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.remediation_plans
+(
+    plan_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    batch_id uuid,
+    policy_id uuid,
+    identity_class character varying(8) NOT NULL DEFAULT 'NHI'::character varying,
+    platform character varying(32) NOT NULL,
+    connection_id character varying(255) NOT NULL,
+    scope text,
+    finding_ids uuid[] NOT NULL DEFAULT '{}'::uuid[],
+    rule_ids text[] NOT NULL DEFAULT '{}'::text[],
+    subject_type character varying(32),
+    subject_id text,
+    subject_ids text[] NOT NULL DEFAULT '{}'::text[],
+    action_type text NOT NULL,
+    target_type text NOT NULL,
+    target_native_id text NOT NULL,
+    target_key text,
+    params jsonb NOT NULL DEFAULT '{}'::jsonb,
+    before_state jsonb NOT NULL DEFAULT '{}'::jsonb,
+    after_state jsonb NOT NULL DEFAULT '{}'::jsonb,
+    diff jsonb NOT NULL DEFAULT '[]'::jsonb,
+    live_state_hash text NOT NULL DEFAULT ''::text,
+    steps jsonb NOT NULL DEFAULT '[]'::jsonb,
+    prechecks jsonb NOT NULL DEFAULT '[]'::jsonb,
+    usage_basis jsonb NOT NULL DEFAULT '{}'::jsonb,
+    risk_level text NOT NULL,
+    required_approvals integer NOT NULL DEFAULT 1,
+    score_current numeric(6, 1),
+    score_gain numeric(6, 1),
+    score_projected numeric(6, 1),
+    fleet_gain numeric(6, 2),
+    mode text NOT NULL,
+    status text NOT NULL,
+    status_reason text,
+    plan_hash text NOT NULL DEFAULT ''::text,
+    superseded_by uuid,
+    follow_up_of uuid,
+    scan_id text,
+    valid_until timestamp with time zone,
+    created_by text NOT NULL,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT remediation_plans_pkey PRIMARY KEY (plan_id)
+);
+
+CREATE TABLE IF NOT EXISTS acme_app.remediation_ticket_links
+(
+    finding_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    platform character varying(32) NOT NULL,
+    connection_id character varying(255),
+    integration_id uuid NOT NULL,
+    external_key text NOT NULL,
+    external_id text,
+    url text,
+    ticket_state text NOT NULL DEFAULT 'OPEN'::text,
+    last_event text,
+    last_synced_at timestamp with time zone,
+    last_checked_at timestamp with time zone,
+    last_error text,
+    CONSTRAINT remediation_ticket_links_pkey PRIMARY KEY (finding_id)
+);

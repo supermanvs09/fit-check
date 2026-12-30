@@ -1,6 +1,6 @@
 # Where the data of each page comes from, and what is still missing
 
-Compared with the schema of December 2026 (`acme_app`, 41 tables, and the registry `on_prem_tenant_records`). `nhi check -workspace acme` compares the same things with a running database: how many rows there are, how old they are and who should fill them.
+Compared with the schema of 29 December 2026 (55 tables of a company and three in the registry `on_prem_tenant_records`). What is still missing, and what works without it: [DATABASE.md](../../DATABASE.md#which-tables-are-still-missing-and-what-works-without-them). `nhi check -workspace acme` compares the same things with a running database: how many rows there are, how old they are and who should fill them.
 
 ## Which table feeds which page
 
@@ -13,7 +13,7 @@ Compared with the schema of December 2026 (`acme_app`, 41 tables, and the regist
 | Posture, findings, guardrails | `ispm_*` of your scanner where it has scored a connection; everything else is scored here | your scanner, this service |
 | Fixes, approvals, reports, settings, audit log | tables of our own, see below | people, in the dashboard |
 | Credential exposure | `secscan_findings`, `secscan_deep_findings`, `secscan_ledger_*`, `secscan_deepscan_*`, `secscan_allowlist_*` | your secret scanner; decisions are written back into its columns. Without these tables the page reads `secret_finding` |
-| Incident management | `itdr_test_*`, `itdr_findings` | your threat detection, see below |
+| Incident management | `itdr_*`, `itdr_findings` | your threat detection, see below |
 | Threat investigation | `awsca_*`, only read here | your assessment service; uploads and decisions go through it (`NHI_ASSESSMENT_SERVICE_URL`) |
 
 ## Threat detection (ITDR)
@@ -22,17 +22,17 @@ The tables are found by their names in the schema of the company, beside all the
 
 | On the page | Table | Must be there |
 |---|---|---|
-| Title, priority, status, first and last time | `itdr_test_correlated_incidents` | `incident_id`, `title`, `priority`, `status`, `first_seen`, `last_seen`, `critical_activity_count` |
+| Title, priority, status, first and last time | `itdr_correlated_incidents` | `incident_id`, `title`, `priority`, `status`, `first_seen`, `last_seen`, `critical_activity_count` |
 | Text under the title | the same, column `description` (or `summary`, `narrative`) | no. **Without it two sentences are made from the first and the last step that was seen** |
-| Attack story, triggered events | `itdr_test_alerts` | `incident_id`, `rule_name`, `mitre_id`, `severity`, `actor_name`, `entities`, `first_seen`, `occurrence_count` |
+| Attack story, triggered events | `itdr_alerts` | `incident_id`, `rule_name`, `mitre_id`, `severity`, `actor_name`, `entities`, `first_seen`, `occurrence_count` |
 | Text and command of one event | the same, `description` and `command_line` | no, the line is left out |
-| Mitigations | `itdr_test_incident_mitigations` | `incident_id`, name, target, `status` |
-| Lateral movement | `itdr_test_movement_hops` | `incident_id`, source, target, time |
-| History | `itdr_test_incident_activity` | `incident_id`, text, time |
-| May belong together | `itdr_test_incident_relations` | both incidents |
+| Mitigations | `itdr_incident_mitigations` | `incident_id`, name, target, `status` |
+| Lateral movement | `itdr_movement_hops` | `incident_id`, source, target, time |
+| History | `itdr_incident_activity` | `incident_id`, text, time |
+| May belong together | `itdr_incident_relations` | both incidents |
 | Rules triggered | `itdr_findings` | without the table it is worked out from the alerts |
 
-Your document lists only some of the columns, and no `CREATE TABLE` was among the files. So every value is looked for under the names it may have, and what is not there stays empty. **Please confirm the names above.** What an attack is, what it gives, what stops it and what may come next is not in your database: it is our own catalogue, see [ATTACKS.md](ATTACKS.md).
+Every value is looked for under the names it has in your schema and under those of the older `itdr_test_…` tables; what is not there stays empty. `itdr_findings` and `itdr_movement_hops` are not in the schema yet. What an attack is, what it gives, what stops it and what may come next is not in your database: it is our own catalogue, see [ATTACKS.md](ATTACKS.md).
 
 Written into these tables are only: resolved (status, who, when) and the columns of `itdr_findings` that are meant for people.
 
@@ -70,7 +70,7 @@ The dashboard fills these itself; you do not have to deliver anything. Every sin
 
 | Tables | For |
 |---|---|
-| `remediation_plans`, `_approvals`, `_events`, `_guides`, `_runs` | fixes, their approvals and their proof |
+| `console_remediation_plans`, `_approvals`, `_events`, `_guides`, `_runs` | fixes, their approvals and their proof. `remediation_…` without `console_` belongs to your remediator |
 | `alert`, `alert_decision` | alerts of posture, and who took care of an alert |
 | `activity_event`, `activity_daily`, `behaviour_baseline`, `behaviour_anomaly`, `monitor_seen`, `monitor_habit` | activity of platforms without the monitor, and sums that keep the pages fast |
 | `incident_owner`, `incident_note`, `incident_by_hand`, `incident_guide`, `incident_false_positive` | what people do about an incident: assigned to, notes, mitigations done by hand or not required, ticked steps, no attack |
@@ -82,7 +82,7 @@ Columns that were added to your tables (`platform_connection`, `credential`, `en
 
 ## 4. Yours, and not used yet
 
-`ispm_auto_policies`, `ispm_jira_sync`, `ispm_jira_tickets`, `ispm_email_sync`, `ispm_okta_evidence`, `ispm_okta_scan_scope`, `refresh_tokens`. There is no page for them.
+`ispm_auto_policies`, `ispm_jira_sync`, `ispm_jira_tickets`, `ispm_email_sync`, `ispm_okta_evidence`, `ispm_okta_scan_scope`, `refresh_tokens`, and the `remediation_*` tables of your remediator, which nothing writes yet. There is no page for them.
 
 ## Before the first start
 

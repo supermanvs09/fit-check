@@ -68,7 +68,7 @@ When a schema already holds the results of the ISPM engine (`ispm_nhi_findings` 
 
 | Tables | For |
 |---|---|
-| `remediation_guides`, `_plans`, `_approvals`, `_events` | from a finding to a reviewed, carried out and proven fix |
+| `console_remediation_guides`, `_plans`, `_approvals`, `_events` | from a finding to a reviewed, carried out and proven fix |
 | `activity_event` (monthly partitions), `behaviour_baseline`, `behaviour_anomaly` | what identities do, what is normal for them and what is not |
 | `alert`, `report`, `user_settings`, `owner_assignment` | what people see and decide in the dashboard |
 

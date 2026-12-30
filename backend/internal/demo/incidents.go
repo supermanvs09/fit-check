@@ -217,8 +217,8 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 		found, order := map[string]*row{}, []string{}
 		fire := func(f fired, at time.Time, incident any, open bool, closed any) error {
 			id := "ALR-" + strings.ToUpper(ids.Hash(f.rule, f.actor, at.Format(time.RFC3339))[:8])
-			if err := put("itdr_test_alerts", "alert_id, incident_id, rule_id, rule_name, severity, mitre_id, technique_name, platform, actor_name, actor_email, entities, description, command_line, occurrence_count, first_seen, last_seen, rule_category",
-				id, incident, f.rule, f.name, f.severity, f.mitre, f.technique, f.platform, f.actor, f.mail, f.entities, nil, f.command, f.times, at, at.Add(time.Duration(min(f.times-1, 9))*minute), f.category); err != nil {
+			if err := put("itdr_alerts", "alert_id, tenant_id, session_id, incident_id, rule_id, rule_name, severity, mitre_id, technique_name, is_critical_activity, actor_name, actor_email, entities, command_line, occurrence_count, first_seen, last_seen, category_id, log_source",
+				id, t.ID, "SES-"+id[4:], incident, f.rule, f.name, strings.ToUpper(f.severity), f.mitre, f.technique, f.severity == "critical", f.actor, f.mail, f.entities, f.command, f.times, at, at.Add(time.Duration(min(f.times-1, 9))*minute), f.category, f.category); err != nil {
 				return err
 			}
 			key := f.platform + f.rule + f.actor
@@ -255,7 +255,7 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 			if a.into != "" {
 				into, critical = a.into, 1
 			}
-			if err := put("itdr_test_correlated_incidents", "incident_id, title, description, priority, status, first_seen, last_seen, critical_activity_count, merged_into, resolved_at, resolved_by, sla_due_at", a.id, a.title, nil, a.priority, a.status, start, last, critical, into, closed, by, start.Add(answer[a.priority])); err != nil {
+			if err := put("itdr_correlated_incidents", "tenant_id, incident_id, title, priority, status, first_seen, last_seen, critical_activity_count, merged_into, resolved_at, resolved_by, sla_due_at", t.ID, a.id, a.title, a.priority, a.status, start, last, critical, into, closed, by, start.Add(answer[a.priority])); err != nil {
 				return err
 			}
 			for _, f := range a.fired {
@@ -265,7 +265,7 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 			}
 			state := "COMPLETED"
 			say := func(kind, text string, who any, at time.Time) error {
-				return put("itdr_test_incident_activity", "activity_id, incident_id, activity_type, message, performed_by, created_at, status", ids.New("act"), a.id, kind, text, who, at, state)
+				return put("itdr_incident_activity", "incident_id, kind, title, actor, at, status", a.id, kind, text, who, at, state)
 			}
 			told := []string{"Incident opened"}
 			if a.into == "" && a.priority != "P4" {
@@ -297,7 +297,8 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 						return err
 					}
 				}
-				if err := put("itdr_test_incident_mitigations", "mitigation_id, incident_id, action_name, description, target_name, target_type, is_automatic, status, executed_at, executed_by, error_message", fmt.Sprintf("%s-M%d", a.id, i+1), a.id, m.name, m.about, m.target, m.kind, m.auto, m.status, at, who, wrong); err != nil {
+				if err := put("itdr_incident_mitigations", "incident_id, technique_id, technique_key, action, label, detail, targets, mode, step_order, status, executed_at, executed_by, error", a.id, i+1, fmt.Sprintf("step-%d", i+1), strings.ToUpper(strings.ReplaceAll(m.name, " ", "_")), m.name, m.about,
+					[]map[string]string{{"type": m.kind, "value": m.target}}, map[bool]string{true: "AUTO", false: "MANUAL"}[m.auto], i+1, m.status, at, who, wrong); err != nil {
 					return err
 				}
 			}
@@ -308,12 +309,12 @@ func (w *world) incidents(ctx context.Context, db *store.DB, t *store.Tenant) er
 				}
 			}
 			for i, h := range a.hops {
-				if err := put("itdr_test_movement_hops", "hop_id, incident_id, source_host, target_host, account, protocol, occurred_at", fmt.Sprintf("%s-H%d", a.id, i+1), a.id, h[0], h[1], h[2], h[3], start.Add([]time.Duration{26, 97, 109, 146}[i%4]*minute)); err != nil {
+				if err := put("itdr_movement_hops", "hop_id, incident_id, source_host, target_host, account, protocol, occurred_at", fmt.Sprintf("%s-H%d", a.id, i+1), a.id, h[0], h[1], h[2], h[3], start.Add([]time.Duration{26, 97, 109, 146}[i%4]*minute)); err != nil {
 					return err
 				}
 			}
 			if a.near != "" {
-				if err := put("itdr_test_incident_relations", "incident_id, related_incident_id, reason", a.id, a.near, a.because); err != nil {
+				if err := put("itdr_incident_relations", "relation_id, tenant_id, incident_a, incident_b, shared_key, reason", "REL-"+a.id, t.ID, a.id, a.near, a.id+"/"+a.near, a.because); err != nil {
 					return err
 				}
 			}

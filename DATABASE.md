@@ -7,7 +7,7 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 | Page | Tables | Matched to the company by | Written back |
 |---|---|---|---|
 | Credential exposure | `secscan_findings`, `secscan_deep_findings`, `secscan_ledger_*`, `secscan_allowlist_*` | `client_id` = the connected account in `platform_connection` | `analyst_*` columns, `secscan_allowlist_dashboard` |
-| Incident management | `itdr_test_*`, `itdr_findings` | `tenant_id`, where the table has it | resolved (status, who, when), analyst fields of `itdr_findings` |
+| Incident management | `itdr_*`, `itdr_findings` | `tenant_id`, where the table has it | resolved (status, who, when), analyst fields of `itdr_findings` |
 | Genome | `events`, `baselines`, `baseline_values`, `rules`, `alerts` | `connection_id` through `platform_connection` | nothing |
 | Threat investigation | the nine `awsca_*` tables | the schema of the company, and `case_id` | nothing directly. Uploads, the analysis and decisions go through your assessment service, which writes them |
 
@@ -15,11 +15,39 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 - A row of the ITDR is shown when its `tenant_id` is the `tenant_id` of the company in `on_prem_tenant_records.tenant`.
 - `nhi check -workspace <slug>` shows what was found and what does not fit.
 
+## Which tables are still missing, and what works without them
+
+Tested on an empty database made of exactly the schema of 29 December 2026: 3 tables in `on_prem_tenant_records` (`tenant`, `dashboard_user`, `refresh_tokens`) and 55 in the schema of the company.
+
+**Can people sign in?** Not with those tables alone. The sign-in needs `user_session`, `refresh_token` and `audit_log` beside `tenant`. `nhi migrate` makes them, together with all the other tables of ours. After that one step sign-in works and every page opens without an error, also while the tables below are missing.
+
+**Made by `nhi migrate`, nobody has to write them**
+
+| Feature | Tables | Without them |
+|---|---|---|
+| Sign-in, sessions, audit log | `user_session`, `refresh_token`, `audit_log`, `sso_state`, `schema_migration`, and 6 columns in `dashboard_user` | nobody can sign in |
+| Everything else of ours | the 48 tables under [All new tables](#all-new-tables-and-what-each-one-is-for) | the company is not opened at all: it is all or nothing |
+
+**From the other services. Only the page named here is affected**
+
+| Feature | Missing | Until it is there |
+|---|---|---|
+| Threat investigation | all nine `awsca_*` | the page says that there are no cases yet |
+| Credential exposure | all `secscan_*` | the page shows `secret_finding`, without repositories, branches and the scans of the history |
+| Triggered rules | `itdr_findings` | the list is worked out from `itdr_alerts`. Closing, accepting and assigning are not possible |
+| Blast Radius, lateral movement | `itdr_movement_hops` | the moves from machine to machine are left out |
+| Incident page, three details | columns `itdr_correlated_incidents.sla_due_at`, `itdr_incident_activity.status`, `itdr_alerts.log_source` | "SLA breached", the column Status and the source are left out |
+| Inventory: Roles, Groups, Changes | nothing, the tables are ours | they stay empty until discovery writes them |
+
+**There, and complete:** Inventory, Access graph, Genome, Alerts, Posture, Remediation, Incident management, Integrations, Reports, Settings.
+
+Two things about the new `remediation_*` tables (`remediation_plans`, `remediation_approvals` and so on): they belong to your remediator and are not touched. Ours had the same names and are now called `console_remediation_*`. Where an earlier version made them, `nhi migrate` renames them with everything in them. The plans of your remediator are not shown yet, because nothing writes these tables so far. The guide also names `remediation_guides`, which is not in the schema.
+
 ## All new tables, and what each one is for
 
 ### Ours: `nhi migrate` makes them
 
-53 tables, measured on the schema of `schema_info.txt`: 48 in the schema of the company, 5 beside `tenant`. No other service has to write to them. The backend shows a company only once they are there.
+53 tables, measured on the schema of 29 December 2026: 48 in the schema of the company, 5 beside `tenant`. No other service has to write to them. The backend shows a company only once they are there.
 
 **Incident page (5)**
 
@@ -43,13 +71,15 @@ The token says which company it is. `db_name` in `on_prem_tenant_records.tenant`
 
 **Fixes under Remediation (5)**
 
+`remediation_…` without `console_` belongs to your remediator.
+
 | Table | What it is for |
 |---|---|
-| `remediation_guides` | the text of a guided fix for each guardrail |
-| `remediation_plans` | one fix: what, for which findings, how far it is |
-| `remediation_approvals` | who approved or refused it |
-| `remediation_events` | its history |
-| `remediation_runs` | every one-click run, and every undo |
+| `console_remediation_guides` | the text of a guided fix for each guardrail |
+| `console_remediation_plans` | one fix: what, for which findings, how far it is |
+| `console_remediation_approvals` | who approved or refused it |
+| `console_remediation_events` | its history |
+| `console_remediation_runs` | every one-click run, and every undo |
 
 **Alerts, activity and Genome (9)**
 
@@ -108,27 +138,27 @@ Your scanner already has tables called `ispm_…`. Ours are called `console_ispm
 
 ### Wanted from the ITDR team
 
-They go into the same schema, beside the other `itdr_test_…` tables. We do not make them, because the threat detection fills them. The names are proposals. The page works without them; the part in the last column is simply not shown.
+They go into the same schema, beside the other `itdr_…` tables. We do not make them, because the threat detection fills them. The names are proposals. The page works without them; the part in the last column is simply not shown.
 
 | Table or column | What it has to hold | What it is for |
 |---|---|---|
-| `itdr_test_correlated_incidents.sla_due_at` (time) | by when an answer is due | "SLA breached" in the timeline |
-| `itdr_test_incident_activity.status` | `COMPLETED`, `IN_PROGRESS` or `FAILED` | the column Status in Alerts Raised |
-| `itdr_test_alerts.log_source` | Authentication, Honeypot and so on | the source in the timeline |
-| new table `itdr_test_mitigation_evidence` | `mitigation_id`, `event_id`, `seen_at`, `text` | "Observed in logs" at a mitigation |
-| new table `itdr_test_blast_objects` | `incident_id`, `object_name`, `object_type`, `state` (suspected or verified unaffected), `reason`, `checked_at` | "Suspected" and "Verified unaffected" in Blast Radius |
-| `itdr_test_correlated_incidents`: `playbook`, `ticket_id` | the playbook that ran, the number of the ticket | the line under Mitigation |
+| `itdr_correlated_incidents.sla_due_at` (time) | by when an answer is due | "SLA breached" in the timeline |
+| `itdr_incident_activity.status` | `COMPLETED`, `IN_PROGRESS` or `FAILED` | the column Status in Alerts Raised |
+| `itdr_alerts.log_source` | Authentication, Honeypot and so on | the source in the timeline |
+| new table `itdr_mitigation_evidence` | `mitigation_id`, `event_id`, `seen_at`, `text` | "Observed in logs" at a mitigation |
+| new table `itdr_blast_objects` | `incident_id`, `object_name`, `object_type`, `state` (suspected or verified unaffected), `reason`, `checked_at` | "Suspected" and "Verified unaffected" in Blast Radius |
+| `itdr_correlated_incidents`: `playbook`, `ticket_id` | the playbook that ran, the number of the ticket | the line under Mitigation |
 
 The first three are read as soon as the column is there. The other three also need a small change in the dashboard.
 
 ## Incident page: which table fills which tab
 
-`…` stands for `itdr_test_`. These tables belong to the threat detection (ITDR). One incident is one row in `…correlated_incidents`; everything else is found by its `incident_id`.
+`…` stands for `itdr_`; the older names with `itdr_test_` are still read as well. These tables belong to the threat detection (ITDR). One incident is one row in `…correlated_incidents`; everything else is found by its `incident_id`.
 
 | Mark | Meaning |
 |---|---|
-| **Known** | the ITDR document names this table and column |
-| **Confirm** | the table is known, the name of the column is not. The backend tries the likely names; one that is not there leaves a blank |
+| **Known** | the table and the column are in the schema of 29 December 2026 |
+| **Confirm** | the table is there, but what is inside the column is not described |
 | **Ours** | saved in a table of our dashboard, nothing is needed from you |
 | **Missing** | none of the documents we have names a table for it |
 
@@ -149,8 +179,8 @@ The first three are read as soon as the column is there. The other three also ne
 | Title, incident ID | `…correlated_incidents`: `title`, `incident_id` | Known |
 | Open, Critical | the same: `status`, `priority` (P1 to P4) | Known |
 | Critical activity | the same: `critical_activity_count` | Known |
-| Detected | the same: `first_seen` | Confirm |
-| Resolved, by whom | the same: `resolved_at`, `resolved_by` | Confirm |
+| Detected | the same: `first_seen` | Known |
+| Resolved, by whom | the same: `resolved_at`, `resolved_by` | Known |
 | False Positive | `incident_false_positive`. The row of the ITDR stays as it is | Ours |
 
 ### 1. Investigation
@@ -158,11 +188,12 @@ The first three are read as soon as the column is there. The other three also ne
 | On screen | Table and column | |
 |---|---|---|
 | Affected identity | `…alerts`: `actor_name`, `actor_email` | Known |
-| Its platform (AD) | `…alerts` has no platform today; the ITDR plan adds it. Until then it is worked out from the rule | Confirm |
-| Rule number | `…alerts`: `rule_id` | Confirm |
+| Its platform (AD) | `…alerts` has no platform. It is worked out from `category_id`, `use_case_id` and the rule; what names no platform counts as Active Directory | Missing |
+| Rule number | `…alerts`: `rule_id` | Known |
 | Timeline: technique, severity | `…alerts`: `mitre_id`, `technique_name`, `severity` | Known |
-| Timeline: time, title, text | `…alerts`: `first_seen`, `rule_name`, `description` | Confirm |
-| Timeline: source (Authentication, Honeypot) | `…alerts`: `log_source` or `rule_category` | Confirm |
+| Timeline: time, title | `…alerts`: `first_seen`, `rule_name` | Known |
+| Timeline: text | `…alerts` has no description. Where a stolen key was used, `key_stolen_by`, `key_stolen_at` and `key_theft_ip` make the sentence | Missing |
+| Timeline: source (Authentication, Honeypot) | `…alerts`: `log_source` | Missing |
 | Timeline: machine | `…alerts`: `entities` (JSON) | Known, its keys to confirm |
 | SLA breached | `…correlated_incidents`: `sla_due_at`. Shown when it has passed; without the column nothing is shown | Missing |
 | Owner | `incident_owner`. The ITDR has `incident_assigns`, which we do not write | Ours |
@@ -175,9 +206,9 @@ The first three are read as soon as the column is there. The other three also ne
 | On screen | Table and column | |
 |---|---|---|
 | Pending or done | `…incident_mitigations`: `status` (`EXECUTED` is done) | Known |
-| Automated or manual | the same: `is_automatic` or `execution_mode` | Confirm |
-| Name, text, target | the same: `action_name`, `description`, `target_name` | Confirm |
-| Time, by whom, result | the same: `executed_at`, `executed_by`, `result` | Confirm |
+| Automated or manual | the same: `mode` | Known, its values to confirm |
+| Name, text, target | the same: `label`, `detail`, `targets` (JSON) | Known, the keys of `targets` to confirm |
+| Time, by whom, result | the same: `executed_at`, `executed_by`, `result`, `error` | Known |
 | Cannot be resolved yet | counted: every row of the incident that is not `EXECUTED` | Known |
 | Confirm & Execute | carried out by the ITDR backend, which writes the result and a row in `…incident_activity`. Our dashboard has no such button: it marks an action as done by hand, in `incident_by_hand` | Ours |
 | Not required, by an admin | `incident_by_hand`: `not_required`, with the reason | Ours |
@@ -188,7 +219,7 @@ The first three are read as soon as the column is there. The other three also ne
 
 | On screen | Table and column | |
 |---|---|---|
-| Confirmed steps | `…alerts`: `mitre_id`, `technique_name`, in the order of `first_seen` | Known, the time to confirm |
+| Confirmed steps | `…alerts`: `mitre_id`, `technique_name`, in the order of `first_seen` | Known |
 | Current | the last of them | Known |
 | Possible next | not in the database. Our dashboard has its own list of attacks, see [ATTACKS.md](backend/docs/ATTACKS.md) | |
 
@@ -200,9 +231,9 @@ The ITDR document says that this tab reads no incident table: a separate service
 |---|---|---|
 | Compromised | `…alerts`: `actor_name`, and the source machine in `entities` | Known |
 | Confirmed impact | `…alerts`: the target in `entities` | Known |
-| Spread from there | `…movement_hops`: source, target, account, time | Confirm |
+| Spread from there | `…movement_hops`: source, target, account, time | Missing |
 | Reachable, not yet observed | `principal` for the account, `ispm_subject_links` for what it can reach. Only for accounts that discovery has read | Known |
-| Contained | worked out: a mitigation with `EXECUTED` whose target is this account or machine | Confirm |
+| Contained | worked out: a mitigation with `EXECUTED` whose target is this account or machine | Known |
 | Evidence window | worked out from the first and the last event. The picture shows 24 hours before and 6 hours after | Missing: the rule for it |
 | Suspected | what makes something suspected | Missing |
 | Verified unaffected | who or what verified it | Missing |
@@ -212,8 +243,8 @@ The ITDR document says that this tab reads no incident table: a separate service
 
 | On screen | Table and column | |
 |---|---|---|
-| Time | `…alerts`: `first_seen` | Confirm |
-| Event text | `…alerts`: `description`, otherwise `rule_name` | Confirm |
+| Time | `…alerts`: `first_seen` | Known |
+| Event text | `…alerts`: `rule_name`, and `command_line` where there is one | Known |
 | How many times | `…alerts`: `occurrence_count` | Known |
 | Addresses, machine | `…alerts`: `entities` | Known, its keys to confirm |
 | Event ID (1644, 4769, 4624) | a column of its own, or only inside the text? | Confirm |
@@ -222,16 +253,16 @@ The ITDR document says that this tab reads no incident table: a separate service
 
 | On screen | Table and column | |
 |---|---|---|
-| Notification | `…incident_activity`: `message` or `activity_type` | Confirm |
-| Timeline | the same: `created_at` | Confirm |
+| Notification | `…incident_activity`: `title`, `kind`, `actor` | Known |
+| Timeline | the same: `at` | Known |
 | Completed, In Progress | the same: `status`. Without it the column is not shown | Missing |
 
 The bell uses another table, `incident_notifications`. It is not what this tab shows.
 
 ### What we need from the ITDR team
 
-1. The `CREATE TABLE` of `…correlated_incidents`, `…alerts`, `…incident_mitigations`, `…incident_activity` and `…movement_hops`. That settles every "Confirm".
-2. One example of `entities`.
+1. The `CREATE TABLE` of `itdr_findings` and `itdr_movement_hops`, or word that they are not coming.
+2. One example each of `entities` and `targets` (JSON), and the values `mode` can have.
 3. Whether the tables and columns under [Wanted from the ITDR team](#wanted-from-the-itdr-team) exist already under another name, or can be added.
 
 ## Threat investigation: which table fills which tab
@@ -267,7 +298,7 @@ An earlier version of this dashboard made the tables `investigation`, `investiga
 
 ## Why a migration, and what it does
 
-The dashboard saves things of its own: sessions, audit log, fixes, approvals, reports, incident notes. Measured on the schema of `schema_info.txt`:
+The dashboard saves things of its own: sessions, audit log, fixes, approvals, reports, incident notes. Measured on the schema of 29 December 2026:
 
 - 53 new tables, listed under [All new tables](#all-new-tables-and-what-each-one-is-for)
 - 64 optional columns in 9 tables: `platform_connection`, `principal`, `credential`, `entitlement`, `binding`, `resource`, `secret_finding`, `sync_run`, `dashboard_user`
@@ -276,6 +307,8 @@ The dashboard saves things of its own: sessions, audit log, fixes, approvals, re
 - the tables of the secret scanner, ITDR, the genome monitor, the assessment service and `ispm_*` are not altered
 
 It runs only when it is called, never at a start. Afterwards one connection cannot have two living rows with the same `native_id`. If there are such rows already, it stops and leaves the schema of the company as it was.
+
+The tables can also be made by hand: `nhi migrate -workspace <slug> -print` writes one SQL file, in one transaction. After it was run, the service knows that it was, and nothing has to be repeated.
 
 ## Setup
 
@@ -304,7 +337,8 @@ Take a backup first. The database user has to own the discovery tables for the m
 
 ## Still open
 
-- ITDR: the three points under [What we need from the ITDR team](#what-we-need-from-the-itdr-team). And is there a description column in `itdr_test_correlated_incidents`?
+- ITDR: the three points under [What we need from the ITDR team](#what-we-need-from-the-itdr-team).
+- Posture: `connection_id` in `ispm_*` and `remediation_*` is the account number of the platform (`platform_connection.external_account_id`). `tenant_id` there has to be the `tenant_id` of the company in `on_prem_tenant_records.tenant`.
 - Discovery: does it ever write two living rows with one `native_id` for a connection?
 - Not tried on the real database yet, only on an empty copy of its schema.
 

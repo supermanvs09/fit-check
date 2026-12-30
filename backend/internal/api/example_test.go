@@ -193,6 +193,23 @@ func numbersAgree(t *testing.T, k *testkit.Kit, in, ola string) {
 	pathsAreReal(t, k, in, ola)
 	causesAgree(t, k, in, ola)
 
+	// every square of the grid on Posture opens exactly as many findings as it says
+	for _, scope := range []string{"", "platform=aws&"} {
+		areas, all := k.Call(in, "GET", "/posture/overview?"+scope, nil).Data["areas"].([]any), 0
+		for _, x := range areas {
+			for _, s := range []string{"critical", "high", "medium", "low"} {
+				n := num(x.(map[string]any), s)
+				all += n
+				if _, rows := counts(in, "/posture/findings?"+scope+"status=open&severity="+s+"&pillar="+x.(map[string]any)["pillar"].(string)); rows != n {
+					t.Errorf("%v %s says %d, the list has %d", x, s, n, rows)
+				}
+			}
+		}
+		if _, rows := counts(in, "/posture/findings?"+scope+"status=open"); rows != all || all == 0 {
+			t.Errorf("the grid has %d findings, the list %d", all, rows)
+		}
+	}
+
 	days := []map[string]any{}
 	list := func(tok, path string) {
 		days = days[:0]

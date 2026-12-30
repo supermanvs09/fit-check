@@ -36,7 +36,7 @@ const QA: [string, [string, React.ReactNode][]][] = [
     ["Where do exposed secrets come from?", "From the scanner of your source code. It delivers where a secret was found and whether it still works. Only administrators see this list."],
   ]],
 ];
-const SIGNS: [icon: Icon, hue: number][] = [[SunHorizonIcon, 62], [GaugeIcon, 145], [WrenchIcon, 262], [PlugsConnectedIcon, 185], [SirenIcon, 25]];
+const SIGNS: Icon[] = [SunHorizonIcon, GaugeIcon, WrenchIcon, PlugsConnectedIcon, SirenIcon];
 const KEYS: [string, string[]][] = [["Find anything", ["Ctrl", "K"]], ["Next in the list on Home", ["J"]], ["The one before", ["K"]], ["Close a drawer or dialog", ["Esc"]]];
 const BANDS: [Band, string][] = [["healthy", "80 to 100"], ["fair", "60 to 79"], ["poor", "40 to 59"], ["critical", "Below 40"]];
 const COST: [Sev, number][] = [["critical", 30], ["high", 16], ["medium", 9], ["low", 4]];
@@ -47,7 +47,7 @@ export default function Help() {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-5">{QA.map(([t, list], i) => (
           <section key={t} aria-labelledby={`h${i}`} className="overflow-hidden rounded-lg border bg-surface">
-            <div className="flex items-center gap-3 border-b px-5 py-4"><Tile icon={SIGNS[i][0]} hue={SIGNS[i][1]} className="size-8" /><h2 id={`h${i}`} className="text-md">{t}</h2></div>
+            <div className="flex items-center gap-3 border-b px-5 py-4"><Tile icon={SIGNS[i]} className="size-8" /><h2 id={`h${i}`} className="text-md">{t}</h2></div>
             <div className="divide-y">{list.map(([q, a]) => <details key={q} name="help" className="group"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3.5 font-medium hover:bg-soft [&::-webkit-details-marker]:hidden">{q}<ChevronDown aria-hidden className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-180" /></summary><p className="max-w-prose px-5 pb-5 text-ink-2">{a}</p></details>)}</div>
           </section>))}
         </div>

@@ -117,7 +117,7 @@ func TestOnlyPreparedCompanies(t *testing.T) {
 		t.Errorf("ready %v, waiting %v", r, w)
 	}
 	sql, err := k.DB.Script(ctx, list)
-	if err != nil || !strings.Contains(sql, name+".remediation_plans") || strings.Contains(sql, "{{") {
+	if err != nil || !strings.Contains(sql, name+".console_remediation_plans") || strings.Contains(sql, "{{") {
 		t.Errorf("the SQL to read: %v, %d characters", err, len(sql))
 	}
 	if n := state(); n != before {
@@ -132,5 +132,41 @@ func TestOnlyPreparedCompanies(t *testing.T) {
 	}
 	if r, w := split(); len(r) != 2 || len(w) != 0 {
 		t.Errorf("afterwards ready %v, waiting %v", r, w)
+	}
+}
+
+// Until January 2027 our own fixes had the names the remediator of the company
+// uses now. They move to their new names with everything in them.
+func TestOldNamesOfTheFixes(t *testing.T) {
+	k := testkit.New(t)
+	s, all := k.Tenant("renamed").Schema, []string{"guides", "plans", "approvals", "events", "runs"}
+	k.Exec(s.SQL("INSERT INTO {remediation_guides} (rule_id, title) VALUES ('X-1','kept')"))
+	for _, x := range all {
+		k.Exec("ALTER TABLE " + s.String() + ".console_remediation_" + x + " RENAME TO remediation_" + x)
+	}
+	for _, i := range strings.Fields(k.Text("SELECT coalesce(string_agg(indexname, ' '), '') FROM pg_indexes WHERE schemaname = $1 AND indexname ~ 'console_rem_'", s.String())) {
+		k.Exec("ALTER INDEX " + s.String() + "." + i + " RENAME TO " + strings.Replace(i, "console_rem_", "rem_", 1))
+	}
+	k.Exec(k.DB.Registry.SQL("UPDATE {schema_migration} SET checksum = 'old' WHERE scope = $1"), s.String())
+	if _, err := k.DB.MigrateTenant(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.Text(s.SQL("SELECT title FROM {remediation_guides} WHERE rule_id = 'X-1'")); got != "kept" {
+		t.Errorf("the guide was lost: %q", got)
+	}
+	if n := k.Int("SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name ~ '^remediation_'", s.String()); n != 0 {
+		t.Errorf("%d tables still have the old name", n)
+	}
+	if n := k.Int("SELECT count(*) FROM pg_indexes WHERE schemaname = $1 AND indexname ~ '^(idx_)?rem_'", s.String()); n != 0 {
+		t.Errorf("%d indexes still have the old name", n)
+	}
+	// what the remediator of the company makes afterwards is left alone
+	k.Exec("CREATE TABLE " + s.String() + ".remediation_plans (id uuid PRIMARY KEY, note text)")
+	k.Exec(k.DB.Registry.SQL("UPDATE {schema_migration} SET checksum = 'old' WHERE scope = $1"), s.String())
+	if _, err := k.DB.MigrateTenant(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	if n := k.Int("SELECT count(*) FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'remediation_plans'", s.String()); n != 2 {
+		t.Errorf("the table of the company was changed: %d columns", n)
 	}
 }

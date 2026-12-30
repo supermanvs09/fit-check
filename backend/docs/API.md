@@ -130,6 +130,8 @@ Lists of identities, people, credentials, roles and resources also carry `counts
 | PUT | `/trusted` | policies |
 | DELETE | `/trusted/{platform}/{id}` | policies |
 
+`/posture/overview` has, among others, `areas`: for each area of posture the open findings by severity, in the chosen platforms. Together they are exactly the open findings.
+
 `/posture/findings/causes` takes the filters of `/posture/findings` and answers one row for each cause, with how many there are (`n`), how many are in a fix already (`planned`), how many are new this week (`fresh`) and how many can be fixed in one click (`quick`). `/posture/findings?cause=…` lists what is behind one.
 
 ## Alerts and behaviour

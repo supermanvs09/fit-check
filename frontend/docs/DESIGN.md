@@ -14,6 +14,14 @@ The dashboard uses the design of the AI CMO: same colours, type, frame, panels, 
 - **Numbers come first.** A list starts with a row of three or four numbers, with a small line for the month where there is one.
 - **Plain words**, no codes where a name will do. A button names what it does.
 
+## Panels
+
+A panel is a soft frame with a white card in it: title, one line and the actions stand on the frame, the content on the card. Without a title there is only the card. Dialogs and drawers stay white throughout: the thing itself comes first with its picture and name, then lines of label and value, then tabs, and the decisions at the bottom.
+
+A picture that only says what kind of thing something is stands in a thin frame without colour. Colour is kept for a state: done, waits, dangerous.
+
+Where the look comes from: the two references of the user, ChronoTask by Outcrowd (frame, menu, drawer) and Miakito by Dafolle (page head, number cards, notices), and the pages of products with the same kind of data: Vanta (rings, risk by area), Untitled UI (tables, drawers) and Oasis Security. Patterns were taken, never a page.
+
 ## The score
 
 `/home` and `/posture` show the score as a half circle in a panel of its own, with the band written below it. The arc has the colour of the band. The three chart colours were tested for colour blindness, in light and in dark.
@@ -66,6 +74,8 @@ In a window narrower than 1440 or lower than 752 pixels, which is a 14 inch lapt
 ## Charts
 
 Something over time is an area: a line over one flat tint of its colour, never columns and never a fade. A normal range is a pale band behind it, and a day that stands out is a dot. In a row of a table the same shape stands alone, without axes. What ranks actions, networks or countries of one identity is a list with the share as a number, and what was never there before says New.
+
+What a whole is made of is a **ring** (`Wheel`): the total in the middle, the parts beside it with their number, and each part opens its list. Two things in one view, as area and severity, are a **grid of squares** (`Areas`), darker where there is more, and each square opens exactly the findings it counts. Found and fixed are added up over the time shown, as two lines, so that the gap between them is what is left; single days with one tall point say nothing.
 
 What an identity did lately is held against its normal in a radar with six traits: actions, hours, calls, failures, networks, countries. The dashed ring is normal. Whatever fits lies on the ring, so a healthy identity always draws the same even shape, and each step outside it is one more thing that is new, in orange. Beside it stands the same as a table: trait, normal, new lately.
 

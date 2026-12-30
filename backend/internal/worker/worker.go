@@ -136,6 +136,16 @@ func (w *Worker) tenant(ctx context.Context, t *store.Tenant) error {
 	if err := w.watch(ctx, t); err != nil && ctx.Err() == nil {
 		slog.Error("monitor", "workspace", t.Slug, "err", err)
 	}
+	// the tables may have been made by hand, with the SQL of "nhi migrate -print"
+	var own bool
+	if err := w.db.Pool.QueryRow(ctx, t.Schema.SQL("SELECT EXISTS (SELECT 1 FROM {ispm_rule_weights} WHERE source = 'own')")).Scan(&own); err != nil {
+		return fmt.Errorf("guardrails: %w", err)
+	}
+	if !own {
+		if err := catalog.Seed(ctx, w.db, t.Schema); err != nil {
+			return fmt.Errorf("guardrails: %w", err)
+		}
+	}
 	if err := w.adopt(ctx, t); err != nil {
 		return fmt.Errorf("rows of the discovery service: %w", err)
 	}

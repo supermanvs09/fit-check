@@ -246,21 +246,25 @@ func (d *DB) changes(ctx context.Context, dir string, s Schema) ([]change, error
 // Script is the SQL of the migrations as it would run, to be read first.
 func (d *DB) Script(ctx context.Context, list []*Tenant) (string, error) {
 	var b strings.Builder
-	add := func(dir string, s Schema) error {
+	b.WriteString("BEGIN;\n\n")
+	add := func(dir, scope string, s Schema) error {
 		all, err := d.changes(ctx, dir, s)
 		for _, c := range all {
-			fmt.Fprintf(&b, "-- %s, for the schema %s\n%s\n\n", c.file, s.name, strings.TrimSpace(c.sql))
+			fmt.Fprintf(&b, "-- %s, for the schema %s\n%s\n", c.file, s.name, strings.TrimSpace(c.sql))
+			// what "nhi migrate" writes down, so that the service knows that this was run
+			fmt.Fprintf(&b, "INSERT INTO %s.schema_migration (scope, name, checksum) VALUES ('%s','%s','%s') ON CONFLICT (scope, name) DO UPDATE SET checksum = excluded.checksum, applied_at = now();\n\n", d.Registry.name, scope, c.file, c.sum)
 		}
 		return err
 	}
-	if err := add("registry", d.Registry); err != nil {
+	if err := add("registry", "registry", d.Registry); err != nil {
 		return "", err
 	}
 	for _, t := range list {
-		if err := add("tenant", t.Schema); err != nil {
+		if err := add("tenant", t.Schema.name, t.Schema); err != nil {
 			return "", err
 		}
 	}
+	b.WriteString("COMMIT;\n")
 	return b.String(), nil
 }
 

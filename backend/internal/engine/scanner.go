@@ -76,6 +76,14 @@ func category(col string) string {
 	return "coalesce((SELECT m.ours FROM their_category m WHERE m.code = coalesce(" + col + ", '')), 'defaults')"
 }
 
+// TheirConnections finds the connection of discovery (ours) for each one the
+// scanner names (theirs). It writes the number of the account or the name of
+// the cluster there (external_account_id); earlier versions wrote the id of
+// the connection. $1 is the company.
+const TheirConnections = `SELECT DISTINCT ON (theirs) theirs, ours, platform FROM (
+	SELECT id::text AS theirs, id AS ours, platform, 0 AS rank, created_at FROM {platform_connection} WHERE tenant_id = $1
+	UNION ALL SELECT to_jsonb(n)->>'external_account_id', id, platform, 1, created_at FROM {platform_connection} n WHERE tenant_id = $1) x WHERE theirs <> '' ORDER BY theirs, rank, created_at DESC, ours`
+
 // takeOver brings in what the scanner found since the last time and marks its
 // connections, so that they are not evaluated here.
 func (r *runner) takeOver() error {
@@ -86,7 +94,10 @@ func (r *runner) takeOver() error {
 	// Results of a connection that discovery does not list cannot be shown:
 	// nobody could say what they belong to. "nhi check" names them.
 	var conns []string
-	if err := each(r.ctx, r.tx, r.sql("SELECT DISTINCT p.connection_id FROM {scanner_ispm_subject_posture} p WHERE p.tenant_id = $1"), []any{r.tenant}, func(x pgx.Rows) error {
+	if err := errors.Join(r.exec("CREATE TEMP TABLE their_connection (theirs text PRIMARY KEY, ours text, platform text) ON COMMIT DROP"), r.exec("INSERT INTO their_connection "+TheirConnections, r.tenant)); err != nil {
+		return err
+	}
+	if err := each(r.ctx, r.tx, r.sql("SELECT DISTINCT c.ours FROM {scanner_ispm_subject_posture} p JOIN their_connection c ON c.theirs = p.connection_id WHERE p.tenant_id = $1"), []any{r.tenant}, func(x pgx.Rows) error {
 		var id string
 		if err := x.Scan(&id); err != nil {
 			return err
@@ -117,39 +128,39 @@ func (r *runner) takeOver() error {
 		// its findings; the ones of an earlier run of our own are over
 		`INSERT INTO {ispm_nhi_findings} (finding_id, tenant_id, platform, connection_id, scope_id, rule_id, rule_name, rule_category, severity, subject_type, subject_id, subject_name, principal_type, native_id, affected_subjects, affected_count, title, description,
 				evidence, risk_explanation, remediation, status, first_seen, last_seen, resolved_at, scan_count, last_scan_id, assigned_to, notes, accepted_reason, suppressed_until, finding_key, compliance_tags, risk_score, identity_class, created_at, updated_at)
-			SELECT f.finding_id::text, f.tenant_id, c.platform, f.connection_id, coalesce(f.scope_id, ''), f.rule_id, coalesce(f.rule_name, f.title, f.rule_id), ` + category("f.rule_category") + `, ` + level("f.severity") + `, ` + theirType("f.subject_type", "f.principal_type") + `, left(coalesce(f.subject_id, ''), 64), coalesce(f.subject_name, f.native_id, f.subject_id, ''),
+			SELECT f.finding_id::text, f.tenant_id, c.platform, c.ours, coalesce(f.scope_id, ''), f.rule_id, coalesce(f.rule_name, f.title, f.rule_id), ` + category("f.rule_category") + `, ` + level("f.severity") + `, ` + theirType("f.subject_type", "f.principal_type") + `, left(coalesce(f.subject_id, ''), 64), coalesce(f.subject_name, f.native_id, f.subject_id, ''),
 				coalesce(f.principal_type, ''), left(coalesce(f.native_id, ''), 1024), CASE WHEN jsonb_typeof(f.affected_subjects) = 'array' THEN f.affected_subjects ELSE '[]' END, f.affected_count, coalesce(f.title, f.rule_name, f.rule_id), coalesce(f.description, ''),
 				CASE WHEN jsonb_typeof(f.evidence) = 'object' THEN f.evidence ELSE '{}' END, coalesce(f.risk_explanation, ''), coalesce(f.remediation, ''), ` + theirState + `, f.first_seen, f.last_seen, f.resolved_at, f.scan_count, coalesce(f.last_scan_id::text, ''), f.assigned_to, f.notes, f.accepted_reason, f.suppressed_until,
 				f.finding_key, f.compliance_tags, f.risk_score, CASE WHEN upper(f.identity_class) IN ('HUMAN','HI') THEN 'HUMAN' ELSE 'NHI' END, f.created_at, f.updated_at
-			FROM {scanner_ispm_nhi_findings} f JOIN {platform_connection} c ON c.id = f.connection_id WHERE f.tenant_id = $1 AND f.connection_id = ANY($2)
+			FROM {scanner_ispm_nhi_findings} f JOIN their_connection c ON c.theirs = f.connection_id WHERE f.tenant_id = $1 AND c.ours = ANY($2)
 			ON CONFLICT (finding_id) DO UPDATE SET scope_id = excluded.scope_id, rule_name = excluded.rule_name, rule_category = excluded.rule_category, severity = excluded.severity, subject_name = excluded.subject_name, native_id = excluded.native_id, affected_subjects = excluded.affected_subjects,
 				affected_count = excluded.affected_count, title = excluded.title, description = excluded.description, evidence = excluded.evidence, risk_explanation = excluded.risk_explanation, remediation = excluded.remediation, status = excluded.status, first_seen = excluded.first_seen, last_seen = excluded.last_seen,
 				resolved_at = excluded.resolved_at, scan_count = excluded.scan_count, last_scan_id = excluded.last_scan_id, assigned_to = excluded.assigned_to, notes = excluded.notes, accepted_reason = excluded.accepted_reason, suppressed_until = excluded.suppressed_until, compliance_tags = excluded.compliance_tags,
 				risk_score = excluded.risk_score, updated_at = excluded.updated_at`,
 		`UPDATE {ispm_nhi_findings} o SET status = 'resolved', resolved_at = now(), updated_at = now() WHERE o.tenant_id = $1 AND o.connection_id = ANY($2) AND o.status <> 'resolved'
 			AND NOT EXISTS (SELECT 1 FROM {scanner_ispm_nhi_findings} f WHERE f.finding_id::text = o.finding_id)`,
-		`DELETE FROM {ispm_finding_history} h USING {scanner_ispm_nhi_findings} f WHERE h.finding_id = f.finding_id::text AND f.tenant_id = $1 AND f.connection_id = ANY($2)`,
+		`DELETE FROM {ispm_finding_history} h USING {scanner_ispm_nhi_findings} f JOIN their_connection c ON c.theirs = f.connection_id WHERE h.finding_id = f.finding_id::text AND f.tenant_id = $1 AND c.ours = ANY($2)`,
 		`INSERT INTO {ispm_finding_history} (tenant_id, finding_id, old_status, new_status, changed_by, reason, created_at)
 			SELECT f.tenant_id, f.finding_id::text, CASE WHEN upper(h.old_value) IN ('OPEN','ACCEPTED','SUPPRESSED','RESOLVED') THEN lower(h.old_value) END, CASE WHEN upper(h.new_value) IN ('OPEN','ACCEPTED','SUPPRESSED','RESOLVED') THEN lower(h.new_value) ELSE 'open' END, h.actor, coalesce(h.reason, ''), h.created_at
-			FROM {scanner_ispm_finding_history} h JOIN {scanner_ispm_nhi_findings} f USING (finding_id) WHERE f.tenant_id = $1 AND f.connection_id = ANY($2) AND (h.old_value IS NULL OR upper(h.old_value) IN ('','OPEN','ACCEPTED','SUPPRESSED','RESOLVED')) AND upper(h.new_value) IN ('OPEN','ACCEPTED','SUPPRESSED','RESOLVED') ORDER BY h.created_at`,
+			FROM {scanner_ispm_finding_history} h JOIN {scanner_ispm_nhi_findings} f USING (finding_id) JOIN their_connection c ON c.theirs = f.connection_id WHERE f.tenant_id = $1 AND c.ours = ANY($2) AND (h.old_value IS NULL OR upper(h.old_value) IN ('','OPEN','ACCEPTED','SUPPRESSED','RESOLVED')) AND upper(h.new_value) IN ('OPEN','ACCEPTED','SUPPRESSED','RESOLVED') ORDER BY h.created_at`,
 
 		// each guardrail for each identity
 		`DELETE FROM {ispm_subject_checks} WHERE tenant_id = $1 AND connection_id = ANY($2)`,
 		`INSERT INTO {ispm_subject_checks} (tenant_id, platform, connection_id, subject_type, subject_id, rule_id, status, severity, category_code, pillar_code, penalty_points, points_lost, finding_id, detail, failing_since, last_evaluated_at, last_scan_id, identity_class, inherited_from_type, inherited_from_id)
-			SELECT k.tenant_id, c.platform, k.connection_id, ` + theirType("k.subject_type", "''") + `, k.subject_id, k.rule_id, CASE WHEN upper(k.status) LIKE 'FAIL%' THEN CASE WHEN upper(f.status) IN ('ACCEPTED','SUPPRESSED') THEN 'accepted' ELSE 'fail' END WHEN upper(k.status) LIKE 'PASS%' OR upper(k.status) = 'COVERED' THEN 'pass' WHEN upper(k.status) = 'ACCEPTED' THEN 'accepted' ELSE 'no_data' END,
+			SELECT k.tenant_id, c.platform, c.ours, ` + theirType("k.subject_type", "''") + `, k.subject_id, k.rule_id, CASE WHEN upper(k.status) LIKE 'FAIL%' THEN CASE WHEN upper(f.status) IN ('ACCEPTED','SUPPRESSED') THEN 'accepted' ELSE 'fail' END WHEN upper(k.status) LIKE 'PASS%' OR upper(k.status) = 'COVERED' THEN 'pass' WHEN upper(k.status) = 'ACCEPTED' THEN 'accepted' ELSE 'no_data' END,
 				` + level("k.severity") + `, m.ours, m.pillar, k.penalty_points, k.points_lost, k.finding_id::text, coalesce(k.detail, ''), k.failing_since, k.last_evaluated_at, coalesce(k.last_scan_id::text, ''), CASE WHEN upper(k.identity_class) IN ('HUMAN','HI') THEN 'HUMAN' ELSE 'NHI' END, k.inherited_from_type, left(k.inherited_from_id, 64)
-			FROM {scanner_ispm_subject_checks} k JOIN {platform_connection} c ON c.id = k.connection_id JOIN their_category m ON m.code = coalesce(k.category_code, '') LEFT JOIN {scanner_ispm_nhi_findings} f ON f.finding_id = k.finding_id WHERE k.tenant_id = $1 AND k.connection_id = ANY($2) AND length(k.subject_id) <= 64
+			FROM {scanner_ispm_subject_checks} k JOIN their_connection c ON c.theirs = k.connection_id JOIN their_category m ON m.code = coalesce(k.category_code, '') LEFT JOIN {scanner_ispm_nhi_findings} f ON f.finding_id = k.finding_id WHERE k.tenant_id = $1 AND c.ours = ANY($2) AND length(k.subject_id) <= 64
 			ON CONFLICT DO NOTHING`,
 
 		// the score of each identity
 		`DELETE FROM {ispm_subject_posture} WHERE tenant_id = $1 AND connection_id = ANY($2)`,
 		`INSERT INTO {ispm_subject_posture} (tenant_id, platform, connection_id, scope_id, scope_name, subject_type, subject_id, native_id, display_name, principal_type, functional_class, owner_team, is_enabled, is_privileged, created_at_source, last_active_at, expires_at, linked_count, attributes, score, band, grade, points_lost,
 				checks_evaluated, checks_failed, failed_critical, failed_high, failed_medium, failed_low, weakest_pillar, pillar_scores, why_this_score, previous_score, score_change, drop_alert, drop_alert_at, drop_from_score, drop_to_score, drop_reasons, drop_ack_by, drop_ack_at, last_scan_id, computed_at, scored_scan_id, scored_at)
-			SELECT p.tenant_id, c.platform, p.connection_id, coalesce(p.scope_id, ''), coalesce(p.scope_name, ''), ` + theirType("p.subject_type", "p.principal_type") + `, p.subject_id, left(coalesce(p.native_id, ''), 1024), coalesce(p.display_name, p.native_id, p.subject_id), coalesce(p.principal_type, ''), left(coalesce(p.functional_class, ''), 32), p.owner_team, coalesce(p.is_enabled, true),
+			SELECT p.tenant_id, c.platform, c.ours, coalesce(p.scope_id, ''), coalesce(p.scope_name, ''), ` + theirType("p.subject_type", "p.principal_type") + `, p.subject_id, left(coalesce(p.native_id, ''), 1024), coalesce(p.display_name, p.native_id, p.subject_id), coalesce(p.principal_type, ''), left(coalesce(p.functional_class, ''), 32), p.owner_team, coalesce(p.is_enabled, true),
 				coalesce(p.is_privileged, false), p.created_at_source, p.last_active_at, p.expires_at, p.linked_count, CASE WHEN jsonb_typeof(p.attributes) = 'object' THEN p.attributes ELSE '{}' END, p.score, lower(p.band), trim(p.grade), p.points_lost, p.checks_evaluated, p.checks_failed, p.failed_critical, p.failed_high, p.failed_medium, p.failed_low,
 				(SELECT x.pillar FROM (` + pillarsOf + `) x WHERE x.failed > 0 ORDER BY x.score, x.pillar LIMIT 1), coalesce((SELECT jsonb_object_agg(x.pillar, jsonb_build_object('score', x.score, 'checks', x.checks, 'failed', x.failed, 'lost', x.lost)) FROM (` + pillarsOf + `) x), '{}'),
 				coalesce(p.why_this_score, ''), p.previous_score, p.score_change, p.drop_alert, p.drop_alert_at, p.drop_from_score, p.drop_to_score, coalesce(to_jsonb(p.drop_reasons), '[]'), p.drop_ack_by, p.drop_ack_at, coalesce(p.last_scan_id::text, ''), p.computed_at, p.scored_scan_id::text, p.scored_at
-			FROM {scanner_ispm_subject_posture} p JOIN {platform_connection} c ON c.id = p.connection_id WHERE p.tenant_id = $1 AND p.connection_id = ANY($2) AND upper(p.identity_class) NOT IN ('HUMAN','HI') AND length(p.subject_id) <= 64
+			FROM {scanner_ispm_subject_posture} p JOIN their_connection c ON c.theirs = p.connection_id WHERE p.tenant_id = $1 AND c.ours = ANY($2) AND upper(p.identity_class) NOT IN ('HUMAN','HI') AND length(p.subject_id) <= 64
 			ON CONFLICT DO NOTHING`,
 
 		// how the scores moved
@@ -176,8 +187,8 @@ func (r *runner) takeOver() error {
 		// who uses what
 		`DELETE FROM {ispm_subject_links} WHERE tenant_id = $1 AND connection_id = ANY($2)`,
 		`INSERT INTO {ispm_subject_links} (tenant_id, platform, connection_id, from_type, from_id, relation, to_type, to_id, to_native_id, scope, sessions, first_used_at, last_used_at, attributes, last_scan_id, updated_at)
-			SELECT l.tenant_id, c.platform, l.connection_id, l.from_type, l.from_id, lower(l.relation), l.to_type, l.to_id, l.to_native_id, l.scope, coalesce(l.sessions, 0), l.first_used_at, l.last_used_at, CASE WHEN jsonb_typeof(l.attributes) = 'object' THEN l.attributes ELSE '{}' END, coalesce(l.last_scan_id::text, ''), l.updated_at
-			FROM {scanner_ispm_subject_links} l JOIN {platform_connection} c ON c.id = l.connection_id WHERE l.tenant_id = $1 AND l.connection_id = ANY($2) AND length(l.from_id) <= 512 AND length(l.to_id) <= 512
+			SELECT l.tenant_id, c.platform, c.ours, l.from_type, l.from_id, lower(l.relation), l.to_type, l.to_id, l.to_native_id, l.scope, coalesce(l.sessions, 0), l.first_used_at, l.last_used_at, CASE WHEN jsonb_typeof(l.attributes) = 'object' THEN l.attributes ELSE '{}' END, coalesce(l.last_scan_id::text, ''), l.updated_at
+			FROM {scanner_ispm_subject_links} l JOIN their_connection c ON c.theirs = l.connection_id WHERE l.tenant_id = $1 AND c.ours = ANY($2) AND length(l.from_id) <= 512 AND length(l.to_id) <= 512
 				AND lower(l.relation) IN ('uses_role','can_assume','holds_role','member_of','owns_credential','reads_secret','uses_certificate','federates_from','owned_by','can_reach')
 			ON CONFLICT DO NOTHING`,
 		`DELETE FROM {ispm_rule_evaluations} WHERE tenant_id = $1 AND connection_id = ANY($2)`,

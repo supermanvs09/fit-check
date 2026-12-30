@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/deepalgorithms/nhi/internal/catalog"
+	"github.com/deepalgorithms/nhi/internal/engine"
 	"github.com/deepalgorithms/nhi/internal/monitor"
 	"github.com/deepalgorithms/nhi/internal/store"
 )
@@ -122,7 +123,7 @@ func Check(ctx context.Context, db *store.DB, t *store.Tenant, out io.Writer) er
 	}
 	if t.Schema.Scanned() {
 		var known, unknown int
-		if err := db.Pool.QueryRow(ctx, t.Schema.SQL(`SELECT count(*) FILTER (WHERE c.id IS NOT NULL), count(*) FILTER (WHERE c.id IS NULL) FROM {scanner_ispm_subject_posture} p LEFT JOIN {platform_connection} c ON c.id = p.connection_id AND c.tenant_id = p.tenant_id WHERE p.tenant_id = $1`), t.ID).Scan(&known, &unknown); err != nil {
+		if err := db.Pool.QueryRow(ctx, t.Schema.SQL(`SELECT count(*) FILTER (WHERE c.ours IS NOT NULL), count(*) FILTER (WHERE c.ours IS NULL) FROM {scanner_ispm_subject_posture} p LEFT JOIN (`+engine.TheirConnections+`) c ON c.theirs = p.connection_id WHERE p.tenant_id = $1`), t.ID).Scan(&known, &unknown); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "\nYour own posture scanner scored %d identities. They are shown as it scored them; everything else is scored here.\n", known)

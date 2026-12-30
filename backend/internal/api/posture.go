@@ -142,6 +142,9 @@ func (a *API) posture(c *web.Ctx) (any, error) {
 	}
 	ask("flow", true, `SELECT d::date AS date, coalesce(a.n, 0) AS found, coalesce(b.n, 0) AS fixed FROM generate_series(current_date - (`+d+`::int - 1), current_date, interval '1 day') d
 		LEFT JOIN `+flow("f.first_seen")+` a ON a.date = d::date LEFT JOIN `+flow("f.resolved_at")+` b ON b.date = d::date ORDER BY 1`, args.List...)
+	where := &store.Args{}
+	ask("areas", true, `SELECT g.pillar_code AS pillar, count(*) FILTER (WHERE f.severity = 'critical') AS critical, count(*) FILTER (WHERE f.severity = 'high') AS high, count(*) FILTER (WHERE f.severity = 'medium') AS medium, count(*) FILTER (WHERE f.severity = 'low') AS low
+		FROM {ispm_nhi_findings} f JOIN {ispm_categories} g ON g.category_code = f.rule_category WHERE f.tenant_id = `+where.Add(c.Tenant.ID)+s.where(where, "f.platform", "f.connection_id")+` AND f.status = 'open' GROUP BY 1`, where.List...)
 	ask("last_scan", false, `SELECT scan_id, started_at, status, subjects_scanned, rules_evaluated, new_findings, resolved_findings, connections_failed, duration_seconds, requested_by FROM {ispm_scan_history} WHERE tenant_id = $1 AND platform = 'all' ORDER BY started_at DESC`, c.Tenant.ID)
 	out, err := a.current(c, s)
 	if err != nil {

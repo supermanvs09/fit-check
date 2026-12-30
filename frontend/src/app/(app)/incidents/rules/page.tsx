@@ -46,7 +46,7 @@ function One({ id, name, can, platform, onClose, ask }: { id: string; name: stri
   const q = useGet<TriggerFull>(`/incidents/rules/${id}`), d = q.data, act = can && d?.can_change, ev = (d?.evidence ?? {}) as { mitre_id?: string; technique?: string; command?: string; detail?: string }, e = d?.entities, on = [e?.from && e.to && e.from !== e.to ? `${e.from} → ${e.to}` : e?.to ?? e?.from, e?.target, e?.ip].filter(Boolean).join(", ");
   const fix = (d?.fix ?? "").split(/\n+/).map((x) => x.replace(/^\s*(\d+[.)]|[-*•])\s*/, "").trim()).filter(Boolean);
   return (
-    <Dialog open side onClose={onClose} face={d && <PlatformTile name={d.platform} className="size-12" />} title={d?.rule_name ?? name} about={d && `${platform(d.platform)}${d.category ? `, ${d.category}` : ""}`}
+    <Dialog open side onClose={onClose} face={d && <PlatformTile name={d.platform} className="size-12" />} title={d?.rule_name ?? name} about={d && `${platform(d.platform)}${d.category ? `, ${d.category.replace(/^[^:]+: /, "")}` : ""}`}
       footer={act && (d.status === "open" ? <><Button onClick={() => ask("note")}><StickyNote />Note</Button><Button onClick={() => ask("assign")}>Assign</Button><Button onClick={() => ask("pause")}>Pause</Button><Button onClick={() => ask("accept")}>Accept</Button><Button look="primary" onClick={() => ask("close")}><Check />Close</Button></> : <Button look="primary" onClick={() => ask("reopen")}><RotateCcw />Open again</Button>)}>
       <Load q={q}>{(d) => (
         <>

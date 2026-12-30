@@ -24,10 +24,27 @@ export function Pillars({ items, className, plain }: { items: Pick<Pillar, "pill
       {items.map((p) => (
         <li key={p.pillar} className="dim"><Box href={`/findings?pillar=${p.pillar}`} plain={plain}>
           <span className="flex items-baseline justify-between gap-3"><span className="truncate group-hover:underline">{p.name}</span><span className="num font-medium">{p.score === null ? "–" : Math.round(p.score)}</span></span>
-          <span aria-hidden className="mt-1.5 block h-2 overflow-hidden rounded-full bg-[var(--track)]"><span className="block h-full rounded-full" style={{ width: `${p.score ?? 0}%`, background: p.score === null ? undefined : p.score >= 80 ? "var(--band-healthy)" : p.score >= 60 ? "var(--band-fair)" : p.score >= 40 ? "var(--band-poor)" : "var(--band-critical)" }} /></span>
+          <Bar score={p.score} />
         </Box></li>
       ))}
     </ul>
   );
 }
+/** Where the score is lost: every area with its score, and its open findings by how bad they are. The more there are, the stronger the colour. */
+export function Areas({ items, open }: { items: Pick<Pillar, "pillar" | "name" | "score">[]; open: ({ pillar: string } & Counts)[] }) {
+  const at = Object.fromEntries(open.map((o) => [o.pillar, o])), most = Math.max(1, ...open.flatMap((o) => SEVS.map((s) => o[s])));
+  return (
+    <div role="table" aria-label="Areas with their score and open findings" className="grid grid-cols-4 gap-1.5 md:grid-cols-[minmax(10rem,1fr)_repeat(4,minmax(3.75rem,5.5rem))]">
+      <div role="row" className="contents text-sm text-ink-3"><span role="columnheader" className="pb-1 max-md:sr-only">Area and score</span>{SEVS.map((s) => <span key={s} role="columnheader" className="pb-1 text-center">{human(s)}</span>)}</div>
+      {items.map((p) => (
+        <div role="row" key={p.pillar} className="contents">
+          <div role="rowheader" className="min-w-0 self-center max-md:col-span-4 max-md:mt-2 md:pr-5"><Link href={`/findings?pillar=${p.pillar}`} className="group block"><span className="flex items-baseline justify-between gap-3"><span className="truncate group-hover:underline">{p.name}</span><span className="num font-semibold">{p.score === null ? "–" : Math.round(p.score)}</span></span><Bar score={p.score} /></Link></div>
+          {SEVS.map((s) => { const n = at[p.pillar]?.[s] ?? 0; return (
+            <div role="cell" key={s}>{n ? <Link href={`/findings?pillar=${p.pillar}&severity=${s}`} aria-label={`${p.name}: ${int(n)} ${human(s).toLowerCase()}`} className="heat num grid h-11 place-items-center rounded-md font-semibold" style={{ background: `color-mix(in oklab, var(--sev-${s}) ${Math.round(14 + Math.sqrt(n / most) * 34)}%, var(--surface))` }}>{n > 9999 ? short(n) : int(n)}</Link> : <span className="grid h-11 place-items-center rounded-md bg-soft text-ink-3">0</span>}</div>); })}
+        </div>
+      ))}
+    </div>
+  );
+}
+const Bar = ({ score }: { score: number | null }) => <span aria-hidden className="mt-1.5 block h-2 overflow-hidden rounded-full bg-[var(--track)]"><span className="block h-full rounded-full" style={{ width: `${score ?? 0}%`, background: score === null ? undefined : `var(--band-${score >= 80 ? "healthy" : score >= 60 ? "fair" : score >= 40 ? "poor" : "critical"})` }} /></span>;
 const Box = ({ plain, href, children }: { plain?: boolean; href: string; children: React.ReactNode }) => (plain ? <div>{children}</div> : <Link href={href} className="group block">{children}</Link>);

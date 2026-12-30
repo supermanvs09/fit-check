@@ -169,18 +169,18 @@ export function Page({ title, about, actions, children, wide, back, face }: { fa
   );
   return <div className={cn("mx-auto w-full px-4 pb-24 pt-5 md:px-8 md:pb-12 md:pt-7", wide || menu ? "max-w-[1600px]" : "max-w-[1240px]", menu && "gap-9 min-[1200px]:flex min-[1200px]:pl-5")}>{menu ? <><PlaceMenu /><div className={cn("min-w-0 flex-1", !wide && "max-w-[1080px]")}>{page}</div></> : page}</div>;
 }
+/** A soft frame with the title on it and a white card inside. Without a title only the card. */
 export function Panel({ title, about, actions, children, className, body, id }: { title?: React.ReactNode; about?: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode; className?: string; body?: string; id?: string }) {
+  const head = !!(title || actions);
   return (
-    <section id={id} className={cn("panel min-w-0 rounded-lg border bg-surface", className)}>
-      {(title || actions) && (
-        <div className={cn("px-5 pt-4", body?.startsWith("p-0") && "pb-3.5")}>
-          <div className={cn("flex flex-wrap justify-between gap-x-4 gap-y-3", about ? "items-start" : "items-center")}>
-            {title && <div className="min-w-0 flex-1 basis-44"><h2 className="text-md wrap-anywhere">{title}</h2>{about && <p className="max-w-[90ch] text-sm text-ink-2">{about}</p>}</div>}
-            {actions && <div className="-my-1 flex flex-wrap items-center gap-2">{actions}</div>}
-          </div>
+    <section id={id} className={cn("panel flex min-w-0 flex-col", head ? "framed" : "border bg-surface", className)}>
+      {head && (
+        <div className={cn("flex flex-wrap justify-between gap-x-4 gap-y-2 px-5 py-3", about ? "items-start" : "items-center")}>
+          {title && <div className="min-w-0 flex-1 basis-44"><h2 className="font-semibold wrap-anywhere">{title}</h2>{about && <p className="max-w-[90ch] text-sm text-ink-2">{about}</p>}</div>}
+          {actions && <div className="-my-1 flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className={cn("p-5", body)}>{children}</div>
+      {children !== undefined && children !== null && children !== false && <div className={cn("min-w-0 flex-1 p-5", head && "paper", body)}>{children}</div>}
     </section>
   );
 }
@@ -235,7 +235,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
   const letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   return <span aria-hidden className={cn("face inline-flex size-8 shrink-0 select-none items-center justify-center rounded-full bg-[oklch(0.91_0.055_var(--h))] text-xs font-semibold text-[oklch(0.36_0.09_var(--h))] dark:bg-[oklch(0.36_0.06_var(--h))] dark:text-[oklch(0.92_0.05_var(--h))]", className)} style={{ "--h": hueOf(name) } as React.CSSProperties}>{letters || "?"}</span>;
 }
-/** A sign for things without a face: on its own pale colour when it has one, otherwise in a thin frame. */
+/** A sign for things without a face, in a thin frame. Only a state has a colour (`hue`): done, waiting, dangerous. */
 export function Tile({ icon: Sign, hue, className }: { icon: Icon; hue?: number; className?: string }) {
   const own = hue !== undefined;
   return <span aria-hidden className={cn("face grid size-9 shrink-0 place-items-center rounded-md", own ? "tag" : "border bg-surface text-ink-2", className)} style={own ? { "--h": hue } as React.CSSProperties : undefined}><Sign className="size-1/2" weight={own ? "fill" : undefined} /></span>;
@@ -305,11 +305,11 @@ export function Table({ head, children, className, label, keep }: { head: Column
     return () => { size.disconnect(); rows.disconnect(); cancelAnimationFrame(next); };
   }, [cuts, id, entry, keep]);
   return (
-    <div ref={box} data-table={id} className={cn("relative overflow-x-auto rounded-[11px]", className)} {...(wide && { tabIndex: 0, role: "region", "aria-label": `${label}, scrolls sideways` })}>
+    <div ref={box} data-table={id} className={cn("relative overflow-x-auto rounded-[13px]", className)} {...(wide && { tabIndex: 0, role: "region", "aria-label": `${label}, scrolls sideways` })}>
       <style ref={rule} />
       <table className="w-full border-collapse text-left" aria-label={label}>
         <thead>
-          <tr className="border-b text-sm text-ink-3">
+          <tr className="border-b bg-soft text-sm text-ink-3">
             {head.map((h, i) => {
               const o = h !== null && typeof h === "object" && "label" in h ? h : { label: h as React.ReactNode, className: "" };
               return <th key={i} scope="col" className={cn("whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5", o.className)}>{o.label || <span className="sr-only">Actions</span>}</th>;
