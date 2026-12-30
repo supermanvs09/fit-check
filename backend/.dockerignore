@@ -29,8 +29,6 @@ dist
 
 # not needed to build or run it
 docs
-scripts
-docker
 README.md
 Dockerfile
 .dockerignore

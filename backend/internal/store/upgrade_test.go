@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -67,5 +68,69 @@ func TestUpgradeOfTheDraftSchema(t *testing.T) {
 	}
 	if done, err := k.DB.MigrateTenant(t.Context(), s); err != nil || len(done) != 0 {
 		t.Errorf("a second run applied %v, %v", done, err)
+	}
+}
+
+// Starting the service must not touch a company that nobody has prepared, and
+// looking at the SQL must not change anything.
+func TestOnlyPreparedCompanies(t *testing.T) {
+	k := testkit.New(t)
+	ctx := t.Context()
+	done := k.Tenant("prepared")
+	raw, err := os.ReadFile("testdata/draft.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "tw_" + strings.ToLower(ids.New("x")[2:14])
+	k.Exec("CREATE SCHEMA " + name)
+	t.Cleanup(func() { // the context of the test has ended by then
+		if _, err := k.DB.Pool.Exec(context.Background(), "DROP SCHEMA "+name+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	k.Exec(strings.ReplaceAll(string(raw), "acme_app", name))
+	if err := k.DB.AddTenant(ctx, "waits", "waits", "Waits", name, store.TenantSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	state := func() int {
+		return k.Int("SELECT count(*) FROM information_schema.columns WHERE table_schema = '" + name + "'")
+	}
+	before := state()
+	list, err := k.DB.Tenants(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	split := func() (r, w []string) {
+		ready, waiting, err := k.DB.Prepared(ctx, list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range ready {
+			r = append(r, x.Slug)
+		}
+		for _, x := range waiting {
+			w = append(w, x.Slug)
+		}
+		return
+	}
+	if r, w := split(); len(r) != 1 || r[0] != done.Slug || len(w) != 1 || w[0] != "waits" {
+		t.Errorf("ready %v, waiting %v", r, w)
+	}
+	sql, err := k.DB.Script(ctx, list)
+	if err != nil || !strings.Contains(sql, name+".remediation_plans") || strings.Contains(sql, "{{") {
+		t.Errorf("the SQL to read: %v, %d characters", err, len(sql))
+	}
+	if n := state(); n != before {
+		t.Errorf("reading the SQL changed the schema: %d columns, then %d", before, n)
+	}
+	for _, x := range list {
+		if x.Slug == "waits" {
+			if _, err := k.DB.MigrateTenant(ctx, x.Schema); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if r, w := split(); len(r) != 2 || len(w) != 0 {
+		t.Errorf("afterwards ready %v, waiting %v", r, w)
 	}
 }

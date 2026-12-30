@@ -91,9 +91,19 @@ func (w *Worker) Run(ctx context.Context) {
 	}
 }
 
+// companies are the ones whose schema has been prepared for this service.
+func (w *Worker) companies(ctx context.Context) ([]*store.Tenant, error) {
+	list, err := w.db.Tenants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, _, err = w.db.Prepared(ctx, list)
+	return list, err
+}
+
 // Round goes through every workspace once.
 func (w *Worker) Round(ctx context.Context) error {
-	list, err := w.db.Tenants(ctx)
+	list, err := w.companies(ctx)
 	if err != nil {
 		return err
 	}

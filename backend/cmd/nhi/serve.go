@@ -25,6 +25,15 @@ func serve(ctx context.Context, cfg *config.Config, db *store.DB) error {
 	if err != nil {
 		return err
 	}
+	if list, err := db.Tenants(ctx); err == nil {
+		if _, waiting, err := db.Prepared(ctx, list); err == nil {
+			for _, t := range waiting {
+				slog.Warn("this workspace cannot be opened yet: run once  nhi migrate -workspace "+t.Slug, "workspace", t.Slug, "schema", t.Schema.String())
+			}
+		}
+	} else if store.MissingTable(err) {
+		slog.Warn("the database is empty: run once  nhi migrate")
+	}
 	a, w := api.New(cfg, db, auth), worker.New(cfg, db)
 	a.Rescore, a.Wake, w.Changed = w.Rescore, w.Wake, a.Changed
 	var wg sync.WaitGroup

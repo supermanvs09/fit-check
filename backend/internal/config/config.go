@@ -2,9 +2,13 @@
 package config
 
 import (
+	"crypto/hkdf"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -91,13 +95,10 @@ func envKey(key string, size int) ([]byte, error) {
 func Load() (*Config, error) {
 	c := &Config{
 		Addr:           env("NHI_ADDR", ":8080"),
-		DatabaseURL:    env("NHI_DATABASE_URL", ""),
-		ThreatsURL:     env("NHI_ITDR_DATABASE_URL", ""),
 		RegistrySchema: env("NHI_REGISTRY_SCHEMA", "on_prem_tenant_records"),
 		BaseDomain:     strings.ToLower(env("NHI_BASE_DOMAIN", "")),
 		PublicURL:      strings.TrimRight(env("NHI_PUBLIC_URL", "http://localhost:3000"), "/"),
 		TrustedProxy:   envBool("NHI_TRUSTED_PROXY", false),
-		InsecureCookie: envBool("NHI_INSECURE_COOKIE", false),
 		RunWorker:      envBool("NHI_RUN_WORKER", true),
 		SecretDir:      env("NHI_SECRET_DIR", "/run/secrets/nhi"),
 		PrivateTargets: envBool("NHI_PRIVATE_ENDPOINTS", false),
@@ -108,9 +109,12 @@ func Load() (*Config, error) {
 			c.AllowedOrigins = append(c.AllowedOrigins, o)
 		}
 	}
-	if c.DatabaseURL == "" {
-		return nil, errors.New("NHI_DATABASE_URL is not set")
+	if err := c.databases(); err != nil {
+		return nil, err
 	}
+	// a browser on the same computer needs no HTTPS; everybody else does
+	at, _ := url.Parse(c.PublicURL)
+	c.InsecureCookie = envBool("NHI_INSECURE_COOKIE", at != nil && at.Scheme == "http" && (at.Hostname() == "localhost" || at.Hostname() == "127.0.0.1"))
 	if !SafeIdentifier(c.RegistrySchema) {
 		return nil, errors.New("NHI_REGISTRY_SCHEMA is not a valid schema name")
 	}
@@ -136,6 +140,12 @@ func Load() (*Config, error) {
 	if c.FieldKey, err = envKey("NHI_FIELD_KEY", 32); err != nil {
 		return nil, err
 	}
+	if c.FieldKey == nil && len(c.JWTSecret) >= 32 {
+		// without a key of its own it follows from the other secret, always the same
+		if c.FieldKey, err = hkdf.Key(sha256.New, c.JWTSecret, nil, "nhi second-step secrets", 32); err != nil {
+			return nil, err
+		}
+	}
 	if c.SealKey, err = envKey("NHI_SEAL_KEY", 0); err != nil {
 		return nil, err
 	}
@@ -145,10 +155,68 @@ func Load() (*Config, error) {
 // CheckServe holds the settings only the web server needs.
 func (c *Config) CheckServe() error {
 	if len(c.JWTSecret) < 32 {
-		return errors.New("NHI_JWT_SECRET must be at least 32 characters (try: openssl rand -base64 48)")
+		return errors.New("NHI_JWT_SECRET must be a random text of at least 32 characters")
 	}
-	if c.FieldKey == nil {
-		return errors.New("NHI_FIELD_KEY is not set (32 bytes in base64, try: openssl rand -base64 32)")
+	return nil
+}
+
+// databases puts the address together from the same four settings the service
+// before this one had. A whole address in NHI_DATABASE_URL comes first.
+func (c *Config) databases() error {
+	host, name, user, pw := env("NHI_DB_HOST", ""), env("NHI_DB_NAME", "nhi_db"), env("NHI_DB_USER", ""), env("NHI_DB_PASSWORD", "")
+	at := func(db string) string {
+		h := host
+		if _, _, err := net.SplitHostPort(h); err != nil {
+			h = net.JoinHostPort(strings.Trim(h, "[]"), env("NHI_DB_PORT", "5432"))
+		}
+		return (&url.URL{Scheme: "postgres", User: url.UserPassword(user, pw), Host: h, Path: "/" + db, RawQuery: url.Values{"sslmode": {env("NHI_DB_SSLMODE", "require")}}.Encode()}).String()
+	}
+	c.DatabaseURL, c.ThreatsURL = env("NHI_DATABASE_URL", ""), env("NHI_ITDR_DATABASE_URL", "")
+	if c.DatabaseURL == "" {
+		if host == "" || user == "" {
+			return errors.New("the database is not set: NHI_DB_HOST, NHI_DB_NAME, NHI_DB_USER and NHI_DB_PASSWORD (or NHI_DATABASE_URL)")
+		}
+		c.DatabaseURL = at(name)
+	}
+	if other := env("NHI_ITDR_DB_NAME", ""); c.ThreatsURL == "" && other != "" {
+		if host == "" || user == "" {
+			return errors.New("NHI_ITDR_DB_NAME needs NHI_DB_HOST and NHI_DB_USER; otherwise use NHI_ITDR_DATABASE_URL")
+		}
+		c.ThreatsURL = at(other)
+	}
+	return nil
+}
+
+// File reads settings from a file such as .env. What is set in the environment
+// stays, and a file that is not there is no error.
+func File(path string) error {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for i, line := range strings.Split(strings.TrimPrefix(string(raw), "\ufeff"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		key, v, ok := strings.Cut(strings.TrimPrefix(line, "export "), "=")
+		key, v = strings.TrimSpace(key), strings.TrimSpace(v)
+		if !ok || key == "" {
+			return fmt.Errorf("%s, line %d is not NAME=value", path, i+1)
+		}
+		if len(v) > 1 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
+			v = v[1 : len(v)-1]
+		} else if at := strings.Index(v, " #"); at >= 0 {
+			v = strings.TrimSpace(v[:at]) // a remark behind the value, read the way Docker does
+		}
+		if _, set := os.LookupEnv(key); !set {
+			if err := os.Setenv(key, v); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

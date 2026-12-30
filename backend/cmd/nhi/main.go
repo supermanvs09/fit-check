@@ -29,7 +29,8 @@ import (
 const usage = `nhi: non-human identity security for every platform
 
   nhi serve                                   run the API and the worker
-  nhi migrate                                 create or update all schemas
+  nhi migrate                                 add the tables of this service, once and after an update
+                                              (-workspace acme for one company, -print to only read the SQL)
   nhi tenant add  -slug acme -name "Acme"     add a workspace (-schema for an existing one)
                                               (-tenant when the data there names more than one company)
   nhi tenant list
@@ -39,7 +40,7 @@ const usage = `nhi: non-human identity security for every platform
   nhi demo                                    add two workspaces with example data
   nhi health                                  ask the running service whether it is well
 
-Settings are read from the environment, see .env.example.
+Settings are read from the environment and from the file .env, see .env.example.
 `
 
 func main() {
@@ -60,6 +61,9 @@ func run(args []string) error {
 			addr = ":8080"
 		}
 		return health(addr)
+	}
+	if err := config.File(".env"); err != nil {
+		return err
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -85,6 +89,7 @@ func run(args []string) error {
 	company := f.String("tenant", "", "id of the company in the data that is there already")
 	work := f.String("workspace", "", "slug of the workspace")
 	email := f.String("email", "", "email address")
+	show := f.Bool("print", false, "write the SQL out and change nothing")
 	role := f.String("role", "viewer", "admin, operator, analyst or viewer")
 	if err := f.Parse(rest); err != nil {
 		return err
@@ -93,7 +98,7 @@ func run(args []string) error {
 	case "serve":
 		return serve(ctx, cfg, db)
 	case "migrate":
-		return migrate(ctx, db, os.Stdout)
+		return migrate(ctx, db, *work, *show, os.Stdout)
 	case "tenant add":
 		if _, err := db.MigrateRegistry(ctx); err != nil {
 			return err
@@ -169,16 +174,41 @@ func health(addr string) error {
 	return nil
 }
 
-func migrate(ctx context.Context, db *store.DB, out io.Writer) error {
+// companies are the workspaces a command is meant for: the named one, or all.
+func companies(ctx context.Context, db *store.DB, slug string) ([]*store.Tenant, error) {
+	list, err := db.Tenants(ctx)
+	if store.MissingTable(err) && slug == "" {
+		return nil, nil // an empty database
+	}
+	if err != nil || slug == "" {
+		return list, err
+	}
+	for _, t := range list {
+		if t.Slug == slug {
+			return []*store.Tenant{t}, nil
+		}
+	}
+	return nil, fmt.Errorf("no workspace %q", slug)
+}
+
+func migrate(ctx context.Context, db *store.DB, slug string, show bool, out io.Writer) error {
+	// first of all: a wrong name must not change anything
+	list, err := companies(ctx, db, slug)
+	if err != nil {
+		return err
+	}
+	if show {
+		sql, err := db.Script(ctx, list)
+		if err == nil {
+			_, err = io.WriteString(out, sql)
+		}
+		return err
+	}
 	done, err := db.MigrateRegistry(ctx)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "%s: %d files applied\n", db.Registry, len(done))
-	list, err := db.Tenants(ctx)
-	if err != nil {
-		return err
-	}
 	for _, t := range list {
 		done, err := db.MigrateTenant(ctx, t.Schema)
 		if err != nil {

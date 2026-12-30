@@ -16,49 +16,59 @@ One Go program, `nhi`: sign-in, API, readers, posture engine, one-click fixes an
 | `migrations/` | the schema; it is inside the program too |
 | `docs/` | [API](docs/API.md), [schema](docs/SCHEMA.md), [security](docs/SECURITY.md), [where the data comes from](docs/DATA.md), [attack story](docs/ATTACKS.md), [collectors](docs/COLLECTORS.md), [licences](docs/LICENCES.md) |
 
-## Start it with Docker
+## Start it on your database
+
+1. **Settings.** Copy `.env.example` to `.env` and fill in the first block: `NHI_DB_HOST`, `NHI_DB_NAME`, `NHI_DB_USER`, `NHI_DB_PASSWORD`, `NHI_JWT_SECRET` and `NHI_PUBLIC_URL`. The names are those of the backend before this one.
+
+2. **Once: add the tables of this service.** Your schema holds what discovery, the monitor and the scanners write. It has no tables for sessions, the audit log, plans, approvals, investigations and reports, because those come from this service.
+
+   ```sh
+   docker compose run --rm migrate -workspace acme -print   # read the SQL first, nothing is changed
+   docker compose run --rm migrate -workspace acme          # one company; without -workspace all of them
+   ```
+
+   `acme` is the `slug` of the company in `on_prem_tenant_records.tenant`. Take a backup first, or try it on a copy. The database user has to own the tables of discovery for this step.
+
+3. **Start.**
+
+   ```sh
+   docker compose up -d --build                     # API on http://localhost:8080
+   docker compose --profile web up -d --build       # and the dashboard on http://localhost:3000, from ../nhi-frontend
+   ```
+
+Starting never changes the tables of your database. A company that has not been prepared is left alone, and the log says which one it is. After an update of this service, step 2 has to be done again; what is there already is skipped.
+
+What step 2 does to a schema: it makes new tables, and adds columns to `platform_connection`, `principal`, `credential`, `entitlement`, `binding`, `resource`, `secret_finding`, `sync_run` and `dashboard_user`. They are empty or have a default, so the programs that write there go on working. `principal_id` may be empty afterwards in `credential` and `entitlement`. Some indexes are added, and a few of them allow no duplicates, such as two living rows for one `native_id` of a connection; the step stops without changing anything if there are such rows. No row is deleted. The tables of the NHI monitor, the secret scanner, the threat detection and your posture scanner (`ispm_*`) are not altered. Everything is listed in [docs/SCHEMA.md](docs/SCHEMA.md).
+
+A company that is not in the registry yet, and accounts:
 
 ```sh
-sh scripts/make-secrets.sh          # makes .env and fills it with fresh secrets
-docker compose up -d --build        # database, migrations and API on http://localhost:8080
-
-# the first workspace and its administrator (asks for a password)
-docker compose run --rm api tenant add -slug acme -name "Acme"
+docker compose run --rm api tenant add -slug acme -name "Acme" -schema acme_app
 docker compose run --rm api user add -workspace acme -email you@acme.com -name "Your Name" -role admin
 ```
 
-With the dashboard beside it, on http://localhost:3000:
+`-schema` names a schema that exists; without it a new one is made. Add `-tenant` when the data names more than one company.
+
+## Without a database of your own
+
+`docker-compose.local.yml` adds an empty PostgreSQL. `NHI_DB_USER` and `NHI_DB_PASSWORD` may then be anything.
 
 ```sh
-FRONTEND_DIR=../nhi-frontend docker compose --profile web up -d --build
+docker compose -f docker-compose.yml -f docker-compose.local.yml run --rm migrate
+docker compose -f docker-compose.yml -f docker-compose.local.yml run --rm api demo     # two example companies, prints how to sign in
+docker compose -f docker-compose.yml -f docker-compose.local.yml --profile web up -d --build
 ```
-
-To look around first, press **Open the example company** on the empty start page, or run `docker compose run --rm api demo`, which adds two companies (about a minute) and prints how to sign in at the end.
 
 ## Start it for development
 
-You need Go 1.27 and PostgreSQL 16 or newer.
+You need Go 1.27. The program reads `.env` in the folder it is started in.
 
 ```sh
-sh scripts/make-secrets.sh
-set -a; . ./.env; set +a
-export NHI_DATABASE_URL="postgres://USER:PASSWORD@localhost:5432/nhi?sslmode=disable" NHI_DEV=true
-go run ./cmd/nhi migrate && go run ./cmd/nhi demo && go run ./cmd/nhi serve    # port 8080
+go run ./cmd/nhi migrate -workspace acme     # once
+go run ./cmd/nhi serve                       # port 8080
 ```
 
-## Use it on your existing schema
-
-`acme_app`, or any schema with the first draft of the tables, can become a workspace. The migration adds what is missing and keeps every row:
-
-```sh
-nhi tenant add -slug acme -name "Acme" -schema acme_app
-```
-
-The name of the schema is the `db_name` of the company in `on_prem_tenant_records.tenant`. A company that is in the registry already needs no `tenant add`; `nhi migrate` prepares every one of them. Add `-tenant` when the data names more than one company.
-
-Take a backup first. The tables of the NHI monitor and of your own posture scanner are not altered. What the scanner found is taken over after each of its scans, and a decision made here (accepted, suppressed, assigned) is written back into its finding.
-
-Then ask what is there and what is missing:
+## What is there and what is missing
 
 ```sh
 nhi check -workspace acme

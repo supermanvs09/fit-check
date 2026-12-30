@@ -15,7 +15,7 @@ const fixTick = 10 * time.Second
 // nobody who approved a fix should wait until a large platform has been read.
 func (w *Worker) Fixes(ctx context.Context) {
 	for {
-		list, err := w.db.Tenants(ctx)
+		list, err := w.companies(ctx)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("one-click fix", "err", err)
 		}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -90,7 +91,7 @@ func tableName(s string) bool {
 func Open(ctx context.Context, c *config.Config) (*DB, error) {
 	pc, err := pgxpool.ParseConfig(c.DatabaseURL)
 	if err != nil {
-		return nil, errors.New("NHI_DATABASE_URL could not be read")
+		return nil, errors.New("the address of the database could not be read")
 	}
 	if pc.MaxConns < 16 {
 		pc.MaxConns = 16
@@ -208,13 +209,37 @@ func (d *DB) MigrateTenant(ctx context.Context, s Schema) ([]string, error) {
 	return d.migrate(ctx, "tenant", s.name, s)
 }
 
-func (d *DB) migrate(ctx context.Context, dir, scope string, s Schema) ([]string, error) {
+// Prepared leaves out the companies whose schema has not been migrated. This
+// service does nothing in those, not even reading in the background.
+func (d *DB) Prepared(ctx context.Context, list []*Tenant) (ready, waiting []*Tenant, err error) {
+	files, err := fs.Glob(migrations.Files, "tenant/*.sql")
+	if err != nil {
+		return nil, nil, err
+	}
+	var done []string
+	err = d.Pool.QueryRow(ctx, d.Registry.SQL("SELECT coalesce(array_agg(scope), '{}') FROM (SELECT scope FROM {schema_migration} WHERE name = ANY($1) GROUP BY scope HAVING count(*) = $2) x"), files, len(files)).Scan(&done)
+	if err != nil && !MissingTable(err) {
+		return nil, nil, err
+	}
+	for _, t := range list {
+		if slices.Contains(done, t.Schema.name) {
+			ready = append(ready, t)
+		} else {
+			waiting = append(waiting, t)
+		}
+	}
+	return ready, waiting, nil
+}
+
+// change is one file of the migrations, written out for one schema.
+type change struct{ file, sum, sql string }
+
+func (d *DB) changes(ctx context.Context, dir string, s Schema) ([]change, error) {
 	files, err := fs.Glob(migrations.Files, dir+"/*.sql")
 	if err != nil {
 		return nil, err
 	}
 	sort.Strings(files)
-	var done []string
 	names := []string{"{{registry}}", d.Registry.name}
 	if dir == "tenant" {
 		if err := d.LookNow(ctx, s); err != nil {
@@ -225,7 +250,45 @@ func (d *DB) migrate(ctx context.Context, dir, scope string, s Schema) ([]string
 			names = append(names, "ispm_", ownPosture+"ispm_") // tables and indexes, see posture.go
 		}
 	}
-	names = append(names, "{{schema}}", s.name)
+	r := strings.NewReplacer(append(names, "{{schema}}", s.name)...)
+	var out []change
+	for _, f := range files {
+		raw, err := migrations.Files.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, change{f, ids.Hash(string(raw)), r.Replace(string(raw))})
+	}
+	return out, nil
+}
+
+// Script is the SQL of the migrations as it would run, to be read first.
+func (d *DB) Script(ctx context.Context, list []*Tenant) (string, error) {
+	var b strings.Builder
+	add := func(dir string, s Schema) error {
+		all, err := d.changes(ctx, dir, s)
+		for _, c := range all {
+			fmt.Fprintf(&b, "-- %s, for the schema %s\n%s\n\n", c.file, s.name, strings.TrimSpace(c.sql))
+		}
+		return err
+	}
+	if err := add("registry", d.Registry); err != nil {
+		return "", err
+	}
+	for _, t := range list {
+		if err := add("tenant", t.Schema); err != nil {
+			return "", err
+		}
+	}
+	return b.String(), nil
+}
+
+func (d *DB) migrate(ctx context.Context, dir, scope string, s Schema) ([]string, error) {
+	files, err := d.changes(ctx, dir, s)
+	if err != nil {
+		return nil, err
+	}
+	var done []string
 	err = d.Tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = 0"); err != nil {
 			return err
@@ -261,23 +324,17 @@ func (d *DB) migrate(ctx context.Context, dir, scope string, s Schema) ([]string
 			rows.Close()
 		}
 		for _, f := range files {
-			raw, err := migrations.Files.ReadFile(f)
-			if err != nil {
-				return err
-			}
-			sum := ids.Hash(string(raw))
-			if applied[f] == sum {
+			if applied[f.file] == f.sum {
 				continue
 			}
-			sql := strings.NewReplacer(names...).Replace(string(raw))
-			if _, err := tx.Exec(ctx, sql); err != nil {
-				return fmt.Errorf("%s: %w", f, err)
+			if _, err := tx.Exec(ctx, f.sql); err != nil {
+				return fmt.Errorf("%s: %w", f.file, err)
 			}
 			if _, err := tx.Exec(ctx, d.Registry.SQL(`INSERT INTO {schema_migration} (scope, name, checksum) VALUES ($1,$2,$3)
-				ON CONFLICT (scope, name) DO UPDATE SET checksum = excluded.checksum, applied_at = now()`), scope, f, sum); err != nil {
+				ON CONFLICT (scope, name) DO UPDATE SET checksum = excluded.checksum, applied_at = now()`), scope, f.file, f.sum); err != nil {
 				return err
 			}
-			done = append(done, f)
+			done = append(done, f.file)
 		}
 		return nil
 	})

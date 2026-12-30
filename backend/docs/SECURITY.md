@@ -60,8 +60,8 @@ Nothing, until somebody switches **one-click fixes** on for a connection. Withou
 
 ## Before going live
 
-- `NHI_INSECURE_COOKIE=false`, and HTTPS in front of it.
+- `NHI_PUBLIC_URL` with `https://`, and HTTPS in front of it. The session cookie then travels over HTTPS only. `NHI_INSECURE_COOKIE` stays unset.
 - `NHI_TRUSTED_PROXY=true` only behind your own proxy, otherwise senders can invent their address.
 - Set `NHI_SEAL_KEY` when more than one copy of the service runs, so that each can open what the other's key sealed.
-- Back up the database **and** `NHI_FIELD_KEY`. Without the key, second steps have to be set up again.
+- Back up the database **and** `NHI_FIELD_KEY`, or `NHI_JWT_SECRET` when the other one is not set. Without the key, second steps have to be set up again.
 - The limits on tries per sender are kept in memory, per copy of the service. The lock after five tries is in the database and holds for all.

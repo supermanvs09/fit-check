@@ -17,7 +17,7 @@ Compared with the schema of December 2026 (`acme_app`, 41 tables, and the regist
 
 ## Threat detection (ITDR)
 
-The tables are found by their names, in the schema of the company or in a schema named after it. Two settings help when that is not enough: `NHI_ITDR_DATABASE_URL` when they are in another database, and `itdr_schema` and `itdr_tenant_id` in the settings of the company in the registry (`tenant.settings`) when their schema or company number is another one. `nhi check` says which table, column or company number does not fit.
+The tables are found by their names, in the schema of the company or in a schema named after it. Two settings help when that is not enough: `NHI_ITDR_DB_NAME` (or `NHI_ITDR_DATABASE_URL`) when they are in another database, and `itdr_schema` and `itdr_tenant_id` in the settings of the company in the registry (`tenant.settings`) when their schema or company number is another one. `nhi check` says which table, column or company number does not fit.
 
 | On the page | Table | Must be there |
 |---|---|---|
